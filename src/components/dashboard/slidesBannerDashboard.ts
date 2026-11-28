@@ -71,3 +71,6 @@ export const dentroDoPrazo = (limite: Date | null, agora: number = Date.now()) =
 export function slidesVisiveis(slides: readonly SlideBanner[] = SLIDES, agora: number = Date.now()): SlideBanner[] {
   return slides.filter((s) => dentroDoPrazo(s.limite, agora));
 }
+
+/** Com 2 slides ou mais: carrossel com pontinhos abaixo da imagem. Com 1: só a imagem. */
+export const usaCarrossel = (quantidade: number) => quantidade >= 2;

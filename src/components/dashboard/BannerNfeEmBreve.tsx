@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { linkExternoSeguro, slidesVisiveis, type SlideBanner as Slide } from "./slidesBannerDashboard";
+import { linkExternoSeguro, slidesVisiveis, usaCarrossel, type SlideBanner as Slide } from "./slidesBannerDashboard";
 
 // =====================================================================
 // Carrossel de novidades do Dashboard (só o dono da loja vê; todos os planos).
@@ -98,8 +98,11 @@ function ImagemBanner({ slide, onLoad, primeira = false }: { slide: Slide; onLoa
 
 // Proporção fixa (sem pulo de layout): 2:1 no celular, 3:1 no desktop.
 // No desktop a largura é limitada a 1020px para a altura não passar de 340px.
-const CAIXA = "relative mx-auto mb-6 w-full overflow-hidden rounded-2xl md:max-w-[1020px]";
+// O arredondamento fica na área da imagem (IMAGEM): no carrossel, a faixa dos
+// pontinhos fica abaixo dela, fora da arte.
+const CAIXA = "relative mx-auto mb-6 w-full md:max-w-[1020px]";
 const PROPORCAO = "aspect-[2/1] md:aspect-[3/1]";
+const IMAGEM = cn(PROPORCAO, "w-full overflow-hidden rounded-2xl");
 
 interface BannerNfeEmBreveProps {
   /** Só o dono da loja vê (funcionário e gerente de filial não). */
@@ -125,12 +128,12 @@ export function BannerNfeEmBreve({ visivel }: BannerNfeEmBreveProps) {
 
   return (
     <div className={CAIXA}>
-      {slides.length === 1 ? (
-        <div className={PROPORCAO}>
+      {usaCarrossel(slides.length) ? (
+        <CarrosselBanners slides={slides} />
+      ) : (
+        <div className={IMAGEM}>
           <ImagemBanner slide={slides[0]} primeira />
         </div>
-      ) : (
-        <CarrosselBanners slides={slides} />
       )}
       <button
         type="button"
@@ -203,36 +206,41 @@ function CarrosselBanners({ slides }: { slides: Slide[] }) {
       onPointerLeave={(e) => { setSegurando(false); if (e.pointerType === "mouse") setMouseEmCima(false); }}
       onPointerCancel={() => setSegurando(false)}
     >
-      <div ref={emblaRef} className={cn(PROPORCAO, "w-full touch-pan-y overflow-hidden")}>
-        <div className="flex h-full">
-          {slides.map((s, i) => (
-            <div
-              key={s.celular}
-              role="group"
-              aria-roledescription="slide"
-              aria-label={`${i + 1} de ${slides.length}`}
-              className="h-full min-w-0 shrink-0 grow-0 basis-full"
-            >
-              {i === 0 || primeiraCarregou ? (
-                <ImagemBanner slide={s} primeira={i === 0} onLoad={i === 0 ? () => setPrimeiraCarregou(true) : undefined} />
-              ) : (
-                <div className="h-full w-full bg-[#0B1429]" aria-hidden="true" />
-              )}
-            </div>
-          ))}
+      {/* Área da imagem: as setas ficam centradas nela (não na faixa dos pontinhos) */}
+      <div className="relative">
+        <div ref={emblaRef} className={cn(IMAGEM, "touch-pan-y")}>
+          <div className="flex h-full">
+            {slides.map((s, i) => (
+              <div
+                key={s.celular}
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${i + 1} de ${slides.length}`}
+                className="h-full min-w-0 shrink-0 grow-0 basis-full"
+              >
+                {i === 0 || primeiraCarregou ? (
+                  <ImagemBanner slide={s} primeira={i === 0} onLoad={i === 0 ? () => setPrimeiraCarregou(true) : undefined} />
+                ) : (
+                  <div className="h-full w-full bg-[#0B1429]" aria-hidden="true" />
+                )}
+              </div>
+            ))}
+          </div>
         </div>
+
+        {/* Setas (só desktop): aparecem ao passar o mouse e ao focar */}
+        <button type="button" onClick={() => emblaApi?.scrollPrev()} aria-label="Banner anterior" className={cn(BOTAO_SETA, "left-3")}>
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => emblaApi?.scrollNext()} aria-label="Próximo banner" className={cn(BOTAO_SETA, "right-3")}>
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
+        </button>
       </div>
 
-      {/* Setas (só desktop): aparecem ao passar o mouse e ao focar */}
-      <button type="button" onClick={() => emblaApi?.scrollPrev()} aria-label="Banner anterior" className={cn(BOTAO_SETA, "left-3")}>
-        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-      </button>
-      <button type="button" onClick={() => emblaApi?.scrollNext()} aria-label="Próximo banner" className={cn(BOTAO_SETA, "right-3")}>
-        <ChevronRight className="h-5 w-5" aria-hidden="true" />
-      </button>
-
-      {/* Pontinhos: fundo translúcido escuro para ficarem visíveis em qualquer tema */}
-      <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/40 px-2 py-1 backdrop-blur-[2px] md:bottom-3">
+      {/* Pontinhos numa faixa fixa de 20px logo abaixo da imagem (nunca cobrem a arte).
+          Cor do texto do tema: legíveis no claro e no escuro. Alvo de toque de 24px,
+          que transborda a faixa sem mudar a altura dela. */}
+      <div className="mt-2 flex h-5 items-center justify-center gap-1">
         {slides.map((_, i) => (
           <button
             key={i}
@@ -240,9 +248,9 @@ function CarrosselBanners({ slides }: { slides: Slide[] }) {
             onClick={() => irPara(i)}
             aria-label={`Ir para o banner ${i + 1}`}
             aria-current={atual === i ? "true" : undefined}
-            className="grid h-6 w-6 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="grid h-6 w-6 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className={cn("block h-2 rounded-full bg-white transition-all", atual === i ? "w-5 opacity-100" : "w-2 opacity-50")} />
+            <span className={cn("block h-2 rounded-full bg-foreground transition-all", atual === i ? "w-5 opacity-100" : "w-2 opacity-50")} />
           </button>
         ))}
       </div>
