@@ -3,58 +3,25 @@ import { Link } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { linkExternoSeguro, slidesVisiveis, type SlideBanner as Slide } from "./slidesBannerDashboard";
 
 // =====================================================================
 // Carrossel de novidades do Dashboard (só o dono da loja vê; todos os planos).
-// Cada slide da lista SLIDES tem uma data limite própria (campo limite):
-// depois dela o slide some sozinho para todo mundo; null = sem limite.
-// Para remover UM slide: apague a linha dele em SLIDES, a constante de
-// data limite dele (se houver) e as imagens dele em public/banners/.
-// Os outros slides continuam. Com um slide só, aparece sem carrossel.
-// Para remover o banner inteiro: apague este arquivo, as imagens em
-// public/banners/ e o <BannerNfeEmBreve /> do Dashboard.
+// Os slides, as datas limite e os links ficam em slidesBannerDashboard.ts
+// (lá está explicado como remover ou estender cada um).
+// Para remover o banner inteiro: apague este arquivo, slidesBannerDashboard.ts
+// (e o teste dele), as imagens em public/banners/ e o <BannerNfeEmBreve /> do Dashboard.
 // =====================================================================
 
-// ⚠️  DATA LIMITE DO BANNER "NF-e EM BREVE"  ⚠️
-// Para estender a divulgação, altere a data abaixo.
-// Para remover: linha "nfe" em SLIDES + imagens public/banners/nfe-*.webp.
-export const BANNER_NFE_DATA_LIMITE = new Date("2026-12-14T23:59:59-03:00");
-
-// Data limite do banner "Disponível nas lojas oficiais".
-// null = sem limite. Para definir: new Date("2027-01-31T23:59:59-03:00") (horário de Brasília).
-export const BANNER_LOJAS_DATA_LIMITE: Date | null = null;
-
-// Data limite do banner "Novo menu Marketing" (1º slide, leva a /marketing).
-// null = sem limite. Para encerrar numa data: new Date("2027-01-31T23:59:59-03:00")
-// (horário de Brasília); para estender, troque a data (ou volte para null).
-// Para remover: linha "marketing" em SLIDES + imagens public/banners/marketing-*.webp.
-export const BANNER_MARKETING_DATA_LIMITE: Date | null = null;
-
 // Fechar esconde o carrossel inteiro por 7 dias neste aparelho.
-// A chave mudou (antes "banner_nfe_fechado_ate") quando entrou o banner do
-// Marketing, para quem tinha fechado o carrossel ver a novidade. Ao incluir
-// outra novidade que todos precisem ver, suba a versão (_v3, ...).
-const STORAGE_KEY = "banner_dashboard_fechado_ate_v2";
+// A chave muda a cada novidade que todos precisam ver, para quem tinha fechado
+// o carrossel voltar a vê-lo: "banner_nfe_fechado_ate" → _v2 (banner do
+// Marketing) → _v3 (banner do Tráfego Pago). Próxima novidade: _v4, ...
+const STORAGE_KEY = "banner_dashboard_fechado_ate_v3";
 const DIAS_OCULTO_AO_FECHAR = 7;
 const INTERVALO_TROCA_MS = 5000;
 // A partir daqui usa a imagem de desktop (3:1); abaixo, a de celular (2:1).
 const MIDIA_DESKTOP = "(min-width: 768px)";
-
-interface Slide {
-  celular: string;
-  desktop: string;
-  alt: string;
-  limite: Date | null;
-  /** Rota interna aberta ao clicar no banner (sem href, o banner não é clicável). */
-  href?: string;
-}
-
-// A ordem aqui é a ordem do carrossel: a primeira imagem carrega antes das outras.
-const SLIDES: Slide[] = [
-  { celular: "/banners/marketing-celular.webp", desktop: "/banners/marketing-desktop-3x1.webp", alt: "Novo menu Marketing: avaliações no Google, disponível a partir do Plano Profissional", limite: BANNER_MARKETING_DATA_LIMITE, href: "/marketing" },
-  { celular: "/banners/nfe-celular.webp", desktop: "/banners/nfe-desktop-3x1.webp", alt: "Em breve: emissão de notas fiscais no sistema", limite: BANNER_NFE_DATA_LIMITE },
-  { celular: "/banners/lojas-celular.webp", desktop: "/banners/lojas-desktop-3x1.webp", alt: "Em breve: aplicativo disponível nas lojas oficiais", limite: BANNER_LOJAS_DATA_LIMITE },
-];
 
 function fechadoNesteAparelho(): boolean {
   try {
@@ -65,8 +32,6 @@ function fechadoNesteAparelho(): boolean {
     return false;
   }
 }
-
-const dentroDoPrazo = (limite: Date | null) => limite === null || Date.now() <= limite.getTime();
 
 function useMidia(consulta: string): boolean {
   const [bate, setBate] = useState(() => typeof window !== "undefined" && window.matchMedia(consulta).matches);
@@ -80,11 +45,16 @@ function useMidia(consulta: string): boolean {
   return bate;
 }
 
+// Contorno de foco do banner clicável (link interno ou externo).
+const CONTORNO_LINK =
+  "block h-full w-full rounded-2xl focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-4 focus-visible:outline-white";
+
 /**
  * Imagem de um banner: a <picture> escolhe celular (2:1) ou desktop (3:1) pela largura da tela.
  * A primeira imagem visível não é lazy (está no topo da tela); as demais são.
- * Com href, o banner vira link interno. Arrastar o carrossel não abre o link:
- * o Embla cancela o clique que vem depois de um arrasto.
+ * Com hrefExterno https://, o banner abre o endereço em nova aba; com href, vira link
+ * interno. Arrastar o carrossel não abre nenhum dos dois: o Embla cancela o clique
+ * que vem depois de um arrasto.
  */
 function ImagemBanner({ slide, onLoad, primeira = false }: { slide: Slide; onLoad?: () => void; primeira?: boolean }) {
   const imagem = (
@@ -103,13 +73,24 @@ function ImagemBanner({ slide, onLoad, primeira = false }: { slide: Slide; onLoa
       />
     </picture>
   );
+  const externo = linkExternoSeguro(slide.hrefExterno);
+  if (externo) {
+    return (
+      <a
+        href={externo}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${slide.alt} (abre em nova aba)`}
+        draggable={false}
+        className={CONTORNO_LINK}
+      >
+        {imagem}
+      </a>
+    );
+  }
   if (!slide.href) return imagem;
   return (
-    <Link
-      to={slide.href}
-      draggable={false}
-      className="block h-full w-full rounded-2xl focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-4 focus-visible:outline-white"
-    >
+    <Link to={slide.href} draggable={false} className={CONTORNO_LINK}>
       {imagem}
     </Link>
   );
@@ -130,7 +111,7 @@ export function BannerNfeEmBreve({ visivel }: BannerNfeEmBreveProps) {
 
   if (!visivel || fechado) return null;
 
-  const slides = SLIDES.filter((s) => dentroDoPrazo(s.limite));
+  const slides = slidesVisiveis();
   if (slides.length === 0) return null;
 
   const fechar = () => {
