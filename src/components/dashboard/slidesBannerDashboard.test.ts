@@ -1,6 +1,6 @@
 // node --test src/components/dashboard/slidesBannerDashboard.test.ts
 // Carrossel de novidades do Dashboard: ordem dos slides, data limite de cada um
-// e a regra de que só endereço https:// vira link externo.
+// a regra de que só endereço https:// vira link externo e quando aparecem os pontinhos.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,6 +10,7 @@ import {
   SLIDES,
   linkExternoSeguro,
   slidesVisiveis,
+  usaCarrossel,
   type SlideBanner,
 } from "./slidesBannerDashboard.ts";
 
@@ -85,4 +86,15 @@ test("data limite do Tráfego Pago, quando definida, tira só ele", () => {
   const comLimite = SLIDES.map((s) => (s.hrefExterno ? { ...s, limite } : s));
   assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime())), ["marketing", "trafego", "lojas"]); // NF-e já venceu em 2026-12-14
   assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime() + 1)), ["marketing", "lojas"]);
+});
+
+test("pontinhos: só com 2 slides ou mais (com 1, só a imagem, sem carrossel)", () => {
+  assert.equal(usaCarrossel(0), false);
+  assert.equal(usaCarrossel(1), false);
+  for (const n of [2, 3, 4]) assert.equal(usaCarrossel(n), true, `${n} slides`);
+});
+
+test("depois que a NF-e vence ainda há carrossel (3 slides)", () => {
+  const depois = BANNER_NFE_DATA_LIMITE.getTime() + 1;
+  assert.equal(usaCarrossel(slidesVisiveis(SLIDES, depois).length), true);
 });
