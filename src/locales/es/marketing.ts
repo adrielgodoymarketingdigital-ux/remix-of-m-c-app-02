@@ -16,6 +16,8 @@ const marketing: Traducao<typeof marketingPtBR> = {
   banner: {
     titulo: "Más reseñas, más confianza",
     descricao: "Motive a sus clientes a calificar su tienda en Google y fortalezca su reputación en línea.",
+    tituloMobile: "Más reseñas,",
+    tituloMobileDestaque: "¡más confianza!",
     exemplo: "Ejemplo",
     notaExemplo: "4,9",
     totalExemplo: "(327 reseñas)",
@@ -77,6 +79,7 @@ const marketing: Traducao<typeof marketingPtBR> = {
     copiarLink: "Copiar enlace",
     copiarMensagem: "Copiar mensaje",
     copiado: "¡Copiado!",
+    linkCopiado: "¡Enlace copiado!",
     erroCopiar: "No se pudo copiar.",
   },
   dialogo: {

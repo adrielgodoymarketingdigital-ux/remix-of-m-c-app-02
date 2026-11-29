@@ -13,6 +13,9 @@ const marketing = {
   banner: {
     titulo: "Mais avaliações, mais confiança",
     descricao: "Incentive seus clientes a avaliarem sua loja no Google e fortaleça sua reputação online.",
+    // Hero do celular: as duas partes do título (a 2ª vai destacada).
+    tituloMobile: "Mais avaliações,",
+    tituloMobileDestaque: "mais confiança!",
     exemplo: "Exemplo",
     notaExemplo: "4,9",
     totalExemplo: "(327 avaliações)",
@@ -74,6 +77,7 @@ const marketing = {
     copiarLink: "Copiar link",
     copiarMensagem: "Copiar mensagem",
     copiado: "Copiado!",
+    linkCopiado: "Link copiado!",
     erroCopiar: "Não foi possível copiar.",
   },
   dialogo: {
