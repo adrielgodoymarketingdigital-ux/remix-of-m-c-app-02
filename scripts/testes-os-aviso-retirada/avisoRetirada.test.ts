@@ -191,6 +191,8 @@ Deno.test("data/hora inválidas → null", () => {
 Deno.test("sugestão de hora: agora + 2 h arredondada para cima em 15 min", () => {
   assertEquals(sugerirHora(Date.parse("2026-11-29T13:07:00-03:00")), "15:15");
   assertEquals(sugerirHora(Date.parse("2026-11-29T13:00:00-03:00")), "15:00");
+  assertEquals(sugerirHora(Date.parse("2026-11-29T13:00:45-03:00")), "15:00");
+  assertEquals(sugerirHora(Date.parse("2026-11-29T13:01:00-03:00")), "15:15");
   assertEquals(sugerirHora(Date.parse("2026-11-29T22:50:00-03:00")), "01:00");
 });
 
