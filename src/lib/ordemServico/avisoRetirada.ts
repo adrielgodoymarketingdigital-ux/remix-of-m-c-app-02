@@ -112,10 +112,11 @@ export function separarRetirada(iso: string | null | undefined): { data: string;
   return { data: `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`, hora: `${dois(d.getHours())}:${dois(d.getMinutes())}` };
 }
 
-/** Sugestão ao escolher a data sem hora: agora + 2 h, arredondado para cima em 15 min. */
+/** Sugestão ao escolher a data sem hora: agora + 2 h (sem os segundos), arredondado para cima em 15 min. */
 export function sugerirHora(agoraMs: number): string {
   const passo = 15 * MIN;
-  const d = new Date(Math.ceil((agoraMs + 2 * 60 * MIN) / passo) * passo);
+  const alvo = Math.floor((agoraMs + 2 * 60 * MIN) / MIN) * MIN;
+  const d = new Date(Math.ceil(alvo / passo) * passo);
   return `${dois(d.getHours())}:${dois(d.getMinutes())}`;
 }
 

@@ -82,7 +82,8 @@ export function CampoRetiradaPrevista({ valor, onChange, chavePreferencia, class
   const horaIncompleta = !!valor.data && !iso;
   const noPassado = retiradaMs !== null && retiradaMs <= agora;
   const avisos = valor.avisos ?? [];
-  const chips = normalizarAvisos([...OPCOES_AVISO_MIN, ...avisos]);
+  // Opções fixas + personalizados marcados (sem o corte de 5 da normalização).
+  const chips = [...new Set([...OPCOES_AVISO_MIN, ...avisos])].sort((x, y) => y - x);
 
   const rotulo = (m: number) => (m === 0 ? t("retiradaOS.naHora") : formatarMinutos(m));
 
@@ -252,7 +253,7 @@ export function CampoRetiradaPrevista({ valor, onChange, chavePreferencia, class
               className={cn("h-9 w-[7.5rem] rounded-xl text-xs", outroErro && "border-destructive")}
               data-retirada-outro
             />
-            <Button type="button" variant="outline" size="sm" onClick={adicionarOutro} disabled={!outro || avisos.length >= MAX_AVISOS} className="h-9 rounded-xl">
+            <Button type="button" variant="outline" size="sm" onClick={adicionarOutro} disabled={!outro || avisos.length >= MAX_AVISOS} className="h-9 rounded-xl" data-retirada-outro-adicionar>
               <Plus className="mr-1 h-3.5 w-3.5" />
               {t("retiradaOS.adicionar")}
             </Button>
