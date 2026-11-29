@@ -1,4 +1,4 @@
--- ROLLBACK de 20261129120000_os_retirada_prevista.sql
+-- ROLLBACK de 20261129130000_os_retirada_prevista.sql
 -- NÃO RODE — só em emergência. Remove as restrições e as 2 colunas (perde os
 -- horários de retirada já gravados; o resto da OS fica intacto).
 ALTER TABLE public.ordens_servico DROP CONSTRAINT IF EXISTS ordens_servico_retirada_avisos_unicos;

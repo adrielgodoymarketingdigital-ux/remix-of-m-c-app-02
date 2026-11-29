@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 const { PGlite } = await import(process.env.PGLITE_PATH ?? "@electric-sql/pglite");
 const ler = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
-const MIGRATION = ler("../../supabase/migrations/20261129120000_os_retirada_prevista.sql");
-const ROLLBACK = ler("./rollback-20261129120000_os_retirada_prevista.sql");
+const MIGRATION = ler("../../supabase/migrations/20261129130000_os_retirada_prevista.sql");
+const ROLLBACK = ler("./rollback-20261129130000_os_retirada_prevista.sql");
 const [BLOCO1, BLOCO2] = MIGRATION.split("-- Bloco 2 ");
 
 let falhas = 0;
