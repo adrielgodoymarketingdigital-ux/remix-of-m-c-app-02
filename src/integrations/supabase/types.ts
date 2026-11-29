@@ -3448,6 +3448,33 @@ export type Database = {
         }
         Relationships: []
       }
+      os_defeitos_sugeridos: {
+        Row: {
+          created_at: string
+          id: string
+          padrao_chave: string | null
+          texto: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          padrao_chave?: string | null
+          texto?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          padrao_chave?: string | null
+          texto?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       os_dispositivos_adicionais: {
         Row: {
           avarias_visuais: Json | null
