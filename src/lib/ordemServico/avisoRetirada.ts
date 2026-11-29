@@ -136,8 +136,8 @@ export interface EstadoRetirada {
 export const ESTADO_RETIRADA_VAZIO: EstadoRetirada = { data: "", hora: "", avisos: null };
 
 /** Data escolhida mas hora vazia/inválida: o formulário não deixa salvar. */
-export function retiradaIncompleta(estado: EstadoRetirada): boolean {
-  return !!estado.data && montarRetiradaISO(estado.data, estado.hora) === null;
+export function retiradaIncompleta(estado: EstadoRetirada | null | undefined): boolean {
+  return !!estado?.data && montarRetiradaISO(estado.data, estado.hora) === null;
 }
 
 /** OS do banco → estado do formulário. */
@@ -169,10 +169,12 @@ export type CamposRetirada = { retirada_prevista_em?: string | null; retirada_av
  * (evita popup imediato logo após salvar); horário igual ao do banco mantém a lista.
  */
 export function camposRetiradaParaGravar(
-  estado: EstadoRetirada,
+  estadoRecebido: EstadoRetirada | null | undefined,
   original: { retirada_prevista_em?: string | null } | null | undefined,
   agoraMs: number,
 ): CamposRetirada {
+  // formData montado por fora (sem o campo) = sem horário.
+  const estado = estadoRecebido ?? ESTADO_RETIRADA_VAZIO;
   const iso = estado.data ? montarRetiradaISO(estado.data, estado.hora) : null;
   const tinhaAntes = !!original?.retirada_prevista_em;
   // Data preenchida com hora incompleta/inválida: não mexe (só "Limpar" apaga).

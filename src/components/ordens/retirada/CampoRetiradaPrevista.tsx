@@ -15,6 +15,7 @@ import {
   MAX_AVISOS,
   OPCOES_AVISO_MIN,
   alternarAviso,
+  ESTADO_RETIRADA_VAZIO,
   avisoJaPassou,
   formatarMinutos,
   lerMinutosDigitados,
@@ -49,7 +50,7 @@ const paraData = (iso: string): Date | undefined => {
 };
 
 interface CampoRetiradaPrevistaProps {
-  valor: EstadoRetirada;
+  valor: EstadoRetirada | undefined;
   onChange: (valor: EstadoRetirada) => void;
   /** chavePreferenciaAvisos(...) */
   chavePreferencia: string;
@@ -61,7 +62,9 @@ interface CampoRetiradaPrevistaProps {
  * aparelho e os avisos como chips. Sem data, a seção de avisos some e nada das
  * colunas novas vai para a gravação (camposRetiradaParaGravar).
  */
-export function CampoRetiradaPrevista({ valor, onChange, chavePreferencia, className }: CampoRetiradaPrevistaProps) {
+export function CampoRetiradaPrevista({ valor: valorRecebido, onChange, chavePreferencia, className }: CampoRetiradaPrevistaProps) {
+  // formData montado por fora (sem o campo) = sem horário, em vez de quebrar a etapa.
+  const valor = valorRecebido ?? ESTADO_RETIRADA_VAZIO;
   const { t, i18n } = useTranslation("servicos");
   const id = useId();
   const [agora, setAgora] = useState(() => Date.now());

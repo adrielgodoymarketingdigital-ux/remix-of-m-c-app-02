@@ -139,6 +139,12 @@ Deno.test("sem retirada: payload SEM as colunas novas (deploy antes da migration
   assertEquals(camposRetiradaParaGravar({ data: "", hora: "", avisos: null }, {}, R), {});
 });
 
+Deno.test("formData sem o campo (undefined/null) = sem horário, não quebra", () => {
+  assertEquals(camposRetiradaParaGravar(undefined, null, R), {});
+  assertEquals(camposRetiradaParaGravar(null, { retirada_prevista_em: RETIRADA }, R), { retirada_prevista_em: null, retirada_avisos_min: null });
+  assert(!retiradaIncompleta(undefined));
+});
+
 Deno.test("limpar numa OS que tinha horário: NULL nas duas", () => {
   assertEquals(camposRetiradaParaGravar({ data: "", hora: "", avisos: null }, { retirada_prevista_em: RETIRADA }, R), {
     retirada_prevista_em: null, retirada_avisos_min: null,
