@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ClipboardList, Wrench, CalendarIcon, Plus, Check } from "lucide-react";
@@ -26,6 +27,7 @@ import { numeroAdicional } from "@/lib/ordemServico/dispositivosAdicionaisOS";
 import { tempoGarantiaDoSelect, tempoGarantiaParaSelect } from "@/lib/ordemServico/tempoGarantiaOS";
 import { adicionaisAposTrocarPrincipal } from "@/lib/ordemServico/tecnicosAdicionaisOS";
 import { BlocoTecnicosAdicionais, TecnicosAdicionaisEtapa } from "./BlocoTecnicosAdicionais";
+import { SugestoesDefeito } from "../SugestoesDefeito";
 
 interface EtapaInformacoesServicoProps {
   formData: FormData;
@@ -73,12 +75,14 @@ export function EtapaInformacoesServico({
   tecnicosAdicionais,
 }: EtapaInformacoesServicoProps) {
   const exibicaoAdicionais = exibicaoAparelhosNasEtapas(dispositivosAdicionais?.estado);
+  const defeitoRef = useRef<HTMLTextAreaElement>(null);
 
   const camposDispositivo1 = (
     <>
       <div>
         <CampoLabel htmlFor="defeitoRelatado" texto="Defeito Relatado" obrigatorio />
         <Textarea
+          ref={defeitoRef}
           id="defeitoRelatado"
           value={formData.defeitoRelatado}
           onChange={(e) =>
@@ -86,6 +90,12 @@ export function EtapaInformacoesServico({
           }
           rows={3}
           className={cn("rounded-xl", campoComErro === "defeitoRelatado" && "border-destructive")}
+        />
+        <SugestoesDefeito
+          idCampo="defeitoRelatado"
+          valor={formData.defeitoRelatado}
+          onChange={(defeitoRelatado) => setFormData({ ...formData, defeitoRelatado })}
+          campoRef={defeitoRef}
         />
       </div>
 

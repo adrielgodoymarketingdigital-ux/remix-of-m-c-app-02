@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { SugestoesDefeito } from "./SugestoesDefeito";
 import { Loader2, User, Check } from "lucide-react";
 import { Cliente } from "@/types/cliente";
 import { Servico } from "@/types/servico";
@@ -152,6 +153,7 @@ export const DialogOrdemServicoSimplificada = ({
   const [clienteSelecionadoId, setClienteSelecionadoId] = useState<string | null>(null);
   const nomeInputRef = useRef<HTMLDivElement>(null);
   const cpfInputRef = useRef<HTMLDivElement>(null);
+  const defeitoRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -806,11 +808,18 @@ export const DialogOrdemServicoSimplificada = ({
               <div>
                 <Label htmlFor="defeitoRelatado">Defeito Relatado *</Label>
                 <Textarea
+                  ref={defeitoRef}
                   id="defeitoRelatado"
                   value={formData.defeitoRelatado}
                   onChange={(e) => setFormData({ ...formData, defeitoRelatado: e.target.value })}
                   required
                   rows={3}
+                />
+                <SugestoesDefeito
+                  idCampo="defeitoRelatado"
+                  valor={formData.defeitoRelatado}
+                  onChange={(defeitoRelatado) => setFormData((atual) => ({ ...atual, defeitoRelatado }))}
+                  campoRef={defeitoRef}
                 />
               </div>
               <div>
