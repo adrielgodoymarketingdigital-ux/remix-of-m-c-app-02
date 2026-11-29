@@ -17,6 +17,8 @@ const alias = {
       for (const e of exts) if (fs.existsSync(base + e) && fs.statSync(base + e).isFile()) return { path: base + e };
       return undefined;
     });
+    // Chips de sugestão de defeito leem o banco: fora deste teste (têm a suíte própria).
+    b.onResolve({ filter: /\/SugestoesDefeito$/ }, () => ({ path: path.join(H, "sugestoesDefeitoVazio.tsx") }));
     // Uma cópia só de React (a do projeto), também para a testing-library.
     b.onResolve({ filter: /^react(-dom)?(\/.*)?$/ }, (a) => ({ path: reqRaiz.resolve(a.path) }));
   },
