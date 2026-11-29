@@ -3182,6 +3182,8 @@ export type Database = {
           numero_os: string
           origem_cliente: string | null
           origem_remessa_corporativa: boolean
+          retirada_avisos_min: number[] | null
+          retirada_prevista_em: string | null
           senha_desbloqueio: string | null
           servico_data_pagamento: string | null
           servico_fornecedor_id: string | null
@@ -3228,6 +3230,8 @@ export type Database = {
           numero_os: string
           origem_cliente?: string | null
           origem_remessa_corporativa?: boolean
+          retirada_avisos_min?: number[] | null
+          retirada_prevista_em?: string | null
           senha_desbloqueio?: string | null
           servico_data_pagamento?: string | null
           servico_fornecedor_id?: string | null
@@ -3274,6 +3278,8 @@ export type Database = {
           numero_os?: string
           origem_cliente?: string | null
           origem_remessa_corporativa?: boolean
+          retirada_avisos_min?: number[] | null
+          retirada_prevista_em?: string | null
           senha_desbloqueio?: string | null
           servico_data_pagamento?: string | null
           servico_fornecedor_id?: string | null
