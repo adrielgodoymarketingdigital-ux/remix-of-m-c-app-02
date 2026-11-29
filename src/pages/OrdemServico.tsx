@@ -10,6 +10,7 @@ import { checkTinyAccess } from "@/lib/checkTinyAccess";
 import { OSGerencialCards } from "@/components/ordens/OSGerencialCards";
 import { OSChipsGerenciais, OSGerencialSnapshot } from "@/components/ordens/OSResumoBarra";
 import { useOSGerencial } from "@/hooks/useOSGerencial";
+import { useIdentidadeLeitura } from "@/hooks/useResolvedUserId";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -463,6 +464,17 @@ export default function OrdemServicoPage() {
     setOrdemSelecionada(ordemCompleta);
     setDialogVisualizacao(true);
   };
+
+  // Abrir a visualização da OS indicada por ?ver=<id> (botão "Ver OS" do aviso de
+  // retirada). Pelo id, não pela lista do mês: a OS pode ter sido aberta antes.
+  const { userId: idLeituraVer, carregando: idLeituraVerCarregando } = useIdentidadeLeitura();
+  useEffect(() => {
+    const osId = searchParams.get("ver");
+    if (!osId || idLeituraVerCarregando || !idLeituraVer) return;
+    navigate("/os", { replace: true });
+    void handleVisualizar({ id: osId } as OrdemServico);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, idLeituraVer, idLeituraVerCarregando]);
 
   // Abrir automaticamente a OS indicada por ?numero= na URL (ex: vindo da Remessa)
   useEffect(() => {

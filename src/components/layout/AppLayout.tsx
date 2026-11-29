@@ -23,6 +23,7 @@ import { OcultarValoresProvider } from "@/contexts/OcultarValoresContext";
 import { BotaoOcultarValores } from "@/components/layout/BotaoOcultarValores";
 import { useUserPresence } from "@/hooks/useUserPresence";
 import { SincronizarIdioma } from "@/components/i18n/SincronizarIdioma";
+import { AvisosRetiradaOS } from "@/components/ordens/retirada/AvisosRetiradaOS";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -83,6 +84,8 @@ export function AppLayout({ children }: AppLayoutProps) {
             <OnboardingWalkthroughHost />
             {/* Idioma da conta (hoje só admin; não desenha nada) */}
             <SincronizarIdioma />
+            {/* Aviso de retirada prevista das OS (só na área da loja, não no painel admin) */}
+            <AvisosRetiradaOS ativo={!location.pathname.startsWith("/admin")} />
           </div>
         </SidebarProvider>
       </TutorialProvider>
