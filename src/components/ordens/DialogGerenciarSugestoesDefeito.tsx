@@ -103,7 +103,7 @@ export function DialogGerenciarSugestoesDefeito({ open, onOpenChange, sugestoes 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto rounded-2xl p-4 sm:p-6">
+      <DialogContent className="content-start sm:max-w-md sm:rounded-2xl">
         <DialogHeader className="text-left">
           <DialogTitle>{t("sugestoesDefeito.dialog.titulo")}</DialogTitle>
           <DialogDescription>{t("sugestoesDefeito.dialog.descricao")}</DialogDescription>
