@@ -4,6 +4,13 @@ import { ArrowLeft, BatteryFull, CheckCheck, EllipsisVertical, Eye, Mic, Phone, 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { cn } from "@/lib/utils";
+import {
+  CABECALHO_CARD_MOBILE,
+  CARD_MOBILE,
+  DESCRICAO_CARD_MOBILE,
+  ICONE_CARD_MOBILE,
+  TITULO_CARD_MOBILE,
+} from "@/components/marketing/estiloMobile";
 
 interface PreviaWhatsAppAvaliacaoProps {
   /** Mensagem já montada (montarMensagemAvaliacao) com os dados de exemplo. */
@@ -29,15 +36,15 @@ export function PreviaWhatsAppAvaliacao({ texto, link, nomeLoja, logoUrl, classN
   const mostrarLogo = !!logoUrl && !logoFalhou;
 
   return (
-    <Card className={cn("overflow-hidden rounded-2xl", className)}>
-      <CardHeader className="border-b p-4 sm:p-6">
+    <Card className={cn("overflow-hidden rounded-2xl", CARD_MOBILE, className)}>
+      <CardHeader className={cn("border-b p-4 sm:p-6", CABECALHO_CARD_MOBILE)}>
         <div className="flex items-center gap-3 sm:gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Eye className="h-5 w-5" aria-hidden="true" />
+          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary", ICONE_CARD_MOBILE)}>
+            <Eye className="h-5 w-5 max-sm:h-6 max-sm:w-6" aria-hidden="true" />
           </span>
           <div className="min-w-0 space-y-1">
-            <CardTitle className="text-lg">{t("avaliacao.previaTitulo")}</CardTitle>
-            <CardDescription>{t("avaliacao.previaSubtitulo")}</CardDescription>
+            <CardTitle className={cn("text-lg", TITULO_CARD_MOBILE)}>{t("avaliacao.previaTitulo")}</CardTitle>
+            <CardDescription className={DESCRICAO_CARD_MOBILE}>{t("avaliacao.previaSubtitulo")}</CardDescription>
           </div>
         </div>
       </CardHeader>

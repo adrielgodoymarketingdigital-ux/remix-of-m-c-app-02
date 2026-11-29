@@ -10,6 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOrdensServico, type OrdemServico } from "@/hooks/useOrdensServico";
 import { useFormatadores } from "@/hooks/useFormatadores";
+import { cn } from "@/lib/utils";
+import {
+  CABECALHO_CARD_MOBILE,
+  CARD_MOBILE,
+  DESCRICAO_CARD_MOBILE,
+  ICONE_CARD_MOBILE,
+  TITULO_CARD_MOBILE,
+} from "@/components/marketing/estiloMobile";
 import type { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import { lerConfigAvaliacaoGoogle, montarMensagemAvaliacao, selecionarOSEntreguesRecentes } from "@/lib/marketing/avaliacaoGoogle";
 
@@ -58,19 +66,19 @@ export function CardPedirAvaliacao({ config }: CardPedirAvaliacaoProps) {
     : "";
 
   return (
-    <Card className="overflow-hidden rounded-2xl">
-      <CardHeader className="border-b p-4 sm:p-6">
+    <Card className={cn("overflow-hidden rounded-2xl", CARD_MOBILE)}>
+      <CardHeader className={cn("border-b p-4 sm:p-6", CABECALHO_CARD_MOBILE)}>
         <div className="flex items-center gap-3 sm:gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#25D366]/15">
+          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#25D366]/15", ICONE_CARD_MOBILE)}>
             <FaWhatsapp className="h-6 w-6 text-[#1DA851]" aria-hidden="true" />
           </span>
           <div className="min-w-0 space-y-1">
-            <CardTitle className="text-lg">{t("avaliacao.pedirTitulo")}</CardTitle>
-            <CardDescription>{t("avaliacao.pedirDescricao")}</CardDescription>
+            <CardTitle className={cn("text-lg", TITULO_CARD_MOBILE)}>{t("avaliacao.pedirTitulo")}</CardTitle>
+            <CardDescription className={DESCRICAO_CARD_MOBILE}>{t("avaliacao.pedirDescricao")}</CardDescription>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4 p-4 pt-5 sm:p-6">
+      <CardContent className="space-y-4 p-4 pt-5 sm:p-6 max-sm:pt-[19px]">
         {!link && (
           <p className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
             <Info className="h-4 w-4 mt-0.5 shrink-0" />
@@ -128,7 +136,7 @@ export function CardPedirAvaliacao({ config }: CardPedirAvaliacaoProps) {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="shrink-0 gap-2 rounded-lg"
+                  className="shrink-0 gap-2 rounded-lg max-sm:h-11 max-sm:w-11 max-sm:px-0"
                   disabled={!link}
                   aria-label={t("avaliacao.botaoPedir")}
                   onClick={() => setOrdemDialogo(ordem)}
