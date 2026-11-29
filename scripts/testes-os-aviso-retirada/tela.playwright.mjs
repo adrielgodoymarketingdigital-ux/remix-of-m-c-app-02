@@ -189,6 +189,66 @@ async function main() {
       }
     }
 
+    // ---------------------------------------------------------------- junto com as sugestões de defeito
+    // Etapa 4 do assistente (edição de OS fictícia, Próximo x3) e OS simplificada, com os chips
+    // de defeito E a "Retirada prevista". (a) no tamanho pedido, rolado para mostrar o fim dos
+    // chips e o começo do campo; (b) "-alta": mesma largura, tela de 2200 px de altura desde a
+    // abertura, com os dois blocos inteiros.
+    const visivelNaArea = (page, sel) => page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return 0;
+      let area = el.parentElement;
+      while (area && !["auto", "scroll"].includes(getComputedStyle(area).overflowY)) area = area.parentElement;
+      const r = el.getBoundingClientRect();
+      const a = area ? area.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const topo = Math.max(r.top, a.top, 0), fim = Math.min(r.bottom, a.bottom, window.innerHeight);
+      return Math.max(0, Math.round(fim - topo)) / Math.max(1, Math.round(r.height));
+    }, sel);
+    const rolarPara = (page, modo) => page.evaluate((modo) => {
+      const campo = document.querySelector("[data-campo-retirada]");
+      const chips = document.querySelector('[data-testid="sugestoes-defeito"]');
+      let area = campo?.parentElement;
+      while (area && !["auto", "scroll"].includes(getComputedStyle(area).overflowY)) area = area.parentElement;
+      if (!campo || !chips || !area) return;
+      const a = area.getBoundingClientRect();
+      area.scrollTop += modo === "alta"
+        ? chips.getBoundingClientRect().top - a.top - 16
+        : campo.getBoundingClientRect().top - (a.bottom - 230);
+    }, modo);
+    if (capturarTudo) {
+      for (const [largura, alturaReal] of [[390, 844], [1280, 800]]) {
+        for (const tema of ["claro", "escuro"]) {
+          for (const cena of ["wizard", "simplificada"]) {
+            for (const modo of ["real", "alta"]) {
+              const altura = modo === "alta" ? 2200 : alturaReal;
+              const query = cena === "wizard" ? `&editar=1&retirada=${encodeURIComponent(iso(T0 + 120 * MIN))}` : "";
+              const { ctx, page, estado } = await abrir(navegador, { largura, altura, cena, query, tema: tema === "escuro" ? "escuro" : undefined });
+              if (cena === "wizard") for (let i = 0; i < 3; i++) { await page.getByRole("button", { name: /Próximo/ }).click(); await page.clock.runFor(300); }
+              else { await rolarAteCampo(page); await escolherDataHoje(page); }
+              await page.waitForTimeout(800); // sugestões (simuladas) chegam
+              await page.clock.runFor(300);
+              // Etapa 4: entre os chips e o campo há Observações, Garantia, Tipo de Serviço e Datas;
+              // na altura real não cabem juntos — rola para os chips (o "-alta" mostra os dois).
+              await rolarPara(page, cena === "wizard" ? "alta" : modo);
+              await page.clock.runFor(300);
+              const chips = await visivelNaArea(page, '[data-testid="sugestoes-defeito"]');
+              const campo = await visivelNaArea(page, "[data-campo-retirada]");
+              const base = `${cena === "wizard" ? "assistente-etapa4" : "simplificada"}-${largura}-${tema}-com-sugestoes${modo === "alta" ? "-alta" : ""}`;
+              if (modo === "alta") ok(chips === 1 && campo === 1, `${base}: chips e retirada inteiros`, { chips, campo });
+              else if (cena === "wizard") console.log(`     ${base}: na altura real, chips ${Math.round(chips * 100)}% e retirada ${Math.round(campo * 100)}% visíveis (não cabem juntos)`);
+              else ok(chips > 0 && campo > 0, `${base}: chips e retirada na tela (${Math.round(chips * 100)}% / ${Math.round(campo * 100)}%)`, { chips, campo });
+              const r = await semRolagemHorizontal(page);
+              ok(r.doc && r.novosCabem, `${base}: sem rolagem horizontal`, r);
+              await page.screenshot({ path: path.join(SAIDA, `${base}.png`) });
+              console.log("  📷", `${base}.png`);
+              ok(estado.escritas.length === 0, `${base}: nada gravado`, estado.escritas);
+              await ctx.close();
+            }
+          }
+        }
+      }
+    }
+
     // ---------------------------------------------------------------- horário no passado
     for (const largura of [390, 1280]) {
       const { ctx, page } = await abrir(navegador, { largura, altura: largura === 390 ? 844 : 800, cena: "simplificada" });
