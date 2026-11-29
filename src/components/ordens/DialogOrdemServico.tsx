@@ -68,6 +68,8 @@ import { EtapaChecklistAvarias } from "./ordem-servico-wizard/EtapaChecklistAvar
 import { EtapaServicosProdutos } from "./ordem-servico-wizard/EtapaServicosProdutos";
 import { EtapaResumoAssinatura } from "./ordem-servico-wizard/EtapaResumoAssinatura";
 import { EtapaWizard } from "./ordem-servico-wizard/tipos";
+import { chavePreferenciaAvisos, retiradaIncompleta } from "@/lib/ordemServico/avisoRetirada";
+import { useTranslation } from "react-i18next";
 
 interface DialogOrdemServicoProps {
   open: boolean;
@@ -149,6 +151,8 @@ export const DialogOrdemServico = ({
 
   // Quem não vê o bloco: lista vazia na validação e nada vai para a gravação.
   const tecnicosAdicionaisTela = tecnicosAdicionaisVisiveis ? tecnicosAdicionais : [];
+  const { t } = useTranslation("servicos");
+  const chavePreferenciaRetirada = chavePreferenciaAvisos(lojaUserId, funcionarioId);
   const tecnicosAdicionaisEtapa: TecnicosAdicionaisEtapa | undefined = tecnicosAdicionaisVisiveis
     ? {
         lista: tecnicosAdicionais,
@@ -289,6 +293,13 @@ export const DialogOrdemServico = ({
   };
 
   const handleSalvar = async () => {
+    // Data da retirada sem hora válida: não salva (nem apaga o horário que já havia).
+    if (retiradaIncompleta(formData.retirada)) {
+      toast({ title: t("retiradaOS.titulo"), description: t("retiradaOS.salvarIncompleto"), variant: "destructive" });
+      if (modoUnico) document.querySelector("[data-campo-retirada]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      else setEtapaAtual(4);
+      return;
+    }
     setLoading(true);
     // undefined para quem não vê os adicionais (ou se a lista não carregou): a gravação não toca na tabela.
     const entradaAdicionais = entradaGravacaoParaSalvar(adicionaisVisiveis, estadoAdicionais);
@@ -520,6 +531,7 @@ export const DialogOrdemServico = ({
                   setNovoTipoServicoNome={setNovoTipoServicoNome}
                   criarTipoServico={criarTipoServico}
                   dispositivosAdicionais={aparelhosNasEtapas}
+                  chavePreferenciaRetirada={chavePreferenciaRetirada}
                 />
               </EtapaCardWrapper>
 
@@ -612,6 +624,7 @@ export const DialogOrdemServico = ({
               setNovoTipoServicoNome={setNovoTipoServicoNome}
               criarTipoServico={criarTipoServico}
               dispositivosAdicionais={aparelhosNasEtapas}
+              chavePreferenciaRetirada={chavePreferenciaRetirada}
             />
           )}
 

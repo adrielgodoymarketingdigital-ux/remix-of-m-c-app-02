@@ -39,6 +39,9 @@ import { useEventTracking } from "@/hooks/useEventTracking";
 import { useEventDispatcher } from "@/hooks/useEventDispatcher";
 import { ChecklistDispositivo } from "./ChecklistDispositivo";
 import { SelecionadorServico } from "./SelecionadorServico";
+import { CampoRetiradaPrevista } from "./retirada/CampoRetiradaPrevista";
+import { ESTADO_RETIRADA_VAZIO, camposRetiradaParaGravar, chavePreferenciaAvisos, retiradaIncompleta, type EstadoRetirada } from "@/lib/ordemServico/avisoRetirada";
+import { useTranslation } from "react-i18next";
 import { custoLinhaServico, lucroLinhaServico, valorLinhaServico, LinhaServicoOS } from "@/lib/ordemServico/totaisPecasOS";
 import { ResumoFinanceiro } from "./ResumoFinanceiro";
 import { ComboboxComTextoLivre } from "./ordem-servico-wizard/ComboboxComTextoLivre";
@@ -94,6 +97,7 @@ interface FormDataSimplificada {
   desconto: number;
   valorEntrada: number;
   mostrarEntrada: boolean;
+  retirada: EstadoRetirada;
 }
 
 const formDataInicial: FormDataSimplificada = {
@@ -121,6 +125,7 @@ const formDataInicial: FormDataSimplificada = {
   desconto: 0,
   valorEntrada: 0,
   mostrarEntrada: false,
+  retirada: ESTADO_RETIRADA_VAZIO,
 };
 
 export const DialogOrdemServicoSimplificada = ({
@@ -136,7 +141,8 @@ export const DialogOrdemServicoSimplificada = ({
   const { toast } = useToast();
   const { trackOSCriada } = useEventTracking();
   const { dispatchEvent } = useEventDispatcher();
-  const { isFuncionario, lojaUserId, carregando: carregandoPermissoes } = useFuncionarioPermissoes();
+  const { isFuncionario, lojaUserId, funcionarioId, carregando: carregandoPermissoes } = useFuncionarioPermissoes();
+  const { t } = useTranslation("servicos");
   const { empresaAtiva: empresaAtivaCtx, isProprietario } = useEmpresa();
   const { empresaId: empresaInfoId, isFilial: isFilialCtx } = useEmpresaInfo();
   const resolvedUserIdFromContext = useResolvedUserId();
@@ -321,6 +327,12 @@ export const DialogOrdemServicoSimplificada = ({
       return;
     }
 
+    if (retiradaIncompleta(formData.retirada)) {
+      toast({ title: t("retiradaOS.titulo"), description: t("retiradaOS.salvarIncompleto"), variant: "destructive" });
+      document.querySelector("[data-campo-retirada]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -411,6 +423,8 @@ export const DialogOrdemServicoSimplificada = ({
           empresa_id: empresaId,
           origem_cliente: formData.origemCliente || null,
           tipo_midia: formData.tipoMidia || null,
+          // Retirada prevista: sem horário não envia as colunas novas (funciona sem a migration).
+          ...camposRetiradaParaGravar(formData.retirada, null, Date.now()),
         }])
       );
 
@@ -832,6 +846,11 @@ export const DialogOrdemServicoSimplificada = ({
                   placeholder="Anotações sobre o atendimento"
                 />
               </div>
+              <CampoRetiradaPrevista
+                valor={formData.retirada}
+                onChange={(retirada) => setFormData({ ...formData, retirada })}
+                chavePreferencia={chavePreferenciaAvisos(lojaUserId, funcionarioId)}
+              />
             </CardContent>
           </Card>
 

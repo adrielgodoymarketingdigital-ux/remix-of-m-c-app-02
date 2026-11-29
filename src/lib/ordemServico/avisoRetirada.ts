@@ -307,6 +307,11 @@ export function rotuloAviso(minutos: number): string {
   return minutos === 0 ? "Na hora" : formatarMinutos(minutos);
 }
 
+/** Chave do localStorage da última escolha de avisos (por loja + usuário). */
+export function chavePreferenciaAvisos(lojaUserId: string | null | undefined, funcionarioId: string | null | undefined): string {
+  return `mecapp:os-retirada-avisos:${lojaUserId ?? "loja"}:${funcionarioId ?? "dono"}`;
+}
+
 /** Erro do PostgREST de coluna inexistente (migration ainda não aplicada). */
 export function ehErroColunaInexistente(erro: { code?: string | null; message?: string | null } | null | undefined): boolean {
   if (!erro) return false;

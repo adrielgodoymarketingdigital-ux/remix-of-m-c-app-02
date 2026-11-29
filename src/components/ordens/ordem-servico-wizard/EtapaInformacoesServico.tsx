@@ -28,6 +28,7 @@ import { tempoGarantiaDoSelect, tempoGarantiaParaSelect } from "@/lib/ordemServi
 import { adicionaisAposTrocarPrincipal } from "@/lib/ordemServico/tecnicosAdicionaisOS";
 import { BlocoTecnicosAdicionais, TecnicosAdicionaisEtapa } from "./BlocoTecnicosAdicionais";
 import { SugestoesDefeito } from "../SugestoesDefeito";
+import { CampoRetiradaPrevista } from "../retirada/CampoRetiradaPrevista";
 
 interface EtapaInformacoesServicoProps {
   formData: FormData;
@@ -51,6 +52,8 @@ interface EtapaInformacoesServicoProps {
   dispositivosAdicionais?: AparelhosNasEtapas;
   /** Só para quem vê os técnicos adicionais (useTecnicosAdicionaisOSVisivel); undefined = etapa como sempre foi. */
   tecnicosAdicionais?: TecnicosAdicionaisEtapa;
+  /** Chave do localStorage da última escolha de avisos de retirada (chavePreferenciaAvisos). */
+  chavePreferenciaRetirada: string;
 }
 
 export function EtapaInformacoesServico({
@@ -73,6 +76,7 @@ export function EtapaInformacoesServico({
   criarTipoServico,
   dispositivosAdicionais,
   tecnicosAdicionais,
+  chavePreferenciaRetirada,
 }: EtapaInformacoesServicoProps) {
   const exibicaoAdicionais = exibicaoAparelhosNasEtapas(dispositivosAdicionais?.estado);
   const defeitoRef = useRef<HTMLTextAreaElement>(null);
@@ -428,6 +432,12 @@ export function EtapaInformacoesServico({
             </Button>
           </div>
         </div>
+
+        <CampoRetiradaPrevista
+          valor={formData.retirada}
+          onChange={(retirada) => setFormData({ ...formData, retirada })}
+          chavePreferencia={chavePreferenciaRetirada}
+        />
       </div>
     </div>
   );

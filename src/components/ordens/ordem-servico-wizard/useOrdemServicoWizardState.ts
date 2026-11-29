@@ -20,6 +20,7 @@ import {
   estadoAdicionaisVazio,
 } from "@/lib/ordemServico/formularioDispositivosAdicionaisOS";
 import { TEMPO_GARANTIA_OS_PADRAO, tempoGarantiaCarregadoDaOS } from "@/lib/ordemServico/tempoGarantiaOS";
+import { ESTADO_RETIRADA_VAZIO, estadoRetiradaDaOS } from "@/lib/ordemServico/avisoRetirada";
 import { FormData, TecnicoOS, EtapaWizard } from "./tipos";
 import type { CargaTecnicosAdicionais } from "./BlocoTecnicosAdicionais";
 
@@ -75,6 +76,7 @@ const formDataVazio: FormData = {
   semDataDefinida: false,
   dataEntrada: new Date(),
   dataSaida: undefined,
+  retirada: ESTADO_RETIRADA_VAZIO,
 };
 
 interface UseOrdemServicoWizardStateParams {
@@ -374,6 +376,7 @@ export function useOrdemServicoWizardState({
         semDataDefinida: avariasData.dados_pagamento?.data_vencimento_prazo === 'sem_prazo',
         dataEntrada: ordem.created_at ? new Date(ordem.created_at) : new Date(),
         dataSaida: ordem.data_saida ? new Date(ordem.data_saida) : undefined,
+        retirada: estadoRetiradaDaOS(ordem),
       });
       setClienteSelecionadoId(ordem.cliente_id);
       setTecnicoId(ordem.funcionario_id || null);

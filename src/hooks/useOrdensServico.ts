@@ -46,6 +46,9 @@ export interface OrdemServico {
   tipo_os?: string;
   origem_remessa_corporativa?: boolean;
   tempo_gasto_horas?: number | null;
+  /** Horário combinado para retirar (só no select "*" dos detalhes; ausente antes da migration). */
+  retirada_prevista_em?: string | null;
+  retirada_avisos_min?: number[] | null;
   cliente?: {
     id: string;
     nome: string;

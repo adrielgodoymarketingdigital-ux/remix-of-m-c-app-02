@@ -1,3 +1,4 @@
+import { camposRetiradaParaGravar } from "@/lib/ordemServico/avisoRetirada";
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { OrdemServico } from "@/hooks/useOrdensServico";
@@ -1050,6 +1051,8 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           dispositivo_numero_serie: formData.dispositivoNumeroSerie,
           dispositivo_imei: formData.dispositivoIMEI,
           localizacao_fisica: formData.localizacaoFisica || null,
+          // Retirada prevista: sem horário (e sem valor antes) não envia as colunas novas.
+          ...camposRetiradaParaGravar(formData.retirada, ordem, Date.now()),
           defeito_relatado: formData.defeitoRelatado,
           senha_desbloqueio: encryptValue(formData.senhaDesbloqueio.valor),
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1303,6 +1306,8 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           dispositivo_numero_serie: formData.dispositivoNumeroSerie,
           dispositivo_imei: formData.dispositivoIMEI,
           localizacao_fisica: formData.localizacaoFisica || null,
+          // Retirada prevista: sem horário não envia as colunas novas (funciona sem a migration).
+          ...camposRetiradaParaGravar(formData.retirada, null, Date.now()),
           defeito_relatado: formData.defeitoRelatado,
           senha_desbloqueio: encryptValue(formData.senhaDesbloqueio.valor),
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

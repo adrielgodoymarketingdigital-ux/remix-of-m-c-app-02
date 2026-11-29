@@ -7,6 +7,7 @@ import {
   TipoAssinatura,
 } from "@/types/ordem-servico";
 import { Servico } from "@/types/servico";
+import type { EstadoRetirada } from "@/lib/ordemServico/avisoRetirada";
 
 export type EtapaWizard = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -66,6 +67,8 @@ export interface FormData {
   semDataDefinida: boolean;
   dataEntrada: Date;
   dataSaida?: Date;
+  /** Retirada prevista (opcional) + avisos — ver lib/ordemServico/avisoRetirada. */
+  retirada: EstadoRetirada;
 }
 
 export interface TecnicoOS {

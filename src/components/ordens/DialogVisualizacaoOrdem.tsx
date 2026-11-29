@@ -3,6 +3,7 @@ import { OrdemServico } from "@/hooks/useOrdensServico";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTranslation } from "react-i18next";
 import { formatDate, formatPhone, formatCPF, formatDateTime, formatTime } from "@/lib/formatters";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { AvariasOS, AvariaVisual } from "@/types/ordem-servico";
@@ -45,6 +46,7 @@ interface DialogVisualizacaoOrdemProps {
 }
 
 export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, onEditar }: DialogVisualizacaoOrdemProps) => {
+  const { t: tServicos } = useTranslation("servicos");
   const [dialogAssinaturaSaidaAberto, setDialogAssinaturaSaidaAberto] = useState(false);
   const [dialogWhatsAppAberto, setDialogWhatsAppAberto] = useState(false);
   const [dialogReciboAberto, setDialogReciboAberto] = useState(false);
@@ -255,6 +257,9 @@ export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, 
                   <InfoItem icon={<Calendar className="h-3 w-3" />} label="Abertura" value={`${formatDate(ordem.created_at)} ${formatTime(ordem.created_at)}`} mono />
                   {ordem.data_saida && (
                     <InfoItem icon={<Calendar className="h-3 w-3" />} label="Entrega" value={`${formatDate(ordem.data_saida)} ${formatTime(ordem.data_saida)}`} mono />
+                  )}
+                  {ordem.retirada_prevista_em && (
+                    <InfoItem icon={<Clock className="h-3 w-3" />} label={tServicos("retiradaOS.visualizacaoRotulo")} value={`${formatDate(ordem.retirada_prevista_em)} ${formatTime(ordem.retirada_prevista_em)}`} mono />
                   )}
                   <InfoItem icon={<Hash className="h-3 w-3" />} label="OS" value={`#${ordem.numero_os}`} mono />
                   {ordem.localizacao_fisica && (
