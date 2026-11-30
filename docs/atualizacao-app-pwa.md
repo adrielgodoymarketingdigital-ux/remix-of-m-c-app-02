@@ -87,3 +87,25 @@ Efeito colateral (registrado como risco, **não** corrigido aqui porque é regra
 - **iOS instalado:** o Safari pode suspender a página em segundo plano e matar o processo; nesse caso a versão nova entra sozinha na próxima abertura (sem perda além da que o próprio iOS já causa).
 - **Arquivo apagado continua possível** para quem não atualizar, nos arquivos fora do precache; o aviso passa a aparecer, mas a falha não é evitada.
 - **Rodapé de versão** muda o hash do pacote principal a cada build (o valor muda sempre). Sem efeito para o usuário.
+
+## "Atualizar agora" que não atualiza (2026-11-30)
+
+Relato: no app instalado no computador, o clique em "Atualizar agora" não faz nada e o aviso fica na tela para sempre.
+
+### O que foi medido
+
+Testes em `scripts/testes-pwa-atualizacao/botao-atualizar.playwright.mjs`: dois builds de produção reais (v1 e v2), service worker real, Supabase simulado, clique com o mouse no centro do botão. Telas 1280×800, 1440×900, 800×600, 1000×700 e 1023×700, rotas `/dashboard`, `/os`, `/produtos` e `/pdv`. Rodou no Chromium (headless shell), no Google Chrome instalado e no WebKit. Cenários: uma aba, duas abas, requisição ao Supabase pendurada no SW antigo, clique 60 s depois do aviso (worker parado por ociosidade) e SDK do OneSignal carregado.
+
+- **Com a versão nova ativando, o clique sempre funcionou:** recarga em ~1,2 s, SW novo no controle, aviso some. A falha determinística **não** se reproduziu fora de uma janela instalada de verdade.
+- **H1 (algo cobre o botão):** só com um toast visível (Radix `z-[100]` ou Sonner) por cima do aviso, medido no WebKit com `elementFromPoint`. Nesse caso o usuário vê o toast, não o aviso, e o toast some em segundos.
+- **H5 (servidor):** `/sw.js` de produção é JS (51 KB), `max-age=0, must-revalidate`, com o handler de `SKIP_WAITING`. Descartada.
+- **Quando a versão nova não assume** (simulado com `skipWaiting()` desligado no sw.js do v2), o código antigo mostra exatamente o sintoma: nada por 4 s, recarga, o SW novo continua em `waiting` e o aviso volta. Detalhe medido: **depois da recarga a página já roda o build novo** (o `index.html` vem sempre da rede), mesmo com o SW antigo no controle, então "o build mudou" não prova que a atualização deu certo.
+- `event.waitUntil` no evento de mensagem do SW que espera **atrasa a ativação** até ele terminar (recarga em 4,1 s em vez de 1,2 s no Chromium).
+
+### O que mudou
+
+- Botão desativado com "Atualizando…" logo no clique (`comum:novaVersao.atualizando`).
+- Logs `[PWA]` em cada passo: clique, `SKIP_WAITING` enviado, `controllerchange`, recuperação, "Atualizado: v1 → v2".
+- **Rede de segurança na página** (`src/lib/pwa/atualizacaoApp.ts`, decisões em `recuperacaoAtualizacao.ts`): se a versão nova não assumir em 4 s, ou se a página voltar da recarga com a versão nova ainda esperando, desregistra o SW do app (só o `/sw.js` na raiz; o do OneSignal fica), apaga os caches do app (Cache Storage) e recarrega. Não toca em localStorage, IndexedDB nem no login. No máximo uma recuperação a cada 10 min por aba (`sessionStorage`); depois disso o aviso volta normal, sem laço.
+- **Rede de segurança no SW** (`src/sw.ts`, evento `message`): se o worker que recebeu `SKIP_WAITING` continuar esperando 3 s depois, desregistra e apaga os caches. É o único código novo que roda para quem está com a página antiga (ela manda `SKIP_WAITING` ao SW novo e recarrega em 4 s): a recarga vem do servidor, já com o app novo. Sem `waitUntil`, pelo motivo acima. Usa `self.serviceWorker` (navegadores sem essa API ficam só com a rede da página).
+- Continua valendo: nada disso roda sem o clique; o precache e as rotas de cache não mudaram.
