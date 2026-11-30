@@ -12,7 +12,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { camposDevolucao, type DadosEntradaTroca, type FormaDevolucao } from "./trocaPDV";
-import { colunasFotosDaEntrada, colunasImeiDaEntrada } from "./entradaTrocaForm";
+import { colunasFotosDaEntrada, colunasImeiDaEntrada, colunasPessoaDaEntrada } from "./entradaTrocaForm";
 
 export interface ContextoEntradaTroca {
   /** Dono da loja (= vendas.user_id). */
@@ -55,10 +55,12 @@ export async function registrarEntradaTroca(
         .from("origem_pessoas")
         .insert({
           user_id: ctx.userId,
+          // Mesma loja da venda (como o cadastro de pessoa do Origem faz): sem isso a
+          // pessoa da troca some da lista de pessoas da filial.
+          empresa_id: ctx.empresaId,
           tipo: "fisica",
-          nome: dados.vendedor.nome,
-          cpf_cnpj: dados.vendedor.cpf,
-          telefone: dados.vendedor.telefone,
+          // nome, cpf_cnpj, telefone + endereço/cidade/UF/CEP/nascimento/RG/e-mail (null se ausentes).
+          ...colunasPessoaDaEntrada(dados.vendedor),
           ativo: true,
         })
         .select("id")

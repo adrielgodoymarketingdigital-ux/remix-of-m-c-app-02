@@ -5,7 +5,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { registrarEntradaTroca } from "../../src/lib/vendas/registrarEntradaTroca.ts";
 import type { DadosEntradaTroca } from "../../src/lib/vendas/trocaPDV.ts";
-import { montarEntradaTroca, vendedorDoCliente } from "../../src/lib/vendas/entradaTrocaForm.ts";
+import { COMPLEMENTARES_VAZIOS, montarEntradaTroca, vendedorDoCliente } from "../../src/lib/vendas/entradaTrocaForm.ts";
 import { chamadas, reiniciarBanco } from "./supabaseFalso.ts";
 
 const ctx = { userId: "dono-teste", empresaId: "empresa-teste", grupoVenda: "grupo-teste", caixaId: null };
@@ -114,6 +114,8 @@ const camposBase = {
   valorCusto: "500", valorVenda: "800", observacoes: "",
 };
 const pessoaGravada = () => chamadas.find((c) => c.tabela === "origem_pessoas")!.linha;
+/** Colunas da seção de dados pessoais: null quando a tela não preencheu (ou troca antiga). */
+const COLUNAS_NOVAS_NULL = { endereco: null, cidade: null, estado: null, cep: null, data_nascimento: null, rg: null, email: null };
 
 Deno.test("cliente escolhido: origem_pessoas recebe a cópia, igual a digitar à mão, sem cliente_id", async () => {
   const cliente = { id: "cli-1", nome: "Cliente Fictício", cpf: null, cnpj: "12.345.678/0001-90", telefone: "(11) 90000-0000" };
@@ -125,8 +127,8 @@ Deno.test("cliente escolhido: origem_pessoas recebe a cópia, igual a digitar à
   await registrarEntradaTroca(montarEntradaTroca({ ...camposBase, vendedorNome: "Cliente Fictício", vendedorCpf: "12.345.678/0001-90", vendedorTelefone: "(11) 90000-0000" }).dados!, ctx, {});
   assertEquals(viaCliente, pessoaGravada());
   assertEquals(viaCliente, {
-    user_id: "dono-teste", tipo: "fisica", nome: "Cliente Fictício", cpf_cnpj: "12.345.678/0001-90",
-    telefone: "(11) 90000-0000", ativo: true,
+    user_id: "dono-teste", empresa_id: "empresa-teste", tipo: "fisica", nome: "Cliente Fictício", cpf_cnpj: "12.345.678/0001-90",
+    telefone: "(11) 90000-0000", ...COLUNAS_NOVAS_NULL, ativo: true,
   });
   assertEquals(chamadas.some((c) => "cliente_id" in c.linha), false);
 });
@@ -134,7 +136,47 @@ Deno.test("cliente escolhido: origem_pessoas recebe a cópia, igual a digitar à
 Deno.test("sem cliente escolhido: origem_pessoas igual à de antes", async () => {
   reiniciarBanco();
   await registrarEntradaTroca(montarEntradaTroca({ ...camposBase, vendedorNome: "Pessoa Teste" }).dados!, ctx, {});
-  assertEquals(pessoaGravada(), { user_id: "dono-teste", tipo: "fisica", nome: "Pessoa Teste", cpf_cnpj: null, telefone: null, ativo: true });
+  // A de antes + empresa_id da loja + colunas novas null (já eram o padrão delas).
+  assertEquals(pessoaGravada(), { user_id: "dono-teste", empresa_id: "empresa-teste", tipo: "fisica", nome: "Pessoa Teste", cpf_cnpj: null, telefone: null, ...COLUNAS_NOVAS_NULL, ativo: true });
+});
+
+// ── Cadastro completo do vendedor (seção "Endereço e dados pessoais") ────────
+
+Deno.test("venda com troca: pessoa gravada com endereço composto, colunas e empresa_id", async () => {
+  reiniciarBanco();
+  const r = montarEntradaTroca({
+    ...camposBase, vendedorNome: "Pessoa Completa", vendedorCpf: "123.456.789-09", vendedorTelefone: "(11) 91111-2222",
+    vendedorComplementares: {
+      ...COMPLEMENTARES_VAZIOS, cep: "01310-100", rua: "Avenida Paulista", numero: "1000", bairro: "Bela Vista",
+      complemento: "Apto 12", cidade: "São Paulo", estado: "SP", dataNascimento: "1990-05-20", rg: "12.345.678-9", email: "pessoa@teste.com",
+    },
+  }, "2026-11-30");
+  assertEquals(await registrarEntradaTroca(r.dados!, ctx, {}), { ok: true });
+  assertEquals(pessoaGravada(), {
+    user_id: "dono-teste", empresa_id: "empresa-teste", tipo: "fisica",
+    nome: "Pessoa Completa", cpf_cnpj: "123.456.789-09", telefone: "(11) 91111-2222",
+    endereco: "Avenida Paulista, 1000, Bela Vista, Apto 12", cidade: "São Paulo", estado: "SP", cep: "01310-100",
+    data_nascimento: "1990-05-20", rg: "12.345.678-9", email: "pessoa@teste.com", ativo: true,
+  });
+});
+
+Deno.test("loja sem empresa (empresaId null) → empresa_id null, como as compras", async () => {
+  reiniciarBanco();
+  await registrarEntradaTroca(montarEntradaTroca({ ...camposBase, vendedorNome: "Sem Empresa" }).dados!, { ...ctx, empresaId: null }, {});
+  assertEquals(pessoaGravada().empresa_id, null);
+  assertEquals(chamadas.find((c) => c.tabela === "compras_dispositivos")!.linha.empresa_id, null);
+});
+
+Deno.test("troca pendente antiga do localStorage (vendedor sem chaves novas) grava como antes + empresa_id", async () => {
+  reiniciarBanco();
+  const salvo = JSON.stringify({ dados: dados(aparelhoBase), ctx, progresso: {}, erro: "x" });
+  const pendente = JSON.parse(salvo) as { dados: DadosEntradaTroca; ctx: typeof ctx };
+  assertEquals(Object.keys(pendente.dados.vendedor).sort(), ["cpf", "nome", "telefone"]);
+  assertEquals(await registrarEntradaTroca(pendente.dados, pendente.ctx, {}), { ok: true });
+  assertEquals(pessoaGravada(), {
+    user_id: "dono-teste", empresa_id: "empresa-teste", tipo: "fisica", nome: "Pessoa Teste", cpf_cnpj: null, telefone: null,
+    ...COLUNAS_NOVAS_NULL, ativo: true,
+  });
 });
 
 // ── Fotos do aparelho de entrada ────────────────────────────────────────────
