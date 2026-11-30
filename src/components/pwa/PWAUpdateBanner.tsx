@@ -7,6 +7,7 @@ import {
   adiarAtualizacao,
   aplicarAtualizacao,
   assinarAtualizacao,
+  atualizacaoEmAndamento,
   mostrarAvisoAtualizacao,
 } from "@/lib/pwa/atualizacaoApp";
 
@@ -59,26 +60,36 @@ export function PWAUpdateBanner({ modo = "flutuante" }: { modo?: Modo }) {
   const { t } = useTranslation("comum");
   const { pathname } = useLocation();
   const mostrar = useSyncExternalStore(assinarAtualizacao, mostrarAvisoAtualizacao);
+  // Depois do clique: botão desativado com "Atualizando…" até a página recarregar.
+  const atualizando = useSyncExternalStore(assinarAtualizacao, atualizacaoEmAndamento);
   const sobreposicaoAberta = useSobreposicaoAberta(mostrar && modo === "flutuante");
 
   if (!mostrar || sobreposicaoAberta || ehPaginaPublica(pathname)) return null;
 
   const titulo = (
     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-      <RefreshCw className="h-4 w-4 shrink-0 text-blue-400" />
+      <RefreshCw className={`h-4 w-4 shrink-0 text-blue-400${atualizando ? " animate-spin" : ""}`} />
       <span>{t("novaVersao.titulo")}</span>
     </span>
   );
   const botoes = (
     <span className="flex shrink-0 items-center gap-1.5">
-      <Button size="sm" variant="secondary" className="h-8 text-xs" onClick={aplicarAtualizacao}>
-        {t("novaVersao.atualizar")}
+      <Button
+        size="sm"
+        variant="secondary"
+        className="h-8 text-xs"
+        onClick={aplicarAtualizacao}
+        disabled={atualizando}
+        aria-busy={atualizando}
+      >
+        {atualizando ? t("novaVersao.atualizando") : t("novaVersao.atualizar")}
       </Button>
       <Button
         size="sm"
         variant="ghost"
         className="h-8 px-2.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
         onClick={adiarAtualizacao}
+        disabled={atualizando}
       >
         {t("novaVersao.depois")}
       </Button>

@@ -64,6 +64,7 @@ const comum = {
   novaVersao: {
     titulo: "Nova versão disponível",
     atualizar: "Atualizar agora",
+    atualizando: "Atualizando…",
     depois: "Depois",
   },
   // Teste grátis do cadastro (FreeTrialTimer e DialogFreeTrialExpirado).

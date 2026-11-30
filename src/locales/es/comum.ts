@@ -55,6 +55,7 @@ const comum: Traducao<typeof comumPtBR> = {
   novaVersao: {
     titulo: "Nueva versión disponible",
     atualizar: "Actualizar ahora",
+    atualizando: "Actualizando…",
     depois: "Después",
   },
   testeGratis: {
