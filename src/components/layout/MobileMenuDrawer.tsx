@@ -34,7 +34,7 @@ import { useEtiquetaNovoMenu } from "@/hooks/useEtiquetaNovoMenu";
 import { EtiquetaNovo } from "@/components/layout/EtiquetaNovo";
 import type { PermissoesModulos } from "@/types/funcionario";
 import { ADMIN_MENU_COM_ICONE, ICONES_MENU, MENU_PRINCIPAL_COM_ICONE } from "@/components/layout/iconesMenu";
-import { GRUPOS_MENU, filtrarMenuVisivel } from "@/lib/menu/menuPrincipal";
+import { GRUPOS_MENU, filtrarMenuVisivel, itensDaSecao } from "@/lib/menu/menuPrincipal";
 import { cn } from "@/lib/utils";
 import { chaveDaRota } from "@/lib/i18n/chaves";
 
@@ -245,9 +245,8 @@ export function MobileMenuDrawer({ open, onOpenChange, onPersonalizarMenu }: Mob
             ) : (
               <>
                 {GRUPOS_MENU_CELULAR.map((grupo) => {
-                  const itensDoGrupo = grupo.urls
-                    .map(url => menusVisiveis.find(item => item.url === url))
-                    .filter((item): item is typeof menusVisiveis[number] => !!item);
+                  // Nenhum item visível (ex.: funcionário sem o módulo): a seção some inteira.
+                  const itensDoGrupo = itensDaSecao(grupo.urls, menusVisiveis);
                   if (itensDoGrupo.length === 0) return null;
                   const grupoColapsado = !gruposExpandidos[grupo.key];
                   return (

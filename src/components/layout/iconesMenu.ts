@@ -33,6 +33,7 @@ import {
   ShoppingCart,
   Smartphone,
   Sparkles,
+  Star,
   Tablet,
   Ticket,
   TrendingUp,
@@ -66,7 +67,8 @@ export const ICONES_MENU: Record<string, LucideIcon> = {
   "/extrato": ScrollText,
   "/relatorios": FileText,
   "/equipe": Users,
-  "/marketing": Megaphone,
+  // Avaliações do Google (o Megaphone fica no cabeçalho da seção Marketing, AppSidebar).
+  "/marketing": Star,
   "/configuracoes": Settings,
   "/configuracoes/fiscal": Landmark,
   "/configuracoes/fiscal/xml-compra": FileCode,

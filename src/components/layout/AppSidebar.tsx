@@ -30,6 +30,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Megaphone,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import type { PermissoesModulos } from "@/types/funcionario";
 import { SeletorFilial } from "@/components/layout/SeletorFilial";
 import { ADMIN_MENU_COM_ICONE, MENU_PRINCIPAL_COM_ICONE } from "@/components/layout/iconesMenu";
-import { GRUPOS_MENU, filtrarMenuVisivel } from "@/lib/menu/menuPrincipal";
+import { GRUPOS_MENU, filtrarMenuVisivel, itensDaSecao } from "@/lib/menu/menuPrincipal";
 import { useAssinatura } from "@/hooks/useAssinatura";
 import { chaveDaRota } from "@/lib/i18n/chaves";
 
@@ -64,11 +65,12 @@ const menuItems = MENU_PRINCIPAL_COM_ICONE;
 // "menu"). `icon` reaproveita, quando possível, o ícone de um item da própria
 // seção (Package = "Produtos e Peças", Users = "Clientes"/"Equipe", Receipt =
 // "Contas", HelpCircle = "Suporte"). Wrench (Atendimento) segue o sentido do
-// emoji 🛠️ original.
+// emoji 🛠️ original; Megaphone (Marketing), o do 📣 do celular.
 const ROTULOS_GRUPOS: Record<string, { icon: LucideIcon }> = {
   atendimento: { icon: Wrench },
   estoque: { icon: Package },
   pessoas: { icon: Users },
+  marketing: { icon: Megaphone },
   administrativo: { icon: Receipt },
   "conta-suporte": { icon: HelpCircle },
 };
@@ -265,9 +267,8 @@ export function AppSidebar() {
         ) : (
           <>
             {GRUPOS_MENU_SIDEBAR.map((grupo, idx) => {
-              const itensDoGrupo = grupo.urls
-                .map(url => menusVisiveis.find(item => item.url === url))
-                .filter((item): item is typeof menusVisiveis[number] => !!item);
+              // Nenhum item visível (ex.: funcionário sem o módulo): a seção some inteira.
+              const itensDoGrupo = itensDaSecao(grupo.urls, menusVisiveis);
               if (itensDoGrupo.length === 0) return null;
               const grupoColapsado = !collapsed && !gruposExpandidos[grupo.key];
               return (

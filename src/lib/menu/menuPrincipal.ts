@@ -54,7 +54,12 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
     { title: "📊 Relatórios", url: "/relatorios", modulo: "relatorios" },
   ]},
   { title: "Equipe", url: "/equipe", modulo: "equipe" },
-  { title: "Marketing", url: "/marketing", modulo: "marketing", novoAte: "2027-01-15" },
+  // Seção "Marketing" (GRUPOS_MENU). Para o PRÓXIMO submenu da seção: novo item
+  // aqui com URL /marketing/<id> (+ a chave em GRUPOS_MENU.marketing.urls), a
+  // rota em App.tsx, o mapa URL→módulo do funcionário (useFuncionarioPermissoes
+  // e types/funcionario), o ícone em iconesMenu.ts e o texto itens.marketing_<id>
+  // nos locales pt-BR/es.
+  { title: "Avaliações do Google", url: "/marketing", modulo: "marketing", novoAte: "2027-01-15" },
   { title: "Configurações", url: "/configuracoes", modulo: "configuracoes" },
   // Só com ctx.fiscalVisivel (useFiscalVisivel: hoje, admin). Solto, logo abaixo de Configurações.
   { title: "Fiscal", url: "/configuracoes/fiscal", modulo: "configuracoes" },
@@ -75,7 +80,8 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
 export const GRUPOS_MENU: { key: string; urls: string[] }[] = [
   { key: "atendimento", urls: ["/dashboard", "/pdv", "/os", "/orcamentos", "/pedidos", "/precificador"] },
   { key: "estoque", urls: ["/produtos", "/compatibilidade-pelicula", "/servicos", "/dispositivos", "/catalogo", "/origem-dispositivos", "/remessas"] },
-  { key: "pessoas", urls: ["/clientes", "/fornecedores", "/equipe", "/marketing"] },
+  { key: "pessoas", urls: ["/clientes", "/fornecedores", "/equipe"] },
+  { key: "marketing", urls: ["/marketing"] },
   { key: "administrativo", urls: ["/contas", "/vendas", "/financeiro", "/multi-empresas"] },
   { key: "conta-suporte", urls: ["/plano", "/suporte", "/tutoriais", "/baixar-app"] },
 ];
@@ -160,6 +166,16 @@ export function filtrarMenuVisivel<T extends ItemMenu>(todos: T[], ctx: Contexto
         : item,
     )
     .filter((item) => (item.items !== undefined ? item.items.length > 0 : true));
+}
+
+/**
+ * Itens visíveis de uma seção, na ordem de `urls`. Lista vazia = a seção
+ * inteira some (nem o cabeçalho aparece) — AppSidebar e MobileMenuDrawer.
+ */
+export function itensDaSecao<T extends ItemMenu>(urls: string[], visiveis: T[]): T[] {
+  return urls
+    .map((url) => visiveis.find((item) => item.url === url))
+    .filter((item): item is T => !!item);
 }
 
 /** Rotas visíveis (inclui submenus) — para conferência e testes. */
