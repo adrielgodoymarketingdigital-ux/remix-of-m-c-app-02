@@ -20,10 +20,33 @@ self.addEventListener('install', (event) => {
   // Não chama skipWaiting() automaticamente — espera o cliente decidir o momento certo
 });
 
+// Rede de segurança do "Atualizar agora" que roda AQUI, na versão nova que espera:
+// é o único código novo que a página com o aviso antigo executa (ela só manda
+// SKIP_WAITING e recarrega em 4 s). Se esta versão continuar esperando 3 s depois
+// do pedido, desregistra o service worker e apaga os caches do app; a recarga da
+// página vem então do servidor, já com o app novo. Só acontece depois do clique;
+// não toca em localStorage, IndexedDB nem no login.
+const ESPERA_ATIVACAO_MS = 3000;
+
+async function conferirAtivacao(eu: ServiceWorker) {
+  await new Promise((ok) => setTimeout(ok, ESPERA_ATIVACAO_MS));
+  if (eu.state !== 'installed') return; // ativou (ou foi substituída): nada a fazer
+  console.warn('[SW] [PWA] A versão nova não ativou em 3 s: desregistrando e apagando os caches do app');
+  await self.registration.unregister().catch(() => false);
+  const nomes = await caches.keys().catch(() => [] as string[]);
+  await Promise.all(nomes.map((n) => caches.delete(n).catch(() => false)));
+}
+
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') {
     console.log('[SW] Recebido SKIP_WAITING - ativando nova versão');
     self.skipWaiting();
+    // self.serviceWorker = este worker (navegadores sem a API ficam sem a rede de segurança).
+    // Sem event.waitUntil: segurar o evento atrasa a ativação até ele terminar
+    // (medido no Chromium: recarga em 4,1 s em vez de 1,2 s). O worker fica vivo
+    // ~30 s depois do último evento, então o timer de 3 s roda.
+    const eu = (self as { serviceWorker?: ServiceWorker }).serviceWorker;
+    if (eu?.state === 'installed') void conferirAtivacao(eu);
   }
 });
 
