@@ -11,7 +11,22 @@
 
 /** Dados da entrada informados no PDV. Nada é gravado até a venda ser finalizada. */
 export interface DadosEntradaTroca {
-  vendedor: { nome: string; cpf: string | null; telefone: string | null };
+  vendedor: {
+    nome: string;
+    cpf: string | null;
+    telefone: string | null;
+    // Seção "Endereço e dados pessoais" (todos opcionais): troca pendente salva
+    // no navegador antes dela não tem estas chaves — ausente = null ao gravar.
+    /** Rua, número, bairro e complemento já compostos num texto só (origem_pessoas.endereco). */
+    endereco?: string | null;
+    cidade?: string | null;
+    estado?: string | null;
+    cep?: string | null;
+    /** YYYY-MM-DD. */
+    dataNascimento?: string | null;
+    rg?: string | null;
+    email?: string | null;
+  };
   aparelho: {
     marca: string;
     modelo: string;

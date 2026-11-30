@@ -9,7 +9,95 @@
 import { duplicadoNaCompra } from "../origem/itensCompra.ts";
 import { documentoDoCliente } from "../clientes/dadosCliente.ts";
 import { apenasDigitos, normalizarTexto } from "../busca/normalizarBusca.ts";
+import { dataBrasiliaISO } from "../dataBrasilia.ts";
 import type { DadosEntradaTroca } from "./trocaPDV.ts";
+
+/**
+ * Seção "Endereço e dados pessoais" de quem entrega o aparelho (texto cru da
+ * tela). Tudo opcional. Rua, número, bairro e complemento viram um texto só
+ * (origem_pessoas não tem colunas para eles); o resto vai para a sua coluna.
+ */
+export interface ComplementaresVendedor {
+  cep: string;
+  rua: string;
+  numero: string;
+  bairro: string;
+  complemento: string;
+  cidade: string;
+  estado: string;
+  /** YYYY-MM-DD (input type="date") ou "". */
+  dataNascimento: string;
+  rg: string;
+  email: string;
+}
+
+export const COMPLEMENTARES_VAZIOS: ComplementaresVendedor = {
+  cep: "",
+  rua: "",
+  numero: "",
+  bairro: "",
+  complemento: "",
+  cidade: "",
+  estado: "",
+  dataNascimento: "",
+  rg: "",
+  email: "",
+};
+
+const limparEspacos = (valor: string | null | undefined): string => (valor ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * "Rua, número, bairro, complemento" (só as partes preenchidas, separadas por
+ * vírgula). Nenhuma preenchida → "".
+ */
+export function enderecoComposto(partes: {
+  rua?: string | null;
+  numero?: string | null;
+  bairro?: string | null;
+  complemento?: string | null;
+}): string {
+  return [partes.rua, partes.numero, partes.bairro, partes.complemento].map(limparEspacos).filter(Boolean).join(", ");
+}
+
+/** Alguma parte do endereço (inclusive CEP, cidade e UF) preenchida. */
+export function temEnderecoComplementar(c: ComplementaresVendedor): boolean {
+  return [c.cep, c.rua, c.numero, c.bairro, c.complemento, c.cidade, c.estado].some((v) => limparEspacos(v) !== "");
+}
+
+/** E-mail vazio vale; preenchido precisa de algo@algo.algo, sem espaço. */
+export function emailValido(email: string): boolean {
+  const e = email.trim();
+  return e === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+}
+
+/**
+ * Nascimento vazio vale; preenchido precisa ser uma data real (YYYY-MM-DD), de
+ * 1900 em diante e não depois de `hoje` (data de Brasília, YYYY-MM-DD).
+ */
+export function nascimentoValido(data: string, hoje: string): boolean {
+  const d = data.trim();
+  if (d === "") return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (!m) return false;
+  const [ano, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const real = new Date(Date.UTC(ano, mes - 1, dia));
+  if (real.getUTCFullYear() !== ano || real.getUTCMonth() !== mes - 1 || real.getUTCDate() !== dia) return false;
+  return ano >= 1900 && d <= hoje;
+}
+
+/** Campos da seção → chaves opcionais de DadosEntradaTroca.vendedor (vazio = null). */
+function vendedorComplementar(c: ComplementaresVendedor): Required<Omit<DadosEntradaTroca["vendedor"], "nome" | "cpf" | "telefone">> {
+  const ou = (v: string) => limparEspacos(v) || null;
+  return {
+    endereco: enderecoComposto(c) || null,
+    cidade: ou(c.cidade),
+    estado: ou(c.estado),
+    cep: ou(c.cep),
+    dataNascimento: ou(c.dataNascimento),
+    rg: ou(c.rg),
+    email: ou(c.email),
+  };
+}
 
 /** Os campos do diálogo como estão na tela (texto cru, sem trim). */
 export interface CamposEntradaTroca {
@@ -32,18 +120,26 @@ export interface CamposEntradaTroca {
   observacoes: string;
   /** URLs das fotos (UploadFotosDispositivo). Ausente = resultado sem a chave `fotos`. */
   fotos?: string[];
+  /**
+   * Seção "Endereço e dados pessoais". Ausente = tela sem a seção: o vendedor
+   * do resultado não ganha as chaves novas (igual ao de antes).
+   */
+  vendedorComplementares?: ComplementaresVendedor;
 }
 
 /**
  * Motivo da recusa = chave do toast em `pdv` → `entradaTroca.toast.<erro>`.
- * As quatro primeiras são as de sempre; `imeiRepetido` só acontece com IMEI 2.
+ * As quatro de sempre; `imeiRepetido` só acontece com IMEI 2; `emailInvalido`
+ * e `nascimentoInvalido` só com a seção de dados pessoais.
  */
 export type ErroEntradaTroca =
   | "informeVendedor"
   | "informeMarcaModelo"
   | "imeiRepetido"
   | "custoInvalido"
-  | "vendaInvalido";
+  | "vendaInvalido"
+  | "emailInvalido"
+  | "nascimentoInvalido";
 
 export type ResultadoEntradaTrocaForm =
   | { ok: true; dados: DadosEntradaTroca; erro?: undefined }
@@ -57,9 +153,15 @@ export function imeisRepetidos(imei: string | null | undefined, imei2: string | 
   return duplicadoNaCompra({ imei, imei2 }, []) !== null;
 }
 
-/** Valida e monta os dados da entrada. Nada é gravado aqui. */
-export function montarEntradaTroca(c: CamposEntradaTroca): ResultadoEntradaTrocaForm {
+/**
+ * Valida e monta os dados da entrada. Nada é gravado aqui. `hoje` (YYYY-MM-DD,
+ * Brasília) só serve para recusar nascimento no futuro.
+ */
+export function montarEntradaTroca(c: CamposEntradaTroca, hoje: string = dataBrasiliaISO()): ResultadoEntradaTrocaForm {
   if (!c.vendedorNome.trim()) return { ok: false, erro: "informeVendedor" };
+  const comp = c.vendedorComplementares;
+  if (comp && !emailValido(comp.email)) return { ok: false, erro: "emailInvalido" };
+  if (comp && !nascimentoValido(comp.dataNascimento, hoje)) return { ok: false, erro: "nascimentoInvalido" };
   if (!c.marca.trim() || !c.modelo.trim()) return { ok: false, erro: "informeMarcaModelo" };
   if (c.imei2 !== undefined && imeisRepetidos(c.imei, c.imei2)) return { ok: false, erro: "imeiRepetido" };
 
@@ -79,6 +181,7 @@ export function montarEntradaTroca(c: CamposEntradaTroca): ResultadoEntradaTroca
         nome: c.vendedorNome.trim(),
         cpf: c.vendedorCpf.trim() || null,
         telefone: c.vendedorTelefone.trim() || null,
+        ...(comp ? vendedorComplementar(comp) : {}),
       },
       aparelho: {
         marca: c.marca.trim(),
@@ -118,17 +221,79 @@ export function colunasFotosDaEntrada(aparelho: DadosEntradaTroca["aparelho"]): 
   return { fotos, foto_url: fotos[0] ?? null };
 }
 
-/** Cliente já cadastrado → campos do vendedor do aparelho, copiados como estão no cadastro. */
-export function vendedorDoCliente(cliente: {
+/**
+ * Colunas de origem_pessoas com os dados de quem entrega o aparelho. Troca
+ * pendente salva antes da seção de dados pessoais (sem as chaves novas) →
+ * essas colunas vão null, como antes (eram os padrões).
+ */
+export function colunasPessoaDaEntrada(vendedor: DadosEntradaTroca["vendedor"]): {
+  nome: string;
+  cpf_cnpj: string | null;
+  telefone: string | null;
+  endereco: string | null;
+  cidade: string | null;
+  estado: string | null;
+  cep: string | null;
+  data_nascimento: string | null;
+  rg: string | null;
+  email: string | null;
+} {
+  return {
+    nome: vendedor.nome,
+    cpf_cnpj: vendedor.cpf,
+    telefone: vendedor.telefone,
+    endereco: vendedor.endereco ?? null,
+    cidade: vendedor.cidade ?? null,
+    estado: vendedor.estado ?? null,
+    cep: vendedor.cep ?? null,
+    data_nascimento: vendedor.dataNascimento ?? null,
+    rg: vendedor.rg ?? null,
+    email: vendedor.email ?? null,
+  };
+}
+
+/** Partes do cadastro do cliente que viram a seção de dados pessoais. */
+export interface ClienteParaVendedor {
   nome?: string | null;
   cpf?: string | null;
   cnpj?: string | null;
   telefone?: string | null;
-}): { nome: string; documento: string; telefone: string } {
+  /** Rua (cliente antigo: o endereço inteiro, texto livre). */
+  endereco?: string | null;
+  numero?: string | null;
+  bairro?: string | null;
+  complemento?: string | null;
+  cidade?: string | null;
+  estado?: string | null;
+  cep?: string | null;
+  data_nascimento?: string | null;
+}
+
+/**
+ * Cliente já cadastrado → campos do vendedor do aparelho, copiados como estão
+ * no cadastro (sem máscara e sem trim). `complementares` traz endereço e
+ * nascimento; RG e e-mail não vêm do cliente (ficam como a tela estiver).
+ */
+export function vendedorDoCliente(cliente: ClienteParaVendedor): {
+  nome: string;
+  documento: string;
+  telefone: string;
+  complementares: Omit<ComplementaresVendedor, "rg" | "email">;
+} {
   return {
     nome: cliente.nome ?? "",
     documento: documentoDoCliente(cliente),
     telefone: cliente.telefone ?? "",
+    complementares: {
+      cep: cliente.cep ?? "",
+      rua: cliente.endereco ?? "",
+      numero: cliente.numero ?? "",
+      bairro: cliente.bairro ?? "",
+      complemento: cliente.complemento ?? "",
+      cidade: cliente.cidade ?? "",
+      estado: cliente.estado ?? "",
+      dataNascimento: cliente.data_nascimento ?? "",
+    },
   };
 }
 

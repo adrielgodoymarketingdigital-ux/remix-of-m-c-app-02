@@ -16,7 +16,14 @@ import {
   secaoClienteTroca,
   vendedorDoCliente,
   colunasFotosDaEntrada,
+  colunasPessoaDaEntrada,
+  COMPLEMENTARES_VAZIOS,
+  emailValido,
+  enderecoComposto,
+  nascimentoValido,
+  temEnderecoComplementar,
   type CamposEntradaTroca,
+  type ComplementaresVendedor,
 } from "../../src/lib/vendas/entradaTrocaForm.ts";
 import type { DadosEntradaTroca } from "../../src/lib/vendas/trocaPDV.ts";
 
@@ -233,14 +240,18 @@ Deno.test("imeisRepetidos: só com os dois preenchidos", () => {
 });
 
 // ── Cliente já cadastrado → vendedor (novo) ──────────────────────────────────
+// vendedorDoCliente ganhou `complementares` (endereço e nascimento); as provas
+// antigas olham só nome, documento e telefone, que não mudaram.
+const semComplementares = ({ complementares: _c, ...resto }: ReturnType<typeof vendedorDoCliente>) => resto;
+
 Deno.test("vendedorDoCliente copia nome, CPF e telefone como estão no cadastro", () => {
   assertEquals(
-    vendedorDoCliente({ nome: "Maria Teste", cpf: "123.456.789-00", cnpj: null, telefone: "(11) 90000-0000" }),
+    semComplementares(vendedorDoCliente({ nome: "Maria Teste", cpf: "123.456.789-00", cnpj: null, telefone: "(11) 90000-0000" })),
     { nome: "Maria Teste", documento: "123.456.789-00", telefone: "(11) 90000-0000" },
   );
   // Sem máscara e sem trim: exatamente o que está gravado.
   assertEquals(
-    vendedorDoCliente({ nome: " Ana ", cpf: "12345678900", telefone: "11900000000" }),
+    semComplementares(vendedorDoCliente({ nome: " Ana ", cpf: "12345678900", telefone: "11900000000" })),
     { nome: " Ana ", documento: "12345678900", telefone: "11900000000" },
   );
 });
@@ -252,8 +263,8 @@ Deno.test("vendedorDoCliente: CNPJ quando não há CPF; CPF ganha se houver os d
 });
 
 Deno.test("vendedorDoCliente: campos ausentes viram texto vazio (campo editável fica em branco)", () => {
-  assertEquals(vendedorDoCliente({ nome: "Só nome" }), { nome: "Só nome", documento: "", telefone: "" });
-  assertEquals(vendedorDoCliente({ nome: null, cpf: undefined, telefone: null }), { nome: "", documento: "", telefone: "" });
+  assertEquals(semComplementares(vendedorDoCliente({ nome: "Só nome" })), { nome: "Só nome", documento: "", telefone: "" });
+  assertEquals(semComplementares(vendedorDoCliente({ nome: null, cpf: undefined, telefone: null })), { nome: "", documento: "", telefone: "" });
 });
 
 Deno.test("cliente copiado → montar entrada: mesmo resultado de digitar à mão", () => {
@@ -330,9 +341,9 @@ Deno.test("lista vazia ou campos nulos não quebram", () => {
 });
 
 Deno.test("vendedorDoCliente: cliente sem CPF usa o CNPJ; sem telefone fica vazio", () => {
-  assertEquals(vendedorDoCliente(clientes[2]), { nome: "Empresa Fictícia Ltda", documento: "12.345.678/0001-90", telefone: "" });
-  assertEquals(vendedorDoCliente(clientes[4]), { nome: "Mariana Ana", documento: "", telefone: "" });
-  assertEquals(vendedorDoCliente(clientes[3]), { nome: "João Ninguém", documento: "", telefone: "(21) 3333-4444" });
+  assertEquals(semComplementares(vendedorDoCliente(clientes[2])), { nome: "Empresa Fictícia Ltda", documento: "12.345.678/0001-90", telefone: "" });
+  assertEquals(semComplementares(vendedorDoCliente(clientes[4])), { nome: "Mariana Ana", documento: "", telefone: "" });
+  assertEquals(semComplementares(vendedorDoCliente(clientes[3])), { nome: "João Ninguém", documento: "", telefone: "(21) 3333-4444" });
 });
 
 Deno.test("seção do cliente: sem a prop clientes não há busca; sem clienteVenda não há botão", () => {
@@ -404,4 +415,148 @@ Deno.test("troca pendente antiga (JSON sem fotos) → [] e null", () => {
   const antiga = JSON.parse(JSON.stringify(montarEntradaTroca(camposFotos).dados!)) as DadosEntradaTroca;
   assertEquals("fotos" in antiga.aparelho, false);
   assertEquals(colunasFotosDaEntrada(antiga.aparelho), { fotos: [], foto_url: null });
+});
+
+// ── Seção "Endereço e dados pessoais" (cadastro completo do vendedor) ─────────
+
+const HOJE = "2026-11-30";
+const comp = (p: Partial<ComplementaresVendedor>): ComplementaresVendedor => ({ ...COMPLEMENTARES_VAZIOS, ...p });
+
+Deno.test("sem a seção (campo ausente) → vendedor exatamente como antes (sem chaves novas)", () => {
+  const r = montarEntradaTroca(completo, HOJE);
+  assertEquals(Object.keys(r.dados!.vendedor).sort(), ["cpf", "nome", "telefone"]);
+});
+
+Deno.test("seção vazia → chaves novas todas null, resto igual", () => {
+  const sem = montarEntradaTroca(completo, HOJE);
+  const com = montarEntradaTroca({ ...completo, vendedorComplementares: COMPLEMENTARES_VAZIOS }, HOJE);
+  assertEquals(com.dados!.vendedor, {
+    ...sem.dados!.vendedor,
+    endereco: null, cidade: null, estado: null, cep: null, dataNascimento: null, rg: null, email: null,
+  });
+  assertEquals({ ...com.dados!, vendedor: sem.dados!.vendedor }, sem.dados!);
+});
+
+Deno.test("seção completa → endereço composto, colunas com trim", () => {
+  const r = montarEntradaTroca({
+    ...completo,
+    vendedorComplementares: comp({
+      cep: " 01310-100 ", rua: "  Avenida  Paulista ", numero: " 1000 ", bairro: " Bela Vista ",
+      complemento: " Apto 12 ", cidade: " São Paulo ", estado: " SP ", dataNascimento: "1990-05-20",
+      rg: " 12.345.678-9 ", email: " pessoa@teste.com ",
+    }),
+  }, HOJE);
+  assertEquals(r.ok, true);
+  assertEquals(r.dados!.vendedor, {
+    nome: "Maria Teste", cpf: "123.456.789-00", telefone: "(11) 90000-0000",
+    endereco: "Avenida Paulista, 1000, Bela Vista, Apto 12",
+    cidade: "São Paulo", estado: "SP", cep: "01310-100", dataNascimento: "1990-05-20",
+    rg: "12.345.678-9", email: "pessoa@teste.com",
+  });
+});
+
+Deno.test("enderecoComposto: só as partes preenchidas, na ordem rua, número, bairro, complemento", () => {
+  assertEquals(enderecoComposto({ rua: "Rua A", numero: "10", bairro: "Centro", complemento: "Fundos" }), "Rua A, 10, Centro, Fundos");
+  assertEquals(enderecoComposto({ rua: "Rua A", bairro: "Centro" }), "Rua A, Centro");
+  assertEquals(enderecoComposto({ numero: "10", complemento: "Casa 2" }), "10, Casa 2");
+  assertEquals(enderecoComposto({ rua: "  ", numero: "", bairro: null, complemento: undefined }), "");
+  assertEquals(enderecoComposto({ rua: " Rua   com  espaços " }), "Rua com espaços");
+});
+
+Deno.test("e-mail inválido recusa; vazio ou válido passa", () => {
+  for (const ruim of ["sem-arroba", "a@b", "a @b.com", "@b.com", "a@.com x"]) {
+    assertEquals(emailValido(ruim), false, ruim);
+    assertEquals(montarEntradaTroca({ ...completo, vendedorComplementares: comp({ email: ruim }) }, HOJE), { ok: false, erro: "emailInvalido" });
+  }
+  for (const bom of ["", "  ", "a@b.co", " pessoa.x+1@loja.com.br "]) assertEquals(emailValido(bom), true, bom);
+});
+
+Deno.test("nascimento: futuro, inexistente ou antes de 1900 recusa; hoje e passado passam", () => {
+  assertEquals(nascimentoValido("", HOJE), true);
+  assertEquals(nascimentoValido(HOJE, HOJE), true);
+  assertEquals(nascimentoValido("1900-01-01", HOJE), true);
+  assertEquals(nascimentoValido("2026-12-01", HOJE), false);
+  assertEquals(nascimentoValido("2027-01-01", HOJE), false);
+  assertEquals(nascimentoValido("1899-12-31", HOJE), false);
+  assertEquals(nascimentoValido("2023-02-29", HOJE), false);
+  assertEquals(nascimentoValido("0002-05-01", HOJE), false);
+  assertEquals(nascimentoValido("20/05/1990", HOJE), false);
+  assertEquals(
+    montarEntradaTroca({ ...completo, vendedorComplementares: comp({ dataNascimento: "2026-12-01" }) }, HOJE),
+    { ok: false, erro: "nascimentoInvalido" },
+  );
+});
+
+Deno.test("ordem das recusas: vendedor, e-mail, nascimento, depois o aparelho", () => {
+  const ruim = comp({ email: "x", dataNascimento: "2099-01-01" });
+  assertEquals(montarEntradaTroca({ ...vazio, vendedorComplementares: ruim }, HOJE).erro, "informeVendedor");
+  assertEquals(montarEntradaTroca({ ...vazio, vendedorNome: "A", vendedorComplementares: ruim }, HOJE).erro, "emailInvalido");
+  assertEquals(montarEntradaTroca({ ...vazio, vendedorNome: "A", vendedorComplementares: comp({ dataNascimento: "2099-01-01" }) }, HOJE).erro, "nascimentoInvalido");
+  assertEquals(montarEntradaTroca({ ...vazio, vendedorNome: "A", vendedorComplementares: comp({}) }, HOJE).erro, "informeMarcaModelo");
+});
+
+Deno.test("hoje padrão = data de Brasília (nascimento de amanhã recusa sem passar hoje)", () => {
+  const amanha = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  assertEquals(montarEntradaTroca({ ...completo, vendedorComplementares: comp({ dataNascimento: amanha }) }).erro, "nascimentoInvalido");
+});
+
+Deno.test("vendedorDoCliente copia endereço e nascimento do cliente (como estão)", () => {
+  const v = vendedorDoCliente({
+    nome: "Maria", cpf: "123.456.789-00", telefone: "11", endereco: "Rua A", numero: "10", bairro: "Centro",
+    complemento: "Fundos", cidade: "Campinas", estado: "SP", cep: "13010-000", data_nascimento: "1985-03-04",
+  });
+  assertEquals(v.complementares, {
+    cep: "13010-000", rua: "Rua A", numero: "10", bairro: "Centro", complemento: "Fundos",
+    cidade: "Campinas", estado: "SP", dataNascimento: "1985-03-04",
+  });
+  assertEquals(temEnderecoComplementar({ ...COMPLEMENTARES_VAZIOS, ...v.complementares }), true);
+});
+
+Deno.test("vendedorDoCliente: cliente sem endereço → complementares vazios e seção não abre", () => {
+  const v = vendedorDoCliente({ nome: "Só nome", endereco: null, data_nascimento: null });
+  assertEquals(v.complementares, { cep: "", rua: "", numero: "", bairro: "", complemento: "", cidade: "", estado: "", dataNascimento: "" });
+  assertEquals(temEnderecoComplementar({ ...COMPLEMENTARES_VAZIOS, ...v.complementares }), false);
+  // Cliente antigo: endereço inteiro em `endereco` → vai para "Rua" e abre a seção.
+  assertEquals(temEnderecoComplementar(comp({ rua: "Rua X, 12 - Centro" })), true);
+  // Só RG/e-mail/nascimento não contam como endereço.
+  assertEquals(temEnderecoComplementar(comp({ rg: "1", email: "a@b.co", dataNascimento: "1990-01-01" })), false);
+});
+
+Deno.test("cliente copiado + montar: endereço composto das partes do cliente", () => {
+  const v = vendedorDoCliente({ nome: "Maria", cpf: "123.456.789-00", endereco: "Rua A", numero: "10", bairro: "Centro", cidade: "Campinas", estado: "SP", cep: "13010-000", data_nascimento: "1985-03-04" });
+  const r = montarEntradaTroca({
+    ...completo, vendedorNome: v.nome, vendedorCpf: v.documento, vendedorTelefone: v.telefone,
+    vendedorComplementares: { ...COMPLEMENTARES_VAZIOS, ...v.complementares },
+  }, HOJE);
+  assertEquals(r.dados!.vendedor.endereco, "Rua A, 10, Centro");
+  assertEquals([r.dados!.vendedor.cidade, r.dados!.vendedor.estado, r.dados!.vendedor.cep, r.dados!.vendedor.dataNascimento], ["Campinas", "SP", "13010-000", "1985-03-04"]);
+});
+
+Deno.test("colunasPessoaDaEntrada: dados novos → colunas de origem_pessoas", () => {
+  const r = montarEntradaTroca({ ...completo, vendedorComplementares: comp({ rua: "Rua A", numero: "1", cidade: "X", estado: "SP", cep: "1", dataNascimento: "1990-01-01", rg: "9", email: "a@b.co" }) }, HOJE);
+  assertEquals(colunasPessoaDaEntrada(r.dados!.vendedor), {
+    nome: "Maria Teste", cpf_cnpj: "123.456.789-00", telefone: "(11) 90000-0000",
+    endereco: "Rua A, 1", cidade: "X", estado: "SP", cep: "1", data_nascimento: "1990-01-01", rg: "9", email: "a@b.co",
+  });
+});
+
+Deno.test("entrada pendente do localStorage no formato ANTIGO (pdv_entrada_troca_pendente) não quebra", () => {
+  // Texto exatamente como o PDV salvava antes desta mudança: vendedor só com nome/cpf/telefone.
+  const salvo = JSON.stringify({
+    dados: {
+      vendedor: { nome: "Pessoa Antiga", cpf: "111.222.333-44", telefone: "(11) 3333-4444" },
+      aparelho: { marca: "M", modelo: "X", imei: null, numeroSerie: null, cor: null, capacidadeGb: null, condicao: "usado", checklistEntrada: null },
+      valorEntrada: 100, valorVenda: 200, observacoes: null,
+    },
+    ctx: { userId: "dono", empresaId: null, grupoVenda: "g", caixaId: null },
+    progresso: {},
+    erro: "falha pessoa",
+  });
+  // Mesma leitura do PDV (lerEntradaPendente): JSON.parse com cast.
+  const pendente = JSON.parse(salvo) as { dados: DadosEntradaTroca };
+  assertEquals("endereco" in pendente.dados.vendedor, false);
+  assertEquals(colunasPessoaDaEntrada(pendente.dados.vendedor), {
+    nome: "Pessoa Antiga", cpf_cnpj: "111.222.333-44", telefone: "(11) 3333-4444",
+    endereco: null, cidade: null, estado: null, cep: null, data_nascimento: null, rg: null, email: null,
+  });
 });
