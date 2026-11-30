@@ -353,3 +353,69 @@ export function secaoClienteTroca(p: { clientes?: readonly unknown[] | null; cli
     usarClienteVenda: !!p.clienteVenda && !!p.clienteVenda.nome?.trim(),
   };
 }
+
+// ── Reaproveitar a pessoa de origem pelo documento ──────────────────────────
+
+/** Colunas da pessoa já cadastrada que a troca pode completar (só se estiverem vazias). */
+export const COLUNAS_PESSOA_COMPLETAVEIS = [
+  "telefone",
+  "endereco",
+  "cidade",
+  "estado",
+  "cep",
+  "data_nascimento",
+  "rg",
+  "email",
+] as const;
+type ColunaCompletavel = (typeof COLUNAS_PESSOA_COMPLETAVEIS)[number];
+
+export type PessoaExistente = { id: string; user_id: string; ativo: boolean | null; cpf_cnpj: string | null; created_at?: string | null } &
+  Partial<Record<ColunaCompletavel, string | null>>;
+
+/** Documento que permite reaproveitar: só os dígitos, com 11 ou mais (CPF ou CNPJ). Senão null. */
+export function documentoReaproveitavel(documento: string | null | undefined): string | null {
+  const digitos = apenasDigitos(documento);
+  return digitos.length >= 11 ? digitos : null;
+}
+
+/**
+ * Padrão ILIKE que acha o documento gravado com ou sem máscara ("%1%2%3…%"):
+ * só estreita a busca no banco; a conferência exata é escolherPessoaReaproveitada.
+ */
+export function padraoBuscaDocumento(digitos: string): string {
+  return `%${digitos.split("").join("%")}%`;
+}
+
+/**
+ * A pessoa a reaproveitar: ATIVA, do MESMO dono e com exatamente os mesmos
+ * dígitos no documento. Mais de uma → a mais antiga (empate: menor id).
+ */
+export function escolherPessoaReaproveitada<T extends PessoaExistente>(
+  candidatas: readonly T[],
+  userId: string,
+  digitos: string,
+): T | null {
+  const iguais = candidatas.filter(
+    (p) => p.user_id === userId && p.ativo === true && apenasDigitos(p.cpf_cnpj) === digitos,
+  );
+  iguais.sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id));
+  return iguais[0] ?? null;
+}
+
+/**
+ * O que completar na pessoa reaproveitada: só colunas vazias nela (null ou só
+ * espaços) que a troca trouxe preenchidas. Nada preenchido é sobrescrito; nome
+ * e documento nunca mudam. Nada a completar → {}.
+ */
+export function camposParaCompletar(
+  existente: Partial<Record<ColunaCompletavel, string | null>>,
+  novas: Partial<Record<ColunaCompletavel, string | null>>,
+): Partial<Record<ColunaCompletavel, string>> {
+  const completar: Partial<Record<ColunaCompletavel, string>> = {};
+  for (const coluna of COLUNAS_PESSOA_COMPLETAVEIS) {
+    const atual = (existente[coluna] ?? "").trim();
+    const nova = (novas[coluna] ?? "").trim();
+    if (!atual && nova) completar[coluna] = novas[coluna] as string;
+  }
+  return completar;
+}

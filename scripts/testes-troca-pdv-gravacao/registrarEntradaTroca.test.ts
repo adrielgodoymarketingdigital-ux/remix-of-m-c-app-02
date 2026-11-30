@@ -6,7 +6,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import { registrarEntradaTroca } from "../../src/lib/vendas/registrarEntradaTroca.ts";
 import type { DadosEntradaTroca } from "../../src/lib/vendas/trocaPDV.ts";
 import { COMPLEMENTARES_VAZIOS, montarEntradaTroca, vendedorDoCliente } from "../../src/lib/vendas/entradaTrocaForm.ts";
-import { chamadas, reiniciarBanco } from "./supabaseFalso.ts";
+import { chamadas, reiniciarBanco, selects, tabelasAtuais } from "./supabaseFalso.ts";
 
 const ctx = { userId: "dono-teste", empresaId: "empresa-teste", grupoVenda: "grupo-teste", caixaId: null };
 
@@ -245,4 +245,142 @@ Deno.test("fotos só na linha do aparelho; demais etapas iguais", async () => {
     "upsert:vendas_trocas",
   ]);
   assertEquals(chamadas.filter((c) => "fotos" in c.linha || "foto_url" in c.linha).map((c) => c.tabela), ["dispositivos"]);
+});
+
+// ── Reaproveitar pessoa de origem pelo documento ────────────────────────────
+
+/** Pessoa já cadastrada (dados fictícios). */
+const pessoaExistente = (p: Record<string, unknown> = {}) => ({
+  id: "pessoa-antiga", user_id: "dono-teste", empresa_id: null, tipo: "fisica", nome: "Nome Antigo",
+  cpf_cnpj: "123.456.789-09", telefone: null, endereco: null, cidade: null, estado: null, cep: null,
+  data_nascimento: null, rg: null, email: null, ativo: true, created_at: "2026-01-01T00:00:00Z", ...p,
+});
+
+const trocaCom = (cpf: string, extras: Partial<typeof COMPLEMENTARES_VAZIOS> = {}, telefone = "") =>
+  montarEntradaTroca({
+    ...camposBase, vendedorNome: "Nome Novo", vendedorCpf: cpf, vendedorTelefone: telefone,
+    vendedorComplementares: { ...COMPLEMENTARES_VAZIOS, ...extras },
+  }, "2026-11-30").dados!;
+
+const insertsPessoa = () => chamadas.filter((c) => c.tabela === "origem_pessoas" && c.op === "insert");
+const updatesPessoa = () => chamadas.filter((c) => c.tabela === "origem_pessoas" && c.op === "update");
+const pessoaDaCompra = () => chamadas.find((c) => c.tabela === "compras_dispositivos")!.linha.pessoa_id;
+
+Deno.test("mesmo CPF (com ou sem máscara) reaproveita a pessoa: não insere, compra aponta para ela", async () => {
+  for (const cpf of ["123.456.789-09", "12345678909", " 123 456 789 09 "]) {
+    reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente({ cpf_cnpj: "12345678909" })] } });
+    assertEquals(await registrarEntradaTroca(trocaCom(cpf), ctx, {}), { ok: true }, cpf);
+    assertEquals(insertsPessoa().length, 0, cpf);
+    assertEquals(pessoaDaCompra(), "pessoa-antiga", cpf);
+  }
+});
+
+Deno.test("mesmo CNPJ (14 dígitos) também reaproveita", async () => {
+  reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente({ cpf_cnpj: "12.345.678/0001-90" })] } });
+  await registrarEntradaTroca(trocaCom("12345678000190"), ctx, {});
+  assertEquals([insertsPessoa().length, pessoaDaCompra()], [0, "pessoa-antiga"]);
+});
+
+Deno.test("CPF diferente cria pessoa nova", async () => {
+  reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente()] } });
+  await registrarEntradaTroca(trocaCom("987.654.321-00"), ctx, {});
+  assertEquals(insertsPessoa().length, 1);
+  assertEquals(pessoaDaCompra() === "pessoa-antiga", false);
+});
+
+Deno.test("CPF que só CONTÉM os dígitos de outro (prefixo/sufixo) não reaproveita", async () => {
+  reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente({ cpf_cnpj: "123.456.789-091" })] } });
+  await registrarEntradaTroca(trocaCom("123.456.789-09"), ctx, {});
+  assertEquals(insertsPessoa().length, 1);
+});
+
+Deno.test("sem documento (ou com menos de 11 dígitos) cria pessoa nova e nem consulta", async () => {
+  for (const cpf of ["", "   ", "1234567890"]) {
+    reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente({ cpf_cnpj: cpf.trim() || null })] } });
+    await registrarEntradaTroca(trocaCom(cpf), ctx, {});
+    assertEquals(insertsPessoa().length, 1, `"${cpf}"`);
+    assertEquals(selects.some((s) => s.tabela === "origem_pessoas"), false, `"${cpf}"`);
+  }
+});
+
+Deno.test("pessoa de OUTRO dono ou INATIVA não é reaproveitada", async () => {
+  for (const outra of [pessoaExistente({ user_id: "outro-dono" }), pessoaExistente({ ativo: false })]) {
+    reiniciarBanco({ tabelas: { origem_pessoas: [outra] } });
+    await registrarEntradaTroca(trocaCom("123.456.789-09"), ctx, {});
+    assertEquals(insertsPessoa().length, 1);
+    assertEquals(updatesPessoa().length, 0);
+    assertEquals(pessoaDaCompra() === "pessoa-antiga", false);
+  }
+});
+
+Deno.test("completa só os campos vazios; nenhum campo preenchido é sobrescrito", async () => {
+  reiniciarBanco({
+    tabelas: {
+      origem_pessoas: [pessoaExistente({ telefone: "(11) 1111-1111", endereco: "Rua Velha, 1", cidade: "  ", email: "velho@teste.com" })],
+    },
+  });
+  await registrarEntradaTroca(
+    trocaCom("123.456.789-09", {
+      rua: "Rua Nova", numero: "2", cidade: "Campinas", estado: "SP", cep: "13010-000",
+      dataNascimento: "1980-02-03", rg: "55.555.555-5", email: "novo@teste.com",
+    }, "(11) 2222-2222"),
+    ctx,
+    {},
+  );
+  assertEquals(updatesPessoa().length, 1);
+  const u = updatesPessoa()[0];
+  assertEquals(u.linha, { cidade: "Campinas", estado: "SP", cep: "13010-000", data_nascimento: "1980-02-03", rg: "55.555.555-5" });
+  assertEquals(u.filtros, [["id", "pessoa-antiga"], ["user_id", "dono-teste"]]);
+  // Linha depois: o que estava preenchido continua igual; nome e documento nunca mudam.
+  const depois = tabelasAtuais().origem_pessoas[0];
+  assertEquals(
+    [depois.nome, depois.cpf_cnpj, depois.telefone, depois.endereco, depois.email, depois.cidade],
+    ["Nome Antigo", "123.456.789-09", "(11) 1111-1111", "Rua Velha, 1", "velho@teste.com", "Campinas"],
+  );
+});
+
+Deno.test("pessoa reaproveitada já completa → nenhum update", async () => {
+  reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente({ telefone: "1", endereco: "R", cidade: "C", estado: "SP", cep: "1", data_nascimento: "1990-01-01", rg: "1", email: "a@b.co" })] } });
+  await registrarEntradaTroca(trocaCom("12345678909", { rua: "Outra", cidade: "Outra" }, "9"), ctx, {});
+  assertEquals([insertsPessoa().length, updatesPessoa().length, pessoaDaCompra()], [0, 0, "pessoa-antiga"]);
+});
+
+Deno.test("duas pessoas iguais → reaproveita a mais antiga", async () => {
+  reiniciarBanco({
+    tabelas: {
+      origem_pessoas: [
+        pessoaExistente({ id: "pessoa-nova", created_at: "2026-06-01T00:00:00Z" }),
+        pessoaExistente({ id: "pessoa-velha", created_at: "2025-01-01T00:00:00Z" }),
+      ],
+    },
+  });
+  await registrarEntradaTroca(trocaCom("12345678909"), ctx, {});
+  assertEquals(pessoaDaCompra(), "pessoa-velha");
+});
+
+Deno.test("segunda troca com o mesmo CPF reaproveita a pessoa criada pela primeira", async () => {
+  reiniciarBanco();
+  await registrarEntradaTroca(trocaCom("123.456.789-09", { cidade: "Campinas" }), { ...ctx, grupoVenda: "g1" }, {});
+  const primeira = pessoaDaCompra();
+  chamadas.length = 0;
+  await registrarEntradaTroca(trocaCom("12345678909", { rua: "Rua Nova", cidade: "Outra" }), { ...ctx, grupoVenda: "g2" }, {});
+  assertEquals(insertsPessoa().length, 0);
+  assertEquals(pessoaDaCompra(), primeira);
+  // Completou só a rua (cidade já estava preenchida pela primeira troca).
+  assertEquals(updatesPessoa()[0].linha, { endereco: "Rua Nova" });
+});
+
+Deno.test("falha ao completar não derruba a troca (pessoa reaproveitada, demais etapas gravadas)", async () => {
+  reiniciarBanco({ falharEm: "origem_pessoas", tabelas: { origem_pessoas: [pessoaExistente()] } });
+  const r = await registrarEntradaTroca(trocaCom("12345678909", { cidade: "Campinas" }), ctx, {});
+  assertEquals(r, { ok: true });
+  assertEquals(pessoaDaCompra(), "pessoa-antiga");
+  assertEquals(chamadas.some((c) => c.tabela === "vendas_trocas"), true);
+});
+
+Deno.test("retomada com pessoa já gravada: nem consulta nem reaproveita de novo", async () => {
+  reiniciarBanco({ tabelas: { origem_pessoas: [pessoaExistente()] } });
+  await registrarEntradaTroca(trocaCom("12345678909"), ctx, { pessoaId: "pessoa-do-progresso" });
+  assertEquals(selects.some((s) => s.tabela === "origem_pessoas"), false);
+  assertEquals(pessoaDaCompra(), "pessoa-do-progresso");
 });

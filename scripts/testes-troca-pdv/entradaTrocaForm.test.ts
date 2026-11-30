@@ -22,6 +22,10 @@ import {
   enderecoComposto,
   nascimentoValido,
   temEnderecoComplementar,
+  camposParaCompletar,
+  documentoReaproveitavel,
+  escolherPessoaReaproveitada,
+  padraoBuscaDocumento,
   type CamposEntradaTroca,
   type ComplementaresVendedor,
 } from "../../src/lib/vendas/entradaTrocaForm.ts";
@@ -559,4 +563,38 @@ Deno.test("entrada pendente do localStorage no formato ANTIGO (pdv_entrada_troca
     nome: "Pessoa Antiga", cpf_cnpj: "111.222.333-44", telefone: "(11) 3333-4444",
     endereco: null, cidade: null, estado: null, cep: null, data_nascimento: null, rg: null, email: null,
   });
+});
+
+// ── Reaproveitar pessoa de origem pelo documento (funções puras) ─────────────
+
+Deno.test("documentoReaproveitavel: só dígitos, 11 ou mais", () => {
+  assertEquals(documentoReaproveitavel("123.456.789-09"), "12345678909");
+  assertEquals(documentoReaproveitavel("12.345.678/0001-90"), "12345678000190");
+  assertEquals(documentoReaproveitavel("1234567890"), null);
+  assertEquals(documentoReaproveitavel(""), null);
+  assertEquals(documentoReaproveitavel(null), null);
+});
+
+Deno.test("padraoBuscaDocumento: um % entre cada dígito (acha com ou sem máscara)", () => {
+  assertEquals(padraoBuscaDocumento("123"), "%1%2%3%");
+});
+
+Deno.test("escolherPessoaReaproveitada: mesmo dono, ativa, dígitos exatos, a mais antiga", () => {
+  const p = (id: string, x: Record<string, unknown> = {}) =>
+    ({ id, user_id: "d", ativo: true, cpf_cnpj: "123.456.789-09", created_at: "2026-01-01", ...x }) as Parameters<typeof escolherPessoaReaproveitada>[0][number];
+  assertEquals(escolherPessoaReaproveitada([p("a", { user_id: "outro" }), p("b", { ativo: false }), p("c", { cpf_cnpj: "1234567890900" })], "d", "12345678909"), null);
+  assertEquals(escolherPessoaReaproveitada([p("x", { created_at: "2026-05-01" }), p("y", { created_at: "2025-05-01" })], "d", "12345678909")!.id, "y");
+  assertEquals(escolherPessoaReaproveitada([p("b2"), p("a2")], "d", "12345678909")!.id, "a2");
+  assertEquals(escolherPessoaReaproveitada([p("n", { ativo: null })], "d", "12345678909"), null);
+});
+
+Deno.test("camposParaCompletar: só vazio (null/espaços) recebe; preenchido nunca muda", () => {
+  assertEquals(
+    camposParaCompletar(
+      { telefone: "1", endereco: null, cidade: "  ", estado: "SP", email: undefined },
+      { telefone: "2", endereco: "Rua", cidade: "C", estado: "RJ", cep: null, email: "  ", rg: "9" },
+    ),
+    { endereco: "Rua", cidade: "C", rg: "9" },
+  );
+  assertEquals(camposParaCompletar({ telefone: "1" }, {}), {});
 });
