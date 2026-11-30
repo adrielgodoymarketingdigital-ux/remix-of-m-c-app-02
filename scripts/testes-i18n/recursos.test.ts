@@ -59,8 +59,12 @@ Deno.test("pt-BR do menu = títulos de menuPrincipal.ts, letra por letra", () =>
   assertEquals(Object.keys(menuPtBR.grupos).sort(), GRUPOS_MENU.map((g) => g.key).sort());
   // Textos que estavam escritos direto no AppSidebar antes da etapa 4:
   assertEquals(menuPtBR.grupos, {
-    atendimento: "Atendimento", estoque: "Estoque", pessoas: "Pessoas", administrativo: "Administrativo", "conta-suporte": "Conta & Suporte",
+    atendimento: "Atendimento", estoque: "Estoque", pessoas: "Pessoas", marketing: "Marketing", administrativo: "Administrativo", "conta-suporte": "Conta & Suporte",
   });
+  assertEquals(Object.keys(menuPtBR.celular.grupos).sort(), GRUPOS_MENU.map((g) => g.key).sort());
+  assertEquals([menuPtBR.celular.grupos.marketing, menuEs.grupos.marketing, menuEs.celular.grupos.marketing, menuEs.itens.marketing], ["📣 Marketing", "Marketing", "📣 Marketing", "Reseñas en Google"]);
+  // O es do item reaproveita o texto da aba da página Marketing.
+  assertEquals(menuEs.itens.marketing, marketingEs.secoes.avaliacoesGoogle);
   assertEquals([menuPtBR.ajuda, menuPtBR.sair, menuPtBR.admin.mostrarMenu, menuPtBR.admin.verComoUsuario], ["Ajuda", "Sair", "Mostrar menu admin", "Ver como usuário"]);
 });
 

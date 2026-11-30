@@ -3,7 +3,7 @@
 // barra lateral (desktop) e o menu do celular/PWA. Caso real (out/2026): o
 // Extrato não aparecia no celular/PWA — o menu do celular tinha lista própria.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { ADMIN_MENU, CORES_ETIQUETA_NOVO, GRUPOS_MENU, MENU_PRINCIPAL, URL_FISCAL, URL_XML_COMPRA, diaLocalISO, etiquetaNovoVisivel, filtrarMenuVisivel, urlsVisiveis, type ContextoMenu } from "../../src/lib/menu/menuPrincipal.ts";
+import { ADMIN_MENU, CORES_ETIQUETA_NOVO, GRUPOS_MENU, MENU_PRINCIPAL, URL_FISCAL, URL_XML_COMPRA, diaLocalISO, etiquetaNovoVisivel, filtrarMenuVisivel, itensDaSecao, urlsVisiveis, type ContextoMenu } from "../../src/lib/menu/menuPrincipal.ts";
 import { LIMITES_POR_PLANO, type PlanoTipo } from "../../src/types/assinatura.ts";
 import { contraste } from "../../src/lib/recibo/corCabecalhoRecibo.ts";
 import { VARIAVEIS_MENU_PADRAO, variaveisDoMenu, variavelParaHex } from "../../src/lib/menu/corMenu.ts";
@@ -165,14 +165,78 @@ Deno.test("Importar XML de compra: barra lateral agrupa com Configurações/Fisc
   assertEquals(/XmlCompra|Importar XML/.test(await Deno.readTextFile("src/pages/Produtos.tsx")), false);
 });
 
-Deno.test("Marketing (/marketing): em Pessoas depois de Equipe, ícone próprio, fora do menu admin", async () => {
+Deno.test("Marketing (/marketing): seção própria \"marketing\" com Avaliações do Google, ícone Star, fora do menu admin", async () => {
   const item = MENU_PRINCIPAL.find((i) => i.url === "/marketing")!;
-  assertEquals([item.title, item.modulo, item.items], ["Marketing", "marketing", undefined]);
-  assertEquals(GRUPOS_MENU.find((g) => g.key === "pessoas")!.urls, ["/clientes", "/fornecedores", "/equipe", "/marketing"]);
-  assertEquals((await Deno.readTextFile("src/components/layout/iconesMenu.ts")).includes('"/marketing": Megaphone'), true);
+  assertEquals([item.title, item.modulo, item.items, item.novoAte], ["Avaliações do Google", "marketing", undefined, "2027-01-15"]);
+  assertEquals(GRUPOS_MENU.find((g) => g.key === "pessoas")!.urls.includes("/marketing"), false);
+  assertEquals(GRUPOS_MENU.find((g) => g.key === "marketing")!.urls, ["/marketing"]);
+  // /marketing está em uma só seção.
+  assertEquals(GRUPOS_MENU.filter((g) => g.urls.includes("/marketing")).map((g) => g.key), ["marketing"]);
+  const icones = await Deno.readTextFile("src/components/layout/iconesMenu.ts");
+  assertEquals(icones.includes('"/marketing": Star'), true);
+  // Megaphone segue nos itens de admin que já o usavam e vira o ícone do cabeçalho da seção.
+  assertEquals(icones.includes('"/admin/feedbacks": Megaphone') && icones.includes('"/admin/avisos": Megaphone'), true);
+  assertEquals((await Deno.readTextFile("src/components/layout/AppSidebar.tsx")).includes("marketing: { icon: Megaphone }"), true);
   // O Marketing de admin continua sendo outro item, outra rota.
   assertEquals(ADMIN_MENU.some((a) => a.url === "/admin/marketing"), true);
   assertEquals(ADMIN_MENU.some((a) => a.url === "/marketing"), false);
+});
+
+Deno.test("Seções: ordem (marketing logo após pessoas, antes de administrativo) e itens das outras seções idênticos", () => {
+  assertEquals(GRUPOS_MENU.map((g) => g.key), ["atendimento", "estoque", "pessoas", "marketing", "administrativo", "conta-suporte"]);
+  assertEquals(Object.fromEntries(GRUPOS_MENU.filter((g) => g.key !== "marketing").map((g) => [g.key, g.urls])), {
+    atendimento: ["/dashboard", "/pdv", "/os", "/orcamentos", "/pedidos", "/precificador"],
+    estoque: ["/produtos", "/compatibilidade-pelicula", "/servicos", "/dispositivos", "/catalogo", "/origem-dispositivos", "/remessas"],
+    pessoas: ["/clientes", "/fornecedores", "/equipe"],
+    administrativo: ["/contas", "/vendas", "/financeiro", "/multi-empresas"],
+    "conta-suporte": ["/plano", "/suporte", "/tutoriais", "/baixar-app"],
+  });
+  // Os demais itens (título, url, módulo, submenus) não mudaram.
+  assertEquals(MENU_PRINCIPAL.filter((i) => i.url !== "/marketing").map((i) => [i.title, i.url, i.modulo, (i.items ?? []).map((s) => s.url).join(",")]), [
+    ["Dashboard", "/dashboard", "dashboard", ""], ["PDV", "/pdv", "pdv", ""], ["Ordem de Serviço", "/os", "ordem_servico", ""],
+    ["Produtos e Peças", "/produtos", "produtos_pecas", ""], ["Comp. Película/Vidro", "/compatibilidade-pelicula", "produtos_pecas", ""],
+    ["Serviços", "/servicos", "servicos", ""], ["Dispositivos", "/dispositivos", "dispositivos", ""],
+    ["Remessas Corporativas", "/remessas", "remessas_corporativas", ""], ["Catálogo", "/catalogo", "catalogo", ""],
+    ["Origem de Dispositivos", "/origem-dispositivos", "origem_dispositivos", ""], ["Fornecedores", "/fornecedores", "fornecedores", ""],
+    ["Clientes", "/clientes", "clientes", "/clientes,/fidelidade"], ["Orçamentos", "/orcamentos", "orcamentos", ""],
+    ["Pedidos/Encomendas", "/pedidos", "pedidos", ""], ["Contas", "/contas", "contas", ""], ["Vendas", "/vendas", "vendas", ""],
+    ["Financeiro", "/financeiro", "financeiro", "/financeiro,/extrato,/relatorios"], ["Equipe", "/equipe", "equipe", ""],
+    ["Configurações", "/configuracoes", "configuracoes", ""], ["Fiscal", "/configuracoes/fiscal", "configuracoes", ""],
+    ["Importar XML de compra", "/configuracoes/fiscal/xml-compra", "configuracoes", ""], ["Suporte", "/suporte", "suporte", ""],
+    ["Plano", "/plano", "plano", ""], ["Tutoriais", "/tutoriais", "tutoriais", ""], ["Baixar App", "/baixar-app", "suporte", ""],
+    ["Multi Empresas", "/multi-empresas", "configuracoes", ""], ["Precificador", "/precificador", "precificador", ""],
+  ]);
+});
+
+const secao = (key: string, ctx: ContextoMenu) =>
+  itensDaSecao(GRUPOS_MENU.find((g) => g.key === key)!.urls, filtrarMenuVisivel(MENU_PRINCIPAL, ctx)).map((i) => i.url);
+
+Deno.test("Seção Marketing: funcionário SEM o módulo não vê a seção (nem o cabeçalho); COM o módulo vê", async () => {
+  assertEquals(secao("marketing", funcionario(["dashboard", "clientes", "equipe"])), []);
+  assertEquals(secao("marketing", funcionario(["dashboard", "marketing"])), ["/marketing"]);
+  // Pessoas sem Marketing: o funcionário só com marketing não vê Pessoas.
+  assertEquals(secao("pessoas", funcionario(["marketing"])), []);
+  // Os dois menus escondem a seção inteira quando itensDaSecao volta vazio.
+  for (const arq of ["src/components/layout/AppSidebar.tsx", "src/components/layout/MobileMenuDrawer.tsx"]) {
+    const fonte = await Deno.readTextFile(arq);
+    assertEquals(/const itensDoGrupo = itensDaSecao\(grupo\.urls, menusVisiveis\);\s*if \(itensDoGrupo\.length === 0\) return null;/.test(fonte), true, arq);
+  }
+});
+
+Deno.test("Seção Marketing: dono vê em todos os planos; Pessoas = Clientes, Fornecedores, Equipe", () => {
+  for (const p of ["free", "basico", "intermediario", "profissional", "ultra"] as const) {
+    assertEquals(secao("marketing", dono(p, { temAcessoPlano: () => false })), ["/marketing"], p);
+    assertEquals(secao("pessoas", dono(p)), ["/clientes", "/fornecedores", "/equipe"], p);
+  }
+});
+
+Deno.test("Seção Marketing: estado salvo antigo (sem a chave) = recolhida; padrão só Atendimento aberta", async () => {
+  for (const arq of ["src/components/layout/AppSidebar.tsx", "src/components/layout/MobileMenuDrawer.tsx"]) {
+    const fonte = await Deno.readTextFile(arq);
+    assertEquals(fonte.includes("return salvo ? JSON.parse(salvo) : { atendimento: true };"), true, arq);
+    // Recolhida = !gruposExpandidos[key]: chave ausente (undefined) recolhe.
+    assertEquals(fonte.includes("!gruposExpandidos[grupo.key]"), true, arq);
+  }
 });
 
 Deno.test("Marketing: dono vê em TODOS os planos (sem trava de plano)", () => {
@@ -241,7 +305,7 @@ Deno.test("etiquetaNovoVisivel: sem novoAte (ou data malformada) = sem etiqueta"
   assertEquals(etiquetaNovoVisivel({ novoAte: "2027-01-15", hoje: "27/11/2026" }), false);
 });
 
-Deno.test("Etiqueta Novo: só o Marketing tem novoAte (2027-01-15); dia local", () => {
+Deno.test("Etiqueta Novo: só Avaliações do Google (/marketing) tem novoAte (2027-01-15); dia local", () => {
   assertEquals(MENU_PRINCIPAL.filter((i) => i.novoAte).map((i) => [i.url, i.novoAte]), [["/marketing", "2027-01-15"]]);
   assertEquals(diaLocalISO(new Date(2027, 0, 5, 23, 59)), "2027-01-05");
 });
