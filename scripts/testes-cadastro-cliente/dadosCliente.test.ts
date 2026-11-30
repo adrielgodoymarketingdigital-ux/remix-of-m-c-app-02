@@ -68,3 +68,22 @@ Deno.test("mudou alguma parte do endereço (ou outro dado): regrava", () => {
   assertEquals(clienteAlterado(atual, payloadClienteOS({ ...igual, dataNascimento: "" })), true);
   assertEquals(clienteAlterado(atual, payloadClienteOS({ ...igual, nome: "Maria S." })), true);
 });
+
+Deno.test("rua e nascimento: ausente não entra no payload; vazio apaga; preenchido grava", () => {
+  const SO_BASICO = { nome: "Maria", telefone: "11999990000", cpf: "123.456.789-01" };
+  // Ausente (OS simplificada): as colunas não entram e o cadastro não é apagado.
+  const ausente = payloadClienteOS(SO_BASICO);
+  assertEquals(Object.keys(ausente).sort(), ["cpf", "nome", "telefone"]);
+  assertEquals("endereco" in ausente, false);
+  assertEquals("data_nascimento" in ausente, false);
+  const atual = { ...SO_BASICO, endereco: "Rua das Flores", data_nascimento: "1990-05-20" };
+  assertEquals(clienteAlterado(atual, ausente), false);
+  // String vazia (assistente completo / apagou de propósito): entra e apaga.
+  const vazio = payloadClienteOS({ ...SO_BASICO, endereco: "", dataNascimento: "" });
+  assertEquals(vazio, { ...SO_BASICO, endereco: "", data_nascimento: null });
+  assertEquals(clienteAlterado(atual, vazio), true);
+  // Preenchido: entra como está.
+  assertEquals(payloadClienteOS({ ...SO_BASICO, endereco: "Rua Nova", dataNascimento: "2000-01-02" }), {
+    ...SO_BASICO, endereco: "Rua Nova", data_nascimento: "2000-01-02",
+  });
+});

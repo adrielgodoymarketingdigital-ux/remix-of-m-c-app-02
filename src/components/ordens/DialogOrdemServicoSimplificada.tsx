@@ -351,8 +351,8 @@ export const DialogOrdemServicoSimplificada = ({
           nome: formData.clienteNome,
           telefone: formData.clienteTelefone,
           cpf: formData.clienteCPF,
-          endereco: "",
-          dataNascimento: "",
+          // Sem endereco/dataNascimento: a Simplificada não tem esses campos e
+          // não pode apagar a rua e o nascimento do cliente escolhido.
         },
         clienteSelecionadoId,
         null

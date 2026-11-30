@@ -51,9 +51,13 @@ export interface DadosClienteOS {
   nome: string;
   telefone: string;
   cpf: string;
-  /** Rua / logradouro. */
-  endereco: string;
-  dataNascimento: string;
+  /**
+   * Rua / logradouro e data de nascimento. Ausente (undefined) = a tela não tem o
+   * campo e a coluna não é tocada (OS simplificada); string vazia = o campo existe
+   * e foi apagado de propósito.
+   */
+  endereco?: string;
+  dataNascimento?: string;
   /**
    * Partes do endereço. Ausente (undefined) = a tela não tem o campo e a coluna
    * não é tocada (OS simplificada); string vazia = o campo existe e foi apagado.
@@ -69,8 +73,8 @@ export type ClienteRowOS = {
   nome: string | null;
   telefone: string | null;
   cpf: string | null;
-  endereco: string | null;
-  data_nascimento: string | null;
+  endereco?: string | null;
+  data_nascimento?: string | null;
 } & Partial<Record<CampoEnderecoCliente, string | null>>;
 
 /** Linha a gravar em clientes a partir da tela da OS (só com as partes que a tela enviou). */
@@ -79,9 +83,9 @@ export function payloadClienteOS(dados: DadosClienteOS): ClienteRowOS {
     nome: dados.nome,
     telefone: dados.telefone,
     cpf: dados.cpf,
-    endereco: dados.endereco,
-    data_nascimento: dados.dataNascimento || null,
   };
+  if (dados.endereco !== undefined) payload.endereco = dados.endereco;
+  if (dados.dataNascimento !== undefined) payload.data_nascimento = dados.dataNascimento || null;
   for (const campo of CAMPOS_ENDERECO_CLIENTE) {
     const valor = dados[campo];
     if (valor !== undefined) payload[campo] = valor.trim() || null;
