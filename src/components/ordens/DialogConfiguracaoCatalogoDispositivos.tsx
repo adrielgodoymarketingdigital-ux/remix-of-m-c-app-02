@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Smartphone } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel, SelectSeparator } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TIPOS_DISPOSITIVO_OS, getMarcasPorTipo, getModelosPorMarca, getCoresPorMarca } from "@/data/catalogoDispositivos";
 import { useCatalogoDispositivosCustom } from "@/hooks/useCatalogoDispositivosCustom";
+import { useCatalogoDispositivosOcultos } from "@/hooks/useCatalogoDispositivosOcultos";
+import { ocultoDiretamente, tipoOculto, type ConjuntoOcultos, type TipoOpcao } from "@/lib/ordemServico/catalogoOcultos";
 import { GerenciadorCatalogoCustomNivel } from "./catalogo-dispositivos-custom/GerenciadorCatalogoCustomNivel";
+import { ConteudoSelectTipoDispositivo } from "./catalogo-dispositivos-custom/ConteudoSelectTipoDispositivo";
 
 interface DialogConfiguracaoCatalogoDispositivosProps {
   open: boolean;
@@ -14,44 +18,61 @@ interface DialogConfiguracaoCatalogoDispositivosProps {
 }
 
 /**
- * Seletor de "Tipo" reaproveitado nas abas Marcas/Modelos/Cores: mistura os
- * tipos fixos com os personalizados da loja, igual ao Select da criação de OS.
+ * Seletor de "Tipo" reaproveitado nas abas Marcas/Modelos/Cores: tipos fixos +
+ * personalizados da loja, TODOS (inclusive os ocultos, marcados), para poder
+ * gerenciar o que está abaixo deles.
  */
-function SeletorTipoEscopo({ value, onChange, tiposCustom }: {
+function SeletorTipoEscopo({ value, onChange, tiposCustom, conjunto }: {
   value: string;
   onChange: (value: string) => void;
   tiposCustom: { id: string; nome: string }[];
+  conjunto: ConjuntoOcultos;
 }) {
+  const { t } = useTranslation("servicos");
+  const ocultos = [...TIPOS_DISPOSITIVO_OS.map((tp) => tp.value), ...tiposCustom.map((tp) => tp.nome)].filter((v) => tipoOculto(conjunto, v));
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-9">
-        <SelectValue placeholder="Selecione o tipo" />
+      <SelectTrigger className="h-11 sm:h-9">
+        <SelectValue placeholder={t("catalogoDispositivos.selecioneTipo")} />
+      </SelectTrigger>
+      <ConteudoSelectTipoDispositivo fixos={TIPOS_DISPOSITIVO_OS} custom={tiposCustom} ocultos={ocultos} />
+    </Select>
+  );
+}
+
+function SeletorMarcaEscopo({ tipo, value, onChange, marcas, conjunto }: {
+  tipo: string;
+  value: string;
+  onChange: (value: string) => void;
+  marcas: string[];
+  conjunto: ConjuntoOcultos;
+}) {
+  const { t } = useTranslation("servicos");
+  return (
+    <Select value={value} onValueChange={onChange} disabled={!tipo}>
+      <SelectTrigger className="h-11 sm:h-9">
+        <SelectValue placeholder={t("catalogoDispositivos.selecioneMarca")} />
       </SelectTrigger>
       <SelectContent>
-        <SelectGroup>
-          {tiposCustom.length > 0 && <SelectLabel>Cadastrados</SelectLabel>}
-          {TIPOS_DISPOSITIVO_OS.map((t) => (
-            <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-          ))}
-        </SelectGroup>
-        {tiposCustom.length > 0 && (
-          <>
-            <SelectSeparator />
-            <SelectGroup>
-              <SelectLabel>Minhas (personalizadas)</SelectLabel>
-              {tiposCustom.map((t) => (
-                <SelectItem key={t.id} value={t.nome}>{t.nome}</SelectItem>
-              ))}
-            </SelectGroup>
-          </>
-        )}
+        {marcas.map((m) => (
+          <SelectItem key={m} value={m}>
+            {m}
+            {ocultoDiretamente(conjunto, "marca", m, { tipoValor: tipo }) && (
+              <span className="text-muted-foreground"> {t("catalogoDispositivos.ocultar.sufixo")}</span>
+            )}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
 }
 
+const comoItens = (nomes: string[]): TipoOpcao[] => nomes.map((n) => ({ value: n, label: n }));
+
 export function DialogConfiguracaoCatalogoDispositivos({ open, onOpenChange }: DialogConfiguracaoCatalogoDispositivosProps) {
+  const { t } = useTranslation("servicos");
   const { getTiposCustom, getMarcasCustom } = useCatalogoDispositivosCustom();
+  const { conjunto } = useCatalogoDispositivosOcultos();
   const tiposCustom = getTiposCustom();
 
   const [tipoMarcas, setTipoMarcas] = useState("");
@@ -60,131 +81,117 @@ export function DialogConfiguracaoCatalogoDispositivos({ open, onOpenChange }: D
   const [tipoCores, setTipoCores] = useState("");
   const [marcaCores, setMarcaCores] = useState("");
 
-  const marcasDoTipoModelos = [
-    ...getMarcasPorTipo(tipoModelos),
-    ...getMarcasCustom(tipoModelos).map((r) => r.nome),
-  ];
-  const marcasDoTipoCores = [
-    ...getMarcasPorTipo(tipoCores),
-    ...getMarcasCustom(tipoCores).map((r) => r.nome),
-  ];
+  // Sem duplicar: a marca da loja com o mesmo nome de uma fixa aparece uma vez no seletor.
+  const marcasDoTipo = (tipo: string) => [...new Set([...getMarcasPorTipo(tipo), ...getMarcasCustom(tipo).map((r) => r.nome)])];
+  const marcasDoTipoModelos = marcasDoTipo(tipoModelos);
+  const marcasDoTipoCores = marcasDoTipo(tipoCores);
+
+  const todosTipos = useMemo(
+    () => [...TIPOS_DISPOSITIVO_OS.map((tp) => tp.value), ...tiposCustom.map((tp) => tp.nome)],
+    [tiposCustom],
+  );
+  const fixosMarcas = useMemo(() => comoItens(getMarcasPorTipo(tipoMarcas)), [tipoMarcas]);
+  const fixosModelos = useMemo(() => comoItens(getModelosPorMarca(tipoModelos, marcaModelos)), [tipoModelos, marcaModelos]);
+  const fixosCores = useMemo(() => comoItens(getCoresPorMarca(tipoCores, marcaCores)), [tipoCores, marcaCores]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto overflow-x-hidden" data-dialogo-catalogo>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Smartphone className="h-5 w-5" />
-            Catálogo de Dispositivos
+            {t("catalogoDispositivos.titulo")}
           </DialogTitle>
-          <DialogDescription>
-            Cadastre Tipos, Marcas, Modelos e Cores personalizados da sua loja — eles aparecem como opção na
-            criação de OS junto com o catálogo padrão, e só pra você (não aparecem pra outras lojas).
-          </DialogDescription>
+          <DialogDescription>{t("catalogoDispositivos.descricao")}</DialogDescription>
         </DialogHeader>
 
         <Tabs defaultValue="tipos">
           <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="tipos">Tipos</TabsTrigger>
-            <TabsTrigger value="marcas">Marcas</TabsTrigger>
-            <TabsTrigger value="modelos">Modelos</TabsTrigger>
-            <TabsTrigger value="cores">Cores</TabsTrigger>
+            <TabsTrigger value="tipos">{t("catalogoDispositivos.abas.tipos")}</TabsTrigger>
+            <TabsTrigger value="marcas">{t("catalogoDispositivos.abas.marcas")}</TabsTrigger>
+            <TabsTrigger value="modelos">{t("catalogoDispositivos.abas.modelos")}</TabsTrigger>
+            <TabsTrigger value="cores">{t("catalogoDispositivos.abas.cores")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="tipos" className="mt-4">
             <GerenciadorCatalogoCustomNivel
               nivel="tipo"
-              nomesFixos={TIPOS_DISPOSITIVO_OS.map((t) => t.label)}
-              placeholder="Ex: Drone, Caixa de Som..."
+              itensFixos={TIPOS_DISPOSITIVO_OS}
+              todosTipos={todosTipos}
+              placeholder={t("catalogoDispositivos.placeholderTipo")}
             />
           </TabsContent>
 
           <TabsContent value="marcas" className="mt-4 space-y-4">
             <div>
-              <Label className="text-xs mb-1 block">Tipo</Label>
-              <SeletorTipoEscopo value={tipoMarcas} onChange={setTipoMarcas} tiposCustom={tiposCustom} />
+              <Label className="text-xs mb-1 block">{t("catalogoDispositivos.tipo")}</Label>
+              <SeletorTipoEscopo value={tipoMarcas} onChange={setTipoMarcas} tiposCustom={tiposCustom} conjunto={conjunto} />
             </div>
             {tipoMarcas ? (
               <GerenciadorCatalogoCustomNivel
                 nivel="marca"
                 escopo={{ tipoValor: tipoMarcas }}
-                nomesFixos={getMarcasPorTipo(tipoMarcas)}
-                placeholder="Ex: DJI, Positivo..."
+                itensFixos={fixosMarcas}
+                placeholder={t("catalogoDispositivos.placeholderMarca")}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">Selecione um Tipo para gerenciar as Marcas dele.</p>
+              <p className="text-sm text-muted-foreground">{t("catalogoDispositivos.escolhaTipo")}</p>
             )}
           </TabsContent>
 
           <TabsContent value="modelos" className="mt-4 space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs mb-1 block">Tipo</Label>
+              <div className="min-w-0">
+                <Label className="text-xs mb-1 block">{t("catalogoDispositivos.tipo")}</Label>
                 <SeletorTipoEscopo
                   value={tipoModelos}
                   onChange={(v) => { setTipoModelos(v); setMarcaModelos(""); }}
                   tiposCustom={tiposCustom}
+                  conjunto={conjunto}
                 />
               </div>
-              <div>
-                <Label className="text-xs mb-1 block">Marca</Label>
-                <Select value={marcaModelos} onValueChange={setMarcaModelos} disabled={!tipoModelos}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue placeholder="Selecione a marca" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {marcasDoTipoModelos.map((m) => (
-                      <SelectItem key={m} value={m}>{m}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="min-w-0">
+                <Label className="text-xs mb-1 block">{t("catalogoDispositivos.marca")}</Label>
+                <SeletorMarcaEscopo tipo={tipoModelos} value={marcaModelos} onChange={setMarcaModelos} marcas={marcasDoTipoModelos} conjunto={conjunto} />
               </div>
             </div>
             {tipoModelos && marcaModelos ? (
               <GerenciadorCatalogoCustomNivel
                 nivel="modelo"
                 escopo={{ tipoValor: tipoModelos, marcaNome: marcaModelos }}
-                nomesFixos={getModelosPorMarca(tipoModelos, marcaModelos)}
-                placeholder="Ex: iPhone 18 Pro..."
+                itensFixos={fixosModelos}
+                placeholder={t("catalogoDispositivos.placeholderModelo")}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">Selecione Tipo e Marca para gerenciar os Modelos.</p>
+              <p className="text-sm text-muted-foreground">{t("catalogoDispositivos.escolhaTipoMarcaModelos")}</p>
             )}
           </TabsContent>
 
           <TabsContent value="cores" className="mt-4 space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs mb-1 block">Tipo</Label>
+              <div className="min-w-0">
+                <Label className="text-xs mb-1 block">{t("catalogoDispositivos.tipo")}</Label>
                 <SeletorTipoEscopo
                   value={tipoCores}
                   onChange={(v) => { setTipoCores(v); setMarcaCores(""); }}
                   tiposCustom={tiposCustom}
+                  conjunto={conjunto}
                 />
               </div>
-              <div>
-                <Label className="text-xs mb-1 block">Marca</Label>
-                <Select value={marcaCores} onValueChange={setMarcaCores} disabled={!tipoCores}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue placeholder="Selecione a marca" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {marcasDoTipoCores.map((m) => (
-                      <SelectItem key={m} value={m}>{m}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="min-w-0">
+                <Label className="text-xs mb-1 block">{t("catalogoDispositivos.marca")}</Label>
+                <SeletorMarcaEscopo tipo={tipoCores} value={marcaCores} onChange={setMarcaCores} marcas={marcasDoTipoCores} conjunto={conjunto} />
               </div>
             </div>
             {tipoCores && marcaCores ? (
               <GerenciadorCatalogoCustomNivel
                 nivel="cor"
                 escopo={{ tipoValor: tipoCores, marcaNome: marcaCores }}
-                nomesFixos={getCoresPorMarca(tipoCores, marcaCores)}
-                placeholder="Ex: Verde-oliva..."
+                itensFixos={fixosCores}
+                placeholder={t("catalogoDispositivos.placeholderCor")}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">Selecione Tipo e Marca para gerenciar as Cores.</p>
+              <p className="text-sm text-muted-foreground">{t("catalogoDispositivos.escolhaTipoMarcaCores")}</p>
             )}
           </TabsContent>
         </Tabs>
