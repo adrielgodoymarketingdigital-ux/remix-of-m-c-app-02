@@ -4,9 +4,21 @@
  * Padrão (todos): o limite conta TODOS os aparelhos já cadastrados com o user_id
  * (total acumulado, inclusive vendidos e na lixeira). Isso não muda.
  *
+ * "Já cadastrados" inclui os que saíram do banco: cada aparelho apagado deixa
+ * um fantasma em cota_registros_apagados (com a data de cadastro original), e o
+ * limite soma linhas vivas + fantasmas (cotaComApagados.ts). Quem grava:
+ *   - "Começar do zero" (zerar_meus_dados_executar), para todos os aparelhos;
+ *   - exclusão permanente avulsa (lixeira), pelo trigger trg_dispositivos_fantasma_cota
+ *     (migration 20261201120000), exceto aparelho cadastrado há menos de 30 min
+ *     (carência: CARENCIA_FANTASMA_MINUTOS em src/lib/dispositivos/exclusaoPermanente.ts).
+ * Ou seja: excluir permanentemente NÃO libera vaga. Mover para a lixeira também
+ * não (a linha continua lá). Exclusões permanentes anteriores ao trigger não
+ * deixaram fantasma (sem retroativo).
+ *
  * Com a marca `modulos_extras.limite_dispositivos_por_periodo = true` na
  * assinatura: o número do limite é o mesmo do plano, mas só contam os aparelhos
- * CRIADOS dentro do período atual (inclusive os depois vendidos ou excluídos).
+ * CRIADOS dentro do período atual (inclusive os depois vendidos ou excluídos;
+ * o fantasma guarda a data de cadastro original, então cai no período certo).
  *
  * Período = ciclos de 30 dias alinhados com a renovação. Âncora:
  *   1. assinaturas.data_fim (= próxima cobrança; os webhooks de cartão, PIX,

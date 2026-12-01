@@ -1,7 +1,9 @@
 /**
- * Cota do plano somando os "fantasmas" do Começar do zero (tabela
- * cota_registros_apagados): cada item apagado que contava na cota deixou uma
- * linha com o tipo e a data de criação original. A contagem da cota passa a ser
+ * Cota do plano somando os "fantasmas" (tabela cota_registros_apagados): cada
+ * item apagado que contava na cota deixou uma linha com o tipo e a data de
+ * criação original. Gravados pelo Começar do zero (todos os tipos) e, para
+ * aparelhos, também pela exclusão permanente avulsa (trigger
+ * trg_dispositivos_fantasma_cota, carência de 30 min, migration 20261201120000). A contagem da cota passa a ser
  * linhas vivas + fantasmas, com o MESMO filtro de data de cada contagem:
  *
  *   OS por mês ............. tipo os, created_at entre início e fim do mês (gte/lte)
@@ -10,7 +12,8 @@
  *   produtos/peças por mês . tipos produto e peca, gte/lte do mês
  *   serviços avulsos/mês ... tipo servico_avulso, gte início do mês
  *
- * Quem nunca usou o Começar do zero não tem fantasmas: soma 0, igual a antes.
+ * Quem nunca apagou nada (Começar do zero ou exclusão permanente de aparelho)
+ * não tem fantasmas: soma 0, igual a antes.
  * Se a consulta dos fantasmas falhar, vale 0 (nunca bloqueia ninguém).
  * Sem dependências (testado com Deno em scripts/testes-cota-com-apagados/).
  */

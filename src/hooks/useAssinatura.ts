@@ -547,7 +547,8 @@ export function useAssinatura() {
   const periodoDispositivos = useMemo(() => periodoLimiteDispositivos(assinatura), [assinatura]);
 
   /** Quantos aparelhos contam no limite agora (o período é recalculado a cada chamada). */
-  // comApagados: soma os aparelhos apagados pelo Começar do zero (só quando o plano tem limite).
+  // comApagados: soma os aparelhos apagados (fantasmas do Começar do zero e da exclusão
+  // permanente na lixeira; só quando o plano tem limite).
   const contarDispositivosNoLimite = useCallback(async (userId: string, comApagados: boolean): Promise<number> => {
     const periodo = periodoLimiteDispositivos(assinatura, new Date());
     let query = supabase
