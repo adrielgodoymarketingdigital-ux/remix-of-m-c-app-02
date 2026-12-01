@@ -5,12 +5,14 @@ import {
   calcularGarantiaOS,
   contarPorFiltro,
   diaEntregaDaOS,
+  diaParaTela,
   diferencaDias,
   escopoLeituraOS,
   faixaDaGarantia,
   filtroOrEncerradas,
   filtroOrVigentes,
   hojeBrasilia,
+  orComEscopoLoja,
   ordenarGarantias,
   passaNoFiltro,
   prazoGarantiaValido,
@@ -227,4 +229,19 @@ Deno.test("escopo: mesmas regras de useOrdensServico.carregarOrdens", () => {
   assertEquals(escopoLeituraOS({ ...func, empresaFiltro: "f1", isFilial: true }).loja, { tipo: "so_empresa", empresaId: "f1" });
   // Funcionário nunca cai no "só sem empresa" do proprietário.
   assertEquals(escopoLeituraOS({ ...func, isProprietario: true }).loja, { tipo: "nenhum" });
+});
+
+Deno.test("escopo: 'esta loja ou sem loja' entra na MESMA expressão .or()", () => {
+  assertEquals(orComEscopoLoja("a.eq.1,b.eq.2", { tipo: "nenhum" }), "a.eq.1,b.eq.2");
+  assertEquals(orComEscopoLoja("a.eq.1,b.eq.2", { tipo: "so_empresa", empresaId: "f1" }), "a.eq.1,b.eq.2");
+  assertEquals(
+    orComEscopoLoja("a.eq.1,b.eq.2", { tipo: "empresa_ou_sem", empresaId: "m1" }),
+    "and(or(empresa_id.eq.m1,empresa_id.is.null),or(a.eq.1,b.eq.2))",
+  );
+});
+
+Deno.test("diaParaTela: dd/mm/aaaa sem fuso; vazio/lixo vira travessão", () => {
+  assertEquals(diaParaTela("2027-03-01"), "01/03/2027");
+  assertEquals(diaParaTela(null), "—");
+  assertEquals(diaParaTela("01/03/2027"), "—");
 });

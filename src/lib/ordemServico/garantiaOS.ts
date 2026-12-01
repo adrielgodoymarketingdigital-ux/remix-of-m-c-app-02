@@ -71,6 +71,7 @@ function diaValido(dia: string | null | undefined): dia is string {
   const m = DIA.exec(dia);
   if (!m) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  // eslint-disable-next-line no-restricted-syntax -- aritmética de calendário em Date.UTC (meia-noite UTC), sem fuso envolvido
   return d.toISOString().slice(0, 10) === dia;
 }
 
@@ -78,6 +79,13 @@ function instanteValido(valor: string | null | undefined): Date | null {
   if (!valor) return null;
   const d = new Date(valor);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** dd/mm/aaaa a partir de AAAA-MM-DD (sem passar por Date: nada de fuso). */
+export function diaParaTela(dia: string | null | undefined): string {
+  if (!dia || !DIA.test(dia)) return "—";
+  const [a, m, d] = dia.split("-");
+  return `${d}/${m}/${a}`;
 }
 
 /** Prazo válido (inteiro > 0) ou null: 0, nulo, negativo e lixo = sem garantia. */
@@ -90,6 +98,7 @@ export function prazoGarantiaValido(tempo: unknown): number | null {
 /** AAAA-MM-DD + n dias (n pode ser negativo). */
 export function somarDias(dia: string, n: number): string {
   const [a, m, d] = dia.split("-").map(Number);
+  // eslint-disable-next-line no-restricted-syntax -- aritmética de calendário em Date.UTC (meia-noite UTC), sem fuso envolvido
   return new Date(Date.UTC(a, m - 1, d) + n * MS_DIA).toISOString().slice(0, 10);
 }
 
@@ -117,6 +126,7 @@ export function diaEntregaDaOS(
   const saida = instanteValido(os.data_saida);
   const caixa = diaValido(os.data_caixa) ? os.data_caixa : null;
   if (saida) {
+    // eslint-disable-next-line no-restricted-syntax -- dia UTC de propósito: comparado com a data_caixa (formato "sem fuso")
     const diaUTC = saida.toISOString().slice(0, 10);
     if (caixa && caixa === diaUTC) return { dia: caixa, fonte: "data_saida", estimada: false };
     return { dia: dataBrasiliaISO(saida), fonte: "data_saida", estimada: false };
@@ -315,4 +325,14 @@ export function escopoLeituraOS(c: ContextoEscopoOS): EscopoOS {
   }
   const funcionarioId = c.isFuncionario && !c.verTodasOS && c.funcionarioId ? c.funcionarioId : null;
   return { loja, funcionarioId };
+}
+
+/**
+ * Junta o .or() da consulta com o filtro "esta loja OU sem loja" (que também é
+ * um .or) numa expressão só — dois parâmetros `or` na mesma requisição não são
+ * garantidos no PostgREST. Os outros tipos de loja viram .eq/.is na consulta.
+ */
+export function orComEscopoLoja(orBase: string, loja: FiltroLoja): string {
+  if (loja.tipo !== "empresa_ou_sem") return orBase;
+  return `and(or(empresa_id.eq.${loja.empresaId},empresa_id.is.null),or(${orBase}))`;
 }
