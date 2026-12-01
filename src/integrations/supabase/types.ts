@@ -483,6 +483,39 @@ export type Database = {
         }
         Relationships: []
       }
+      catalogo_dispositivos_ocultos: {
+        Row: {
+          created_at: string
+          empresa_id: string | null
+          id: string
+          marca_nome: string | null
+          nivel: string
+          nome: string
+          tipo_valor: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          empresa_id?: string | null
+          id?: string
+          marca_nome?: string | null
+          nivel: string
+          nome: string
+          tipo_valor?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          empresa_id?: string | null
+          id?: string
+          marca_nome?: string | null
+          nivel?: string
+          nome?: string
+          tipo_valor?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       categorias_despesas: {
         Row: {
           created_at: string

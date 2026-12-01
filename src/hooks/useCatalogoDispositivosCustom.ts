@@ -121,7 +121,8 @@ export function useCatalogoDispositivosCustom() {
     }
   };
 
-  const atualizar = async (id: string, nome: string) => {
+  /** true = atualizado (o diálogo usa para acompanhar a ocultação do nome). */
+  const atualizar = async (id: string, nome: string): Promise<boolean> => {
     try {
       const { error } = await supabase
         .from("catalogo_dispositivos_custom")
@@ -130,9 +131,11 @@ export function useCatalogoDispositivosCustom() {
       if (error) throw error;
       toast.success("Atualizado!");
       await carregar();
+      return true;
     } catch (error) {
       console.error("Erro ao atualizar registro do catálogo custom:", error);
       toast.error("Erro ao atualizar");
+      return false;
     }
   };
 
@@ -175,9 +178,10 @@ export function useCatalogoDispositivosCustom() {
     return { ordensServico: ordensServico || 0, filhos, emUso: total > 0 };
   }, [userId]);
 
-  const excluir = async (id: string) => {
+  /** true = excluído (o diálogo usa para limpar a ocultação que ficaria órfã). */
+  const excluir = async (id: string): Promise<boolean> => {
     const registro = registros.find((r) => r.id === id);
-    if (!registro) return;
+    if (!registro) return false;
     try {
       const uso = await verificarUso(registro);
       if (uso.emUso) {
@@ -187,15 +191,17 @@ export function useCatalogoDispositivosCustom() {
         toast.error("Não é possível excluir", {
           description: `Está vinculado a ${partes.join(" e ")}. Use "Mesclar duplicados" pra transferir, ou remova os filhos antes.`,
         });
-        return;
+        return false;
       }
       const { error } = await supabase.from("catalogo_dispositivos_custom").delete().eq("id", id);
       if (error) throw error;
       toast.success("Excluído!");
       await carregar();
+      return true;
     } catch (error) {
       console.error("Erro ao excluir registro do catálogo custom:", error);
       toast.error("Erro ao excluir");
+      return false;
     }
   };
 
