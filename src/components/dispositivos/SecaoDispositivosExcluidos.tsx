@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useDispositivos } from "@/hooks/useDispositivos";
 import { formatCurrency } from "@/lib/formatters";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Trash2, RotateCcw, AlertTriangle } from "lucide-react";
+import { Trash2, RotateCcw, AlertTriangle, Info, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,8 +18,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  AVISO_LIXEIRA_VAGA,
+  textoVagaNaConfirmacao,
+  type ResultadoVerificacaoExclusao,
+} from "@/lib/dispositivos/exclusaoPermanente";
 
 interface DispositivoExcluido {
   id: string;
@@ -32,13 +36,23 @@ interface DispositivoExcluido {
   custo?: number;
   quantidade: number;
   deleted_at: string;
+  created_at: string | null;
 }
+
+/** Diálogo do "Excluir": confere o histórico antes de oferecer a exclusão permanente. */
+type EstadoExclusao = { estado: "verificando" } | ResultadoVerificacaoExclusao;
 
 export function SecaoDispositivosExcluidos() {
   const [dispositivos, setDispositivos] = useState<DispositivoExcluido[]>([]);
   const [loading, setLoading] = useState(true);
   const { lojaUserId, podeSincronizarDispositivos, isFuncionario } = useFuncionarioPermissoes();
-  const { restaurarDispositivo, excluirPermanentemente } = useDispositivos();
+  const { restaurarDispositivo, verificarExclusaoPermanente, excluirPermanentemente } = useDispositivos();
+  const [alvo, setAlvo] = useState<DispositivoExcluido | null>(null);
+  // Separado do alvo: o texto continua certo durante a animação de fechar.
+  const [dialogoAberto, setDialogoAberto] = useState(false);
+  const [exclusao, setExclusao] = useState<EstadoExclusao>({ estado: "verificando" });
+  // Aparelho do diálogo aberto agora: a conferência que voltar atrasada (diálogo fechado ou trocado) é ignorada.
+  const alvoAtual = useRef<string | null>(null);
 
   const carregarExcluidos = useCallback(async () => {
     try {
@@ -50,7 +64,7 @@ export function SecaoDispositivosExcluidos() {
 
       const { data, error } = await supabase
         .from("dispositivos")
-        .select("id, marca, modelo, tipo, cor, condicao, preco, custo, quantidade, deleted_at")
+        .select("id, marca, modelo, tipo, cor, condicao, preco, custo, quantidade, deleted_at, created_at")
         .eq("user_id", userId)
         .not("deleted_at", "is", null)
         .order("deleted_at", { ascending: false });
@@ -73,7 +87,22 @@ export function SecaoDispositivosExcluidos() {
     await carregarExcluidos();
   };
 
+  const fecharExclusao = () => {
+    alvoAtual.current = null;
+    setDialogoAberto(false);
+  };
+
+  const abrirExclusao = async (d: DispositivoExcluido) => {
+    alvoAtual.current = d.id;
+    setAlvo(d);
+    setDialogoAberto(true);
+    setExclusao({ estado: "verificando" });
+    const resultado = await verificarExclusaoPermanente(d.id);
+    if (alvoAtual.current === d.id) setExclusao(resultado);
+  };
+
   const handleExcluirPermanente = async (id: string) => {
+    fecharExclusao();
     await excluirPermanentemente(id);
     await carregarExcluidos();
   };
@@ -106,18 +135,28 @@ export function SecaoDispositivosExcluidos() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-        <AlertTriangle className="h-4 w-4" />
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
         <span>{dispositivos.length} dispositivo(s) na lixeira</span>
       </div>
+      <p
+        data-aviso-vaga-lixeira
+        className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground mb-2"
+      >
+        <Info className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
+        <span>
+          {AVISO_LIXEIRA_VAGA} Aparelhos com venda ou OS ligada ficam na lixeira para preservar o histórico.
+        </span>
+      </p>
 
       {dispositivos.map((d) => (
         <div
           key={d.id}
-          className="flex items-center justify-between p-4 border rounded-lg bg-muted/30"
+          data-item-lixeira={d.id}
+          className="flex flex-col gap-3 p-4 border rounded-lg bg-muted/30 sm:flex-row sm:items-center sm:justify-between"
         >
-          <div className="flex-1">
-            <div className="font-medium">{d.marca} {d.modelo}</div>
+          <div className="min-w-0 flex-1">
+            <div className="font-medium break-words">{d.marca} {d.modelo}</div>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               <Badge variant="outline">{d.tipo}</Badge>
               {d.cor && <Badge variant="secondary">{d.cor}</Badge>}
@@ -126,7 +165,7 @@ export function SecaoDispositivosExcluidos() {
                 Qtd: {d.quantidade}
               </span>
             </div>
-            <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground">
+            <div className="flex items-center gap-x-4 gap-y-1 mt-1 flex-wrap text-sm text-muted-foreground">
               {d.preco != null && <span>Preço: {formatCurrency(d.preco)}</span>}
               <span>
                 Excluído em: {format(new Date(d.deleted_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
@@ -134,45 +173,80 @@ export function SecaoDispositivosExcluidos() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               variant="outline"
               size="sm"
               onClick={() => handleRestaurar(d.id)}
-              className="gap-1"
+              className="gap-1 flex-1 sm:flex-none"
             >
               <RotateCcw className="h-4 w-4" />
               Restaurar
             </Button>
 
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="destructive" size="sm" className="gap-1">
-                  <Trash2 className="h-4 w-4" />
-                  Excluir
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Excluir permanentemente?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Esta ação não pode ser desfeita. O dispositivo <strong>{d.marca} {d.modelo}</strong> será removido permanentemente do sistema.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => handleExcluirPermanente(d.id)}
-                    className="bg-destructive hover:bg-destructive/90"
-                  >
-                    Excluir Permanentemente
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <Button
+              variant="destructive"
+              size="sm"
+              className="gap-1 flex-1 sm:flex-none"
+              data-excluir-permanente={d.id}
+              onClick={() => abrirExclusao(d)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Excluir
+            </Button>
           </div>
         </div>
       ))}
+
+      <AlertDialog open={dialogoAberto} onOpenChange={(aberto) => { if (!aberto) fecharExclusao(); }}>
+        <AlertDialogContent data-dialogo-exclusao={exclusao.estado}>
+          {exclusao.estado === "verificando" ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Excluir permanentemente?</AlertDialogTitle>
+                <AlertDialogDescription className="flex items-center gap-2" role="status">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Conferindo o histórico do aparelho…
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              </AlertDialogFooter>
+            </>
+          ) : exclusao.estado === "liberado" ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Excluir permanentemente?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Esta ação não pode ser desfeita. O dispositivo <strong>{alvo?.marca} {alvo?.modelo}</strong> será removido permanentemente do sistema.{" "}
+                  {textoVagaNaConfirmacao(alvo?.created_at)}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => alvo && handleExcluirPermanente(alvo.id)}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  Excluir Permanentemente
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {exclusao.estado === "bloqueado" ? "Este aparelho fica na lixeira" : "Não foi possível conferir"}
+                </AlertDialogTitle>
+                <AlertDialogDescription>{exclusao.mensagem}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Entendi</AlertDialogCancel>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

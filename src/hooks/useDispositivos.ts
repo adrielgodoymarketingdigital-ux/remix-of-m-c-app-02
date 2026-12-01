@@ -11,6 +11,12 @@ import { withRetry, classifyError, shouldSuppressToast } from "@/lib/supabase-re
 import { useResolvedUserId, useEmpresaFiltro } from "./useResolvedUserId";
 import { deveIrParaOSAposCadastrarDispositivo } from "@/lib/onboarding/redirecionamentoOnboarding";
 import { formatarRenovacao } from "@/lib/assinatura/limiteDispositivosPeriodo";
+import {
+  ehErroDeVinculo,
+  MENSAGEM_BLOQUEIO_EXCLUSAO,
+  resultadoVerificacao,
+  type ResultadoVerificacaoExclusao,
+} from "@/lib/dispositivos/exclusaoPermanente";
 
 export interface OpcoesCriarDispositivo {
   /** false quando o cadastro está aninhado em outro formulário (ver deveIrParaOSAposCadastrarDispositivo). */
@@ -326,12 +332,46 @@ export function useDispositivos() {
     }
   };
 
-  const excluirPermanentemente = async (id: string) => {
+  /**
+   * Aparelho com venda, troca ou IMEI vendido ligado não é excluído
+   * permanentemente (fica na lixeira). Ver src/lib/dispositivos/exclusaoPermanente.ts.
+   */
+  const verificarExclusaoPermanente = async (id: string): Promise<ResultadoVerificacaoExclusao> => {
+    try {
+      // Três consultas inline (helper genérico sobre o builder dá TS2589).
+      const [vendas, trocas, imeisVendidos] = await Promise.all([
+        supabase.from("vendas").select("id", { count: "exact", head: true }).eq("dispositivo_id", id),
+        supabase.from("vendas_trocas").select("id", { count: "exact", head: true }).eq("dispositivo_entrada_id", id),
+        supabase.from("dispositivo_imeis").select("id", { count: "exact", head: true }).eq("dispositivo_id", id).eq("vendido", true),
+      ]);
+      return resultadoVerificacao({ vendas, trocas, imeisVendidos });
+    } catch (error) {
+      return resultadoVerificacao({
+        vendas: { count: null, error },
+        trocas: { count: null, error },
+        imeisVendidos: { count: null, error },
+      });
+    }
+  };
+
+  /** true quando o aparelho foi apagado. A exclusão permanente não libera vaga do plano (trigger no banco). */
+  const excluirPermanentemente = async (id: string): Promise<boolean> => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Usuário não autenticado");
 
       const userId = (isFuncionario && podeSincronizarDispositivos && lojaUserId) ? lojaUserId : user.id;
+
+      // Confere ANTES de apagar: a troca (SET NULL) e o IMEI (CASCADE) o banco não barra.
+      const verificacao = await verificarExclusaoPermanente(id);
+      if (verificacao.estado !== "liberado") {
+        toast({
+          title: verificacao.estado === "bloqueado" ? "Aparelho mantido na lixeira" : "Não foi possível excluir",
+          description: verificacao.mensagem,
+          variant: verificacao.estado === "bloqueado" ? "default" : "destructive",
+        });
+        return false;
+      }
 
       const { error } = await supabase
         .from("dispositivos")
@@ -345,13 +385,20 @@ export function useDispositivos() {
         title: "Dispositivo excluído permanentemente",
         description: "O dispositivo foi removido definitivamente.",
       });
+      return true;
     } catch (error) {
       console.error("Erro ao excluir permanentemente:", error);
+      // Venda criada entre a conferência e o delete: o banco barra (FK) e a mensagem é a mesma.
+      if (ehErroDeVinculo(error)) {
+        toast({ title: "Aparelho mantido na lixeira", description: MENSAGEM_BLOQUEIO_EXCLUSAO });
+        return false;
+      }
       toast({
         title: "Erro ao excluir",
         description: "Não foi possível excluir o dispositivo permanentemente.",
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -367,6 +414,7 @@ export function useDispositivos() {
     atualizarDispositivo,
     excluirDispositivo,
     restaurarDispositivo,
+    verificarExclusaoPermanente,
     excluirPermanentemente,
   };
 }
