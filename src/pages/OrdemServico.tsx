@@ -1,10 +1,13 @@
 import { Suspense, lazy, useEffect, useState, useMemo, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Plus, FileText, Settings, Hash, MessageCircle, Layout, ClipboardList, Palette, Wrench, Trash2, Upload, CreditCard, List, Columns3, CalendarIcon, X, Tag, RadioTower, Copy, Eye, ChevronUp, ChevronDown, CheckSquare, RefreshCw, MapPin, Download, Timer, SlidersHorizontal, Smartphone, Target, ChartNoAxesColumnIncreasing, Users } from "lucide-react";
+import { Plus, FileText, Settings, Hash, MessageCircle, Layout, ClipboardList, Palette, Wrench, Trash2, Upload, CreditCard, List, Columns3, CalendarIcon, X, Tag, RadioTower, Copy, Eye, ChevronUp, ChevronDown, CheckSquare, RefreshCw, MapPin, Download, Timer, SlidersHorizontal, Smartphone, Target, ChartNoAxesColumnIncreasing, Users, ShieldCheck } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { TerceirizadaTab } from "@/components/ordens/tiny/TerceirizadaTab";
 import { MicroSoldaUpStoreTab } from "@/components/ordens/tiny/MicroSoldaUpStoreTab";
+import { AbaGarantiasOS } from "@/components/ordens/garantias/AbaGarantiasOS";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { useTinyIntegration } from "@/hooks/useTinyIntegration";
 import { checkTinyAccess } from "@/lib/checkTinyAccess";
 import { OSGerencialCards } from "@/components/ordens/OSGerencialCards";
@@ -129,9 +132,11 @@ export default function OrdemServicoPage() {
       return proximo;
     });
   }
-  const [abaAtiva, setAbaAtiva] = useState<"minhas" | "terceirizada" | "microsolda">(
-    tabParam === "terceirizada" ? "terceirizada" : tabParam === "microsolda" ? "microsolda" : "minhas"
+  const [abaAtiva, setAbaAtiva] = useState<"minhas" | "terceirizada" | "microsolda" | "garantias">(
+    tabParam === "terceirizada" ? "terceirizada" : tabParam === "microsolda" ? "microsolda" : tabParam === "garantias" ? "garantias" : "minhas"
   );
+  const { t: tServicos } = useTranslation("servicos");
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     checkTinyAccess().then((acesso) => {
@@ -154,8 +159,8 @@ export default function OrdemServicoPage() {
   } = useTinyIntegration();
 
   const handleMudarAba = (aba: string) => {
-    setAbaAtiva(aba as "minhas" | "terceirizada" | "microsolda");
-    if (aba === "terceirizada" || aba === "microsolda") {
+    setAbaAtiva(aba as "minhas" | "terceirizada" | "microsolda" | "garantias");
+    if (aba === "terceirizada" || aba === "microsolda" || aba === "garantias") {
       setSearchParams({ tab: aba });
     } else {
       setSearchParams({});
@@ -174,6 +179,12 @@ export default function OrdemServicoPage() {
   const [dialogSimplificadaAberto, setDialogSimplificadaAberto] = useState(false);
   const [dialogVisualizacao, setDialogVisualizacao] = useState(false);
   const [ordemSelecionada, setOrdemSelecionada] = useState<OrdemServico | null>(null);
+  // Aba Garantias: ao fechar a OS (ver/editar), relê a lista — o status ou a garantia podem ter mudado.
+  useEffect(() => {
+    if (abaAtiva === "garantias" && !dialogVisualizacao && !dialogAberto) {
+      void queryClient.invalidateQueries({ queryKey: ["os-garantias"] });
+    }
+  }, [abaAtiva, dialogVisualizacao, dialogAberto, queryClient]);
   const [ordemParaExcluir, setOrdemParaExcluir] = useState<OrdemServico | null>(null);
   const [gerencialExcluir, setGerencialExcluir] = useState<{ id: string; numero_os: string } | null>(null);
   const [ordemParaImprimir, setOrdemParaImprimir] = useState<OrdemServico | null>(null);
@@ -1136,10 +1147,14 @@ export default function OrdemServicoPage() {
                 subtitulo="Principais indicadores das suas ordens de serviço"
               >
                 <Tabs value={abaAtiva} onValueChange={handleMudarAba}>
-                  <TabsList className={cn("h-auto flex-wrap justify-end rounded-full", temAcessoTiny ? "gap-1 border border-border bg-muted/40 p-1" : "bg-transparent p-0")}>
+                  <TabsList className="h-auto flex-wrap justify-end gap-1 rounded-full border border-border bg-muted/40 p-1">
                     <TabsTrigger value="minhas" className={classeAbaDesktop}>
                       <Users className="h-4 w-4 shrink-0 text-primary" />
                       Minhas OS
+                    </TabsTrigger>
+                    <TabsTrigger value="garantias" className={classeAbaDesktop} data-aba-os="garantias">
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+                      {tServicos("garantiasOS.aba")}
                     </TabsTrigger>
                     {!checandoAcessoTiny && temAcessoTiny && (
                       <TabsTrigger value="terceirizada" className={classeAbaDesktop}>
@@ -1165,9 +1180,13 @@ export default function OrdemServicoPage() {
               </CardHeader>
               <CardContent className="p-4 sm:p-5">
                 <Tabs value={abaAtiva} onValueChange={handleMudarAba} className="w-full">
-                  <TabsList className="h-8 bg-muted/40 border border-border/40 p-0.5">
+                  <TabsList className="h-auto min-h-8 flex-wrap bg-muted/40 border border-border/40 p-0.5">
                     <TabsTrigger value="minhas" className="text-xs h-7 px-4 data-[state=active]:bg-background data-[state=active]:shadow-sm">
                       Minhas OS
+                    </TabsTrigger>
+                    {/* Área de toque de 44 px (after:-inset-y-2) sem mudar o visual da barra. */}
+                    <TabsTrigger value="garantias" data-aba-os="garantias" className="relative text-xs h-7 px-4 after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                      {tServicos("garantiasOS.aba")}
                     </TabsTrigger>
                     {!checandoAcessoTiny && temAcessoTiny && (
                       <TabsTrigger value="terceirizada" className="text-xs h-7 px-4 data-[state=active]:bg-background data-[state=active]:shadow-sm">
@@ -1516,6 +1535,18 @@ export default function OrdemServicoPage() {
                 onExcluirOS={(id, numero_os) => setGerencialExcluir({ id, numero_os })}
               />
             </div>
+            </TabsContent>
+
+            <TabsContent value="garantias" className={isDesktop ? "mt-3" : "mt-5 md:mt-7"}>
+              <AbaGarantiasOS
+                mostrarOsFiliais={mostrarOsFiliais}
+                onAbrirOS={async (id) => {
+                  const ordemCompleta = await buscarOrdemCompleta(id);
+                  if (!ordemCompleta) return;
+                  setOrdemSelecionada(ordemCompleta);
+                  setDialogVisualizacao(true);
+                }}
+              />
             </TabsContent>
 
             {temAcessoTiny && (
