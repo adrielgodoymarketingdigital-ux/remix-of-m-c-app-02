@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Dialog,
@@ -13,9 +13,23 @@ import { Orcamento } from "@/types/orcamento";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { formatCurrency } from "@/lib/formatters";
-import { useIdentidade } from "@/hooks/useResolvedUserId";
+import { useEmpresa } from "@/contexts/EmpresaContext";
+import { resolverIdentidadeOS } from "@/lib/ordemServico/resolverIdentidadeOS";
+import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
 import { useAssinatura } from "@/hooks/useAssinatura";
 import { DialogLimiteAtingido } from "@/components/planos/DialogLimiteAtingido";
+import {
+  ErroConversao,
+  ROTA_LISTA_OS,
+  defeitoRelatadoDoOrcamento,
+  diagnosticoErro,
+  escaparIlike,
+  marcadorConversao,
+  mensagemErroConversao,
+  montarPayloadOSDoOrcamento,
+  nomeClienteDoOrcamento,
+  validarOrcamentoParaConversao,
+} from "@/lib/orcamentos/converterOrcamentoOS";
 
 interface DialogConverterOrcamentoOSProps {
   aberto: boolean;
@@ -31,120 +45,154 @@ export function DialogConverterOrcamentoOS({
   onConvertido,
 }: DialogConverterOrcamentoOSProps) {
   const [convertendo, setConvertendo] = useState(false);
+  // Trava síncrona: dois toques rápidos em "Criar OS" não abrem duas OS.
+  const emAndamento = useRef(false);
   const [dialogLimiteAberto, setDialogLimiteAberto] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { userId: resolvedUserId, empresaId } = useIdentidade();
-  const { obterContagemOSMes, planoVencido, planoAnterior } = useAssinatura();
+  const { isProprietario, empresaAtiva } = useEmpresa();
+  const { obterContagemOSMes, planoVencido, planoAnterior, carregando: assinaturaCarregando } = useAssinatura();
 
   if (!orcamento) return null;
 
-  const itensServico = orcamento.itens.filter((i) => i.tipo === "servico");
   const itensProduto = orcamento.itens.filter((i) => i.tipo === "produto");
+  const defeitoRelatado = defeitoRelatadoDoOrcamento(orcamento.itens);
+  const semCliente = validarOrcamentoParaConversao(orcamento) !== null;
 
-  // Monta o defeito relatado a partir dos serviços do orçamento
-  const defeitoRelatado = itensServico.length > 0
-    ? itensServico.map((i) => i.descricao).join(", ")
-    : orcamento.itens.map((i) => i.descricao).join(", ");
+  const falhar = (etapa: string, err: unknown) => {
+    console.error("[converter-orcamento-os]", diagnosticoErro(etapa, err));
+    const { titulo, descricao } = mensagemErroConversao(err);
+    toast({ title: titulo, description: descricao, variant: "destructive" });
+  };
 
   const handleConverter = async () => {
-    if (!orcamento) return;
+    if (!orcamento || emAndamento.current) return;
 
-    // Verificar limite do plano antes de criar a OS
-    const contador = await obterContagemOSMes();
-    if (!contador.ilimitado && contador.usadas >= contador.limite) {
-      setDialogLimiteAberto(true);
+    const invalido = validarOrcamentoParaConversao(orcamento);
+    if (invalido) {
+      falhar("validar", invalido);
       return;
     }
 
+    emAndamento.current = true;
     setConvertendo(true);
+    let etapa = "identidade";
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Usuário não autenticado");
 
-      const effectiveUserId = resolvedUserId ?? user.id;
+      // Mesmo dono/loja do fluxo normal de OS (gerente de filial → filial dele;
+      // funcionário → loja dele; dono → loja ativa ou matriz).
+      const { effectiveUserId, empresaId } = await resolverIdentidadeOS(user.id, isProprietario, empresaAtiva);
 
-      // 1. Gerar número da OS
-      const { data: numeroOS, error: numeroError } = await supabase
-        .rpc("generate_os_number", { p_user_id: effectiveUserId });
-      if (numeroError) throw numeroError;
+      // Orçamento que já virou OS (ex.: a OS foi criada e a marcação do orçamento
+      // falhou) não gera outra: só conclui a marcação.
+      etapa = "checar_duplicada";
+      const { data: osExistente, error: erroExistente } = await supabase
+        .from("ordens_servico")
+        .select("numero_os")
+        .eq("user_id", effectiveUserId)
+        .is("deleted_at", null)
+        .eq("avarias->>observacoes_internas", marcadorConversao(orcamento.numero_orcamento))
+        .limit(1);
+      if (erroExistente) throw erroExistente;
 
-      // 2. Resolver cliente_id: se o orçamento tem cliente vinculado, usar; senão tentar buscar por nome
-      let clienteId = orcamento.cliente_id || null;
+      let numeroOS = osExistente?.[0]?.numero_os ?? null;
+      const jaExistia = numeroOS !== null;
 
-      if (!clienteId && orcamento.cliente_nome) {
-        const { data: clienteEncontrado } = await supabase
-          .from("clientes")
-          .select("id")
-          .eq("user_id", effectiveUserId)
-          .ilike("nome", orcamento.cliente_nome.trim())
-          .maybeSingle();
-        clienteId = clienteEncontrado?.id || null;
+      if (!jaExistia) {
+        // Como a página de OS (podeAbrirNovaOrdem): enquanto a assinatura carrega,
+        // os limites são os do plano Free e barrariam quem tem plano pago.
+        etapa = "limite";
+        if (!assinaturaCarregando) {
+          const contador = await obterContagemOSMes();
+          if (!contador.ilimitado && contador.usadas >= contador.limite) {
+            setDialogLimiteAberto(true);
+            return;
+          }
+        }
+
+        // Cliente: o vinculado ao orçamento; senão, um de mesmo nome; senão, novo.
+        etapa = "cliente";
+        let clienteId = orcamento.cliente_id || null;
+        const nomeCliente = nomeClienteDoOrcamento(orcamento);
+
+        if (!clienteId && nomeCliente) {
+          const { data: clienteEncontrado } = await supabase
+            .from("clientes")
+            .select("id")
+            .eq("user_id", effectiveUserId)
+            .is("deleted_at", null)
+            .ilike("nome", escaparIlike(nomeCliente))
+            .maybeSingle();
+          clienteId = clienteEncontrado?.id || null;
+        }
+
+        if (!clienteId && nomeCliente) {
+          const { data: novoCliente, error: clienteError } = await supabase
+            .from("clientes")
+            .insert({
+              user_id: effectiveUserId,
+              nome: nomeCliente,
+              telefone: orcamento.cliente_telefone || null,
+              empresa_id: empresaId,
+            })
+            .select("id")
+            .single();
+
+          if (clienteError) throw clienteError;
+          clienteId = novoCliente.id;
+        }
+
+        if (!clienteId) throw new ErroConversao("SEM_CLIENTE");
+
+        etapa = "criar_os";
+        numeroOS = await gerarNumeroOSComRetry(effectiveUserId, async (numero) =>
+          await supabase.from("ordens_servico").insert([
+            montarPayloadOSDoOrcamento({
+              orcamento,
+              numeroOS: numero,
+              userId: effectiveUserId,
+              clienteId: clienteId!,
+              empresaId,
+            }),
+          ])
+        );
       }
 
-      // 3. Se não encontrou cliente, criar um novo
-      if (!clienteId && orcamento.cliente_nome) {
-        const { data: novoCliente, error: clienteError } = await supabase
-          .from("clientes")
-          .insert({
-            user_id: effectiveUserId,
-            nome: orcamento.cliente_nome,
-            telefone: orcamento.cliente_telefone || null,
-            empresa_id: empresaId ?? null,
-          })
-          .select("id")
-          .single();
-
-        if (clienteError) throw clienteError;
-        clienteId = novoCliente.id;
-      }
-
-      if (!clienteId) throw new Error("Não foi possível identificar ou criar o cliente.");
-
-      // 4. Criar OS
-      const { error: osError } = await supabase.from("ordens_servico").insert([{
-        numero_os: numeroOS,
-        user_id: effectiveUserId,
-        cliente_id: clienteId,
-        dispositivo_tipo: orcamento.tipo_dispositivo || "celular",
-        dispositivo_marca: orcamento.marca_dispositivo || orcamento.fabricante || "",
-        dispositivo_modelo: orcamento.modelo_dispositivo || "",
-        dispositivo_cor: orcamento.cor_dispositivo || "",
-        defeito_relatado: defeitoRelatado,
-        total: orcamento.valor_total > 0 ? orcamento.valor_total : null,
-        status: "aguardando",
-        empresa_id: empresaId ?? null,
-        avarias: {
-          observacoes_internas: `Convertido do orçamento ${orcamento.numero_orcamento}`,
-        },
-      }]);
-
-      if (osError) throw osError;
-
-      // 5. Marcar orçamento como convertido
-      await supabase
+      etapa = "marcar_orcamento";
+      const { error: erroMarcar } = await supabase
         .from("orcamentos")
         .update({ status: "convertido" })
         .eq("id", orcamento.id);
 
+      if (erroMarcar) {
+        // A OS existe; tentar de novo só conclui a marcação (não cria outra OS).
+        console.error("[converter-orcamento-os]", diagnosticoErro(etapa, erroMarcar));
+        toast({
+          title: "OS criada, orçamento não atualizado",
+          description: `A OS ${numeroOS} foi criada, mas o orçamento ${orcamento.numero_orcamento} não foi marcado como convertido. Converta de novo para concluir — nenhuma OS nova será criada.`,
+          variant: "destructive",
+        });
+        return;
+      }
+
       onConvertido(orcamento.id);
 
       toast({
-        title: "OS criada com sucesso! 🎉",
-        description: `OS ${numeroOS} criada a partir do orçamento ${orcamento.numero_orcamento}.`,
+        title: jaExistia ? "Orçamento já convertido" : "OS criada com sucesso! 🎉",
+        description: jaExistia
+          ? `O orçamento ${orcamento.numero_orcamento} já tinha virado a OS ${numeroOS}. Ele foi marcado como convertido.`
+          : `OS ${numeroOS} criada a partir do orçamento ${orcamento.numero_orcamento}.`,
       });
 
       onFechar();
-      navigate("/ordem-servico");
-    } catch (err: any) {
-      console.error("[converter-orcamento-os]", err);
-      toast({
-        title: "Erro ao converter",
-        description: err.message || "Não foi possível criar a OS.",
-        variant: "destructive",
-      });
+      navigate(ROTA_LISTA_OS);
+    } catch (err) {
+      falhar(etapa, err);
     } finally {
+      emAndamento.current = false;
       setConvertendo(false);
     }
   };
@@ -180,7 +228,12 @@ export function DialogConverterOrcamentoOS({
               {orcamento.cliente_telefone && (
                 <p className="text-xs text-muted-foreground">{orcamento.cliente_telefone}</p>
               )}
-              {!orcamento.cliente_id && orcamento.cliente_nome && (
+              {semCliente && (
+                <p className="text-xs text-destructive mt-1">
+                  Orçamento sem cliente. Edite o orçamento e informe o nome do cliente para converter.
+                </p>
+              )}
+              {!orcamento.cliente_id && !semCliente && (
                 <p className="text-xs text-amber-600 mt-1">⚠ Cliente avulso — será cadastrado automaticamente</p>
               )}
             </div>
@@ -213,11 +266,11 @@ export function DialogConverterOrcamentoOS({
 
           {/* Produtos */}
           {itensProduto.length > 0 && (
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 border border-amber-200">
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/30">
               <Package className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
               <div>
-                <p className="text-xs font-medium text-amber-700">Peças / Produtos</p>
-                <p className="text-xs text-amber-600">
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Peças / Produtos</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400">
                   {itensProduto.length} peça(s) do orçamento não são adicionadas automaticamente ao estoque da OS. Você pode adicioná-las manualmente após a criação.
                 </p>
               </div>
@@ -234,7 +287,7 @@ export function DialogConverterOrcamentoOS({
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">O que será criado</p>
             {[
-              "Nova OS com status 'Aguardando'",
+              "Nova OS com status 'Aguardando Aprovação'",
               "Defeito relatado com os serviços do orçamento",
               "Orçamento marcado como 'Convertido'",
               orcamento.cliente_id ? "Cliente vinculado automaticamente" : "Novo cliente criado no cadastro",
@@ -251,7 +304,7 @@ export function DialogConverterOrcamentoOS({
           <Button type="button" variant="outline" onClick={onFechar} disabled={convertendo}>
             Cancelar
           </Button>
-          <Button onClick={handleConverter} disabled={convertendo}>
+          <Button onClick={handleConverter} disabled={convertendo || semCliente}>
             {convertendo ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
