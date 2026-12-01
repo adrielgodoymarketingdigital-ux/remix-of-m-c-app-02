@@ -81,3 +81,106 @@ export function rotuloTesteGratisAdmin(
   if (!Number.isFinite(fimMs) || fimMs <= agoraMs) return null;
   return `Em teste até ${FORMATO_DIA_MES_BRASILIA.format(fimMs)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Aba "Teste acabou" do painel admin: conta free cujo teste grátis do cadastro
+// (free_trial_ends_at) já terminou e que não assinou.
+// ---------------------------------------------------------------------------
+
+/** Só os campos de UsuarioAdmin que a regra usa (sem importar o hook). */
+export interface UsuarioTesteAcabou {
+  plano_tipo: string | null | undefined;
+  free_trial_ends_at: string | null | undefined;
+  is_pagante: boolean;
+  status?: string | null;
+  is_trial_with_card?: boolean;
+}
+
+function fimTesteMs(fim: string | null | undefined): number | null {
+  if (!fim) return null;
+  const ms = new Date(fim).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Entra na aba: plano free, free_trial_ends_at preenchido e já passado
+ * (fim <= agora) e não pagante. Fica de fora também o trial de 7 dias com
+ * cartão e conta com status "canceled" (quem já teve assinatura e cancelou).
+ * Bloqueado pelo admin ENTRA (a tabela mostra a marca "Bloqueado").
+ */
+export function testeTerminouSemAssinar(usuario: UsuarioTesteAcabou, agoraMs: number): boolean {
+  if (usuario.plano_tipo !== "free") return false;
+  if (usuario.is_pagante) return false;
+  if (usuario.is_trial_with_card) return false;
+  if (usuario.status === "canceled") return false;
+  const fimMs = fimTesteMs(usuario.free_trial_ends_at);
+  return fimMs !== null && fimMs <= agoraMs;
+}
+
+const FORMATO_DATA_BRASILIA = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Dia do calendário de Brasília como número de dias desde 1970 (para subtrair). */
+function diaBrasilia(ms: number): number {
+  const [ano, mes, dia] = FORMATO_DATA_BRASILIA.format(ms).split("-").map(Number);
+  return Date.UTC(ano, mes - 1, dia) / MS_DIA;
+}
+
+/**
+ * Quantos dias do calendário de Brasília se passaram desde o fim do teste:
+ * 0 = terminou hoje, 1 = ontem (mesmo que há poucos minutos, se virou o dia).
+ * null quando a data falta ou é inválida. Fim no futuro dá número negativo.
+ */
+export function diasDesdeFimTeste(fim: string | null | undefined, agoraMs: number): number | null {
+  const fimMs = fimTesteMs(fim);
+  if (fimMs === null) return null;
+  return diaBrasilia(agoraMs) - diaBrasilia(fimMs);
+}
+
+/** "Terminou em DD/MM (há N dias)", "(há 1 dia)" ou "(hoje)"; null sem data. */
+export function rotuloTesteAcabouAdmin(fim: string | null | undefined, agoraMs: number): string | null {
+  const fimMs = fimTesteMs(fim);
+  const dias = diasDesdeFimTeste(fim, agoraMs);
+  if (fimMs === null || dias === null) return null;
+  const quando = dias <= 0 ? "hoje" : dias === 1 ? "há 1 dia" : `há ${dias} dias`;
+  return `Terminou em ${FORMATO_DIA_MES_BRASILIA.format(fimMs)} (${quando})`;
+}
+
+export type PeriodoFimTeste = "todos" | "ultimos_7" | "ultimos_30" | "mais_30";
+
+/** Últimos 7 = 0 a 7 dias; últimos 30 = 0 a 30; há mais de 30 = 31 ou mais. */
+export function dentroDoPeriodoFimTeste(dias: number | null, periodo: PeriodoFimTeste): boolean {
+  if (periodo === "todos") return true;
+  if (dias === null) return false;
+  if (periodo === "ultimos_7") return dias <= 7;
+  if (periodo === "ultimos_30") return dias <= 30;
+  return dias > 30;
+}
+
+export interface FiltrosTesteAcabou {
+  periodo: PeriodoFimTeste;
+  soComCelular: boolean;
+  soQuemUsou: boolean;
+}
+
+/** Quem usou o sistema: 2 logins ou mais (o 1º é o do próprio cadastro). */
+export const MIN_LOGINS_USOU_SISTEMA = 2;
+
+/**
+ * Lista da aba: aplica a regra, os filtros da aba e ordena por quem terminou
+ * há MENOS tempo primeiro (fim mais recente no topo).
+ */
+export function listarTesteAcabou<
+  T extends UsuarioTesteAcabou & { celular: string | null; login_count: number },
+>(usuarios: T[], filtros: FiltrosTesteAcabou, agoraMs: number): T[] {
+  return usuarios
+    .filter((u) => testeTerminouSemAssinar(u, agoraMs))
+    .filter((u) => dentroDoPeriodoFimTeste(diasDesdeFimTeste(u.free_trial_ends_at, agoraMs), filtros.periodo))
+    .filter((u) => !filtros.soComCelular || !!u.celular?.replace(/\D/g, ""))
+    .filter((u) => !filtros.soQuemUsou || (u.login_count ?? 0) >= MIN_LOGINS_USOU_SISTEMA)
+    .sort((a, b) => (fimTesteMs(b.free_trial_ends_at) ?? 0) - (fimTesteMs(a.free_trial_ends_at) ?? 0));
+}
