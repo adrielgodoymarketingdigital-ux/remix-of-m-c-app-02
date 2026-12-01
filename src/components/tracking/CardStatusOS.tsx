@@ -10,6 +10,7 @@ import { urlMiniatura } from "@/lib/os/fotosImpressaoOS";
 import { TITULO_FOTOS_ACOMPANHAMENTO, textoVerFotos } from "@/lib/acompanhamento/fotosAcompanhamento";
 import { VisualizadorFotos } from "@/components/galeria/VisualizadorFotos";
 import { AparelhoAcompanhamento, listaAparelhosOS } from "@/lib/acompanhamento/aparelhosAcompanhamento";
+import { ETAPAS_ACOMPANHAMENTO, etapaDoStatus, larguraProgresso } from "@/lib/acompanhamento/etapasAcompanhamento";
 
 // Mapeamento de status do sistema → label/ícone de exibição. Compartilhado entre
 // a página de acompanhamento de uma OS (AcompanharOS) e a de um cliente
@@ -22,32 +23,14 @@ export const STATUS_CONFIG: Record<string, {
   aberta:              { label: "Recebida",          emoji: "📋", icon: ClipboardList },
   aguardando_aprovacao:{ label: "Aguard. Aprovação", emoji: "⏳", icon: Clock },
   em_andamento:        { label: "Em Reparo",         emoji: "🔧", icon: Wrench },
+  // Legado: não está no menu de OS; só para uma OS antiga com esse status não
+  // ficar sem rótulo (na linha do tempo conta como "Em Reparo").
   aguardando_peca:     { label: "Aguardando Peça",   emoji: "📦", icon: PackageSearch },
   finalizado:          { label: "Finalizado",        emoji: "✔️", icon: CheckCircle2 },
   aguardando_retirada: { label: "Pronto p/ Retirada",emoji: "✅", icon: CheckCircle2 },
   entregue:            { label: "Entregue",          emoji: "🎉", icon: CheckCircle2 },
   cancelada:           { label: "Cancelada",         emoji: "❌", icon: XCircle },
   garantia:            { label: "Em Garantia",       emoji: "🛡️", icon: CheckCircle2 },
-};
-
-const ETAPAS = [
-  { key: "aberta",               label: "Recebida" },
-  { key: "em_andamento",         label: "Em Reparo" },
-  { key: "aguardando_peca",      label: "Aguard. Peça" },
-  { key: "aguardando_retirada",  label: "Pronto" },
-  { key: "entregue",             label: "Entregue" },
-];
-
-const PROGRESSO: Record<string, number> = {
-  aberta: 1,
-  aguardando_aprovacao: 1,
-  em_andamento: 2,
-  aguardando_peca: 3,
-  finalizado: 3,
-  aguardando_retirada: 4,
-  entregue: 5,
-  cancelada: 0,
-  garantia: 4,
 };
 
 export interface OSTrackingCardData {
@@ -113,7 +96,7 @@ export function CardStatusOS({ os, tc, nomeLoja, clienteNome, mostrarNomeCliente
   };
   const StatusIcon = statusCfg.icon;
   const cancelada = statusKey === "cancelada";
-  const etapaAtual = PROGRESSO[statusKey] || 0;
+  const etapaAtual = etapaDoStatus(statusKey);
   const prim = tc.cor_primaria;
   // Vazia sem extras: aí ficam as linhas "Dispositivo" e "Problema Relatado" de sempre.
   const aparelhos = listaAparelhosOS(os, tc.mostrar_defeito);
@@ -192,11 +175,11 @@ export function CardStatusOS({ os, tc, nomeLoja, clienteNome, mostrarNomeCliente
                 <div
                   className="absolute left-0 top-3.5 h-px z-0 transition-all duration-700"
                   style={{
-                    width: etapaAtual >= ETAPAS.length ? "100%" : `${((etapaAtual - 1) / (ETAPAS.length - 1)) * 100}%`,
+                    width: `${larguraProgresso(etapaAtual)}%`,
                     background: `linear-gradient(90deg, ${prim}, ${prim}88)`,
                   }}
                 />
-                {ETAPAS.map((etapa, i) => {
+                {ETAPAS_ACOMPANHAMENTO.map((etapa, i) => {
                   const concluida = etapaAtual > i + 1;
                   const atual = etapaAtual === i + 1;
                   return (

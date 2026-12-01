@@ -6,6 +6,7 @@ import { TrackingPageConfig, TRACKING_CONFIG_PADRAO } from "@/types/configuracao
 import {
   CardStatusOS, OSTrackingCardData, STATUS_CONFIG, formatCurrency, formatDate, lighten, nomeStatusOS,
 } from "@/components/tracking/CardStatusOS";
+import { slugsFiltroStatus } from "@/lib/acompanhamento/etapasAcompanhamento";
 import { HeaderLojaTracking } from "@/components/tracking/HeaderLojaTracking";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { fotosDoAcompanhamento } from "@/lib/acompanhamento/fotosAcompanhamento";
@@ -91,12 +92,6 @@ const mapearLinhas = (linhas: LinhaClienteTracking[]): ClienteTrackingDados => {
 
 type OSResumo = OSTrackingCardData & { os_id: string };
 
-// Ordem de exibição do filtro de status — mesmas 9 chaves de STATUS_CONFIG (CardStatusOS.tsx),
-// única fonte de verdade dos status reais usados em ordens_servico.
-const STATUS_FILTRO_ORDEM = [
-  "aberta", "aguardando_aprovacao", "em_andamento", "aguardando_peca",
-  "finalizado", "aguardando_retirada", "entregue", "garantia", "cancelada",
-];
 
 interface FiltrosOSState {
   busca: string; // IMEI, modelo ou nome do cliente
@@ -149,11 +144,7 @@ const opcoesStatusFiltro = (osList: OSResumo[]): { slug: string; nome: string }[
   osList.forEach((os) => {
     if (os.status && !nomes.has(os.status) && os.status_nome) nomes.set(os.status, os.status_nome);
   });
-  const slugs = [...STATUS_FILTRO_ORDEM];
-  osList.forEach((os) => {
-    if (os.status && !slugs.includes(os.status)) slugs.push(os.status);
-  });
-  return slugs.map((slug) => ({ slug, nome: nomeStatusOS({ status: slug, status_nome: nomes.get(slug) }) }));
+  return slugsFiltroStatus(osList.map((os) => os.status)).map((slug) => ({ slug, nome: nomeStatusOS({ status: slug, status_nome: nomes.get(slug) }) }));
 };
 
 const osNoFiltro = (os: OSResumo, filtro: FiltrosOSState, clienteNome: string | null): boolean => {
