@@ -3,7 +3,7 @@
 // rede externa bloqueada, fotos fictícias geradas em canvas.
 //
 //   npx vite --port 8252 --strictPort --host 127.0.0.1        (na árvore a testar)
-//   PLAYWRIGHT_PATH=<.../node_modules/playwright> node scripts/testes-dispositivo-ver-fotos/tela.playwright.mjs <pasta-saida> [completo|comparacao] [chromium|webkit|ambos]
+//   PLAYWRIGHT_PATH=<.../node_modules/playwright> node scripts/testes-dispositivo-ver-fotos/tela.playwright.mjs <pasta-saida> [completo|comparacao|prints] [chromium|webkit|ambos]
 //   node scripts/testes-dispositivo-ver-fotos/tela.playwright.mjs comparar <pasta-main> <pasta-branch>
 //
 // "comparacao" só roda catálogo e acompanhamento (serve também na origin/main) e grava
@@ -295,7 +295,64 @@ async function testarOutros(navegador, tipo, cmp) {
   }
 }
 
+// Capturas do visualizador aberto nas três telas (antes/depois de mudanças no visual).
+// Grava print-<navegador>-<cena>-<tamanho>-<tema>.png e geometria.json (caixa do
+// diálogo, centro e quantos botões de fechar estão visíveis).
+async function capturarVisualizador(navegador, tipo, geo) {
+  const abrirViz = {
+    cartoes: async (pg) => { await cartao(pg, "d5").locator('[data-ver-fotos="miniatura"]').click(); },
+    catalogo: async (pg) => { await pg.locator('[data-cena="catalogo"] img').first().click(); },
+    acompanhamento: async (pg) => { await pg.getByRole("button", { name: /Ver fotos/ }).click(); await pg.getByRole("button", { name: "Ampliar foto 1" }).click(); },
+  };
+  for (const cena of Object.keys(abrirViz)) {
+    for (const [tam, op] of [["390", { largura: 390, altura: 844 }], ["1280", { largura: 1280, altura: 800 }]]) {
+      for (const tema of ["claro", "escuro"]) {
+        const { ctx, pg, erros } = await abrir(navegador, tipo, { ...op, cena, tema: tema === "escuro" ? "escuro" : "" });
+        await abrirViz[cena](pg);
+        await dialogo(pg).waitFor();
+        await pg.waitForTimeout(900);
+        await pg.mouse.move(0, 0);
+        const nome = `${tipo}-${cena}-${tam}-${tema}`;
+        await pg.screenshot({ path: path.join(SAIDA, `print-${nome}.png`) });
+        const caixa = await dialogo(pg).boundingBox();
+        const fechar = await dialogo(pg).getByRole("button", { name: /^(Fechar|Close)$/ }).evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; }).length);
+        const r = (n) => Math.round(n);
+        geo[nome] = {
+          caixa: [r(caixa.x), r(caixa.y), r(caixa.width), r(caixa.height)],
+          desvioCentro: [r(caixa.x + caixa.width / 2 - op.largura / 2), r(caixa.y + caixa.height / 2 - op.altura / 2)],
+          botoesFecharVisiveis: fechar,
+          rolagemHorizontal: !(await semRolagemHorizontal(pg)),
+        };
+        // Esc fecha e o X que sobrou fecha
+        await pg.keyboard.press("Escape");
+        await dialogo(pg).waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+        geo[nome].escFecha = await dialogo(pg).count() === 0;
+        if (cena === "acompanhamento") await pg.getByRole("button", { name: "Ampliar foto 1" }).click(); // miniaturas já abertas
+        else await abrirViz[cena](pg);
+        await dialogo(pg).waitFor().catch(() => {});
+        await pg.waitForTimeout(500);
+        await dialogo(pg).getByRole("button", { name: "Fechar" }).click();
+        await dialogo(pg).waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+        geo[nome].xFecha = await dialogo(pg).count() === 0;
+        geo[nome].erros = erros.length;
+        console.log(nome, JSON.stringify(geo[nome]));
+        await ctx.close();
+      }
+    }
+  }
+}
+
 const cmp = {};
+if (MODO === "prints") {
+  const geo = {};
+  for (const tipo of NAVEGADORES) {
+    const navegador = await pw[tipo].launch();
+    await capturarVisualizador(navegador, tipo, geo);
+    await navegador.close();
+  }
+  writeFileSync(path.join(SAIDA, "geometria.json"), JSON.stringify(geo, null, 2));
+  process.exit(0);
+}
 for (const tipo of NAVEGADORES) {
   const navegador = await pw[tipo].launch();
   if (MODO === "completo") {
