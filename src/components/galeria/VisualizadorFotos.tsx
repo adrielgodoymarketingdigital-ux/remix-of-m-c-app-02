@@ -47,8 +47,20 @@ export function VisualizadorFotos({ fotos, nome, initialIndex, open, onClose, on
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      {/*
+        Celular (< 640px, onde o DialogContent base vira tela cheia com inset-0):
+        centraliza a caixa, entra como no computador (sem deslizar de baixo) e
+        esconde o X do DialogContent base — o último filho — porque o visualizador
+        tem o seu próprio "Fechar". A partir de 640px nada muda.
+      */}
       <DialogContent
-        className="max-w-[95vw] max-h-[95vh] w-fit h-fit p-0 bg-black/95 border-0 flex items-center justify-center overflow-hidden"
+        className={[
+          "max-w-[95vw] max-h-[95vh] w-fit h-fit p-0 bg-black/95 border-0 flex items-center justify-center overflow-hidden",
+          "max-sm:inset-auto max-sm:left-1/2 max-sm:top-1/2 max-sm:-translate-x-1/2 max-sm:-translate-y-1/2 max-sm:rounded-lg",
+          "max-sm:data-[state=open]:slide-in-from-left-1/2 max-sm:data-[state=open]:slide-in-from-top-[48%] max-sm:data-[state=open]:zoom-in-95",
+          "max-sm:data-[state=closed]:slide-out-to-left-1/2 max-sm:data-[state=closed]:slide-out-to-top-[48%] max-sm:data-[state=closed]:zoom-out-95",
+          "max-sm:[&>button:last-child]:hidden",
+        ].join(" ")}
         aria-describedby={undefined}
         onCloseAutoFocus={onCloseAutoFocus}
         onTouchStart={(e) => {
