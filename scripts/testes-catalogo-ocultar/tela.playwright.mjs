@@ -315,6 +315,7 @@ async function main() {
     console.log("\n== Edição de OS com valor oculto ==");
     {
       const { ctx, page } = await abrir(navegador, { estado, query: { cena: "os", editar: "1" } });
+      await esperar(async () => (await page.locator("#dispositivoCor").innerText()).includes("(oculto)"), 8000);
       const gatilhoModelo = (await page.locator("#dispositivoModelo").innerText()).replace(/\s+/g, " ").trim();
       ok(gatilhoModelo === "iPhone 13 (oculto)", "Modelo atual oculto continua selecionado com '(oculto)'", gatilhoModelo);
       const gatilhoCor = (await page.locator("#dispositivoCor").innerText()).replace(/\s+/g, " ").trim();
@@ -334,6 +335,7 @@ async function main() {
     console.log("\n== Aparelho adicional e OS simplificada ==");
     {
       const { ctx, page } = await abrir(navegador, { estado, query: { cena: "adicional", editar: "1" } });
+      await esperar(async () => (await page.locator("#adicionalModelo").innerText()).includes("(oculto)"), 8000);
       const g = (await page.locator("#adicionalModelo").innerText()).replace(/\s+/g, " ").trim();
       ok(g === "iPhone 13 (oculto)", "aparelho adicional: valor oculto mantido", g);
       const marcas = await opcoesDoCampo(page, "adicionalMarca");
