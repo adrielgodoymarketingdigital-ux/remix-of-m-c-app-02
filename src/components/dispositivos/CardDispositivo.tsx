@@ -16,11 +16,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ShoppingCart, Pencil, Trash2, ImageIcon, FileText, FilePlus2, Download, Loader2, Lock, Smartphone, Eye, EyeOff, MoreVertical } from "lucide-react";
+import { ShoppingCart, Pencil, Trash2, ImageIcon, Images, FileText, FilePlus2, Download, Loader2, Lock, Smartphone, Eye, EyeOff, MoreVertical } from "lucide-react";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { Dispositivo } from "@/types/dispositivo";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -35,6 +35,8 @@ import { DialogDispositivoEntrada } from "@/components/pdv/DialogDispositivoEntr
 import type { DadosEntradaTroca } from "@/lib/vendas/trocaPDV";
 import { BadgeSaudeBateria } from "@/components/dispositivos/BadgeSaudeBateria";
 import { FotoMiniaturaDispositivo } from "@/components/dispositivos/FotoMiniaturaDispositivo";
+import { VisualizadorFotos } from "@/components/galeria/VisualizadorFotos";
+import { fotosDoCartao, textoVerFotos } from "@/lib/dispositivos/fotosCartaoDispositivo";
 
 // Gradientes da referência visual (mobile) — mantidos como constantes para não
 // hardcodar cor de fundo de página nenhuma, apenas elementos pontuais (badges/botão).
@@ -79,6 +81,22 @@ export function CardDispositivo({
   // Confirmação de exclusão controlada (compartilhada entre o layout desktop
   // e o menu "⋮" do layout mobile, para não duplicar o AlertDialog).
   const [alertExcluirAberto, setAlertExcluirAberto] = useState(false);
+  // "Ver fotos": fotos principais (mesma regra da miniatura) em tela cheia.
+  // Só leitura — nada aqui depende de permissão de edição.
+  const fotos = fotosDoCartao(dispositivo);
+  const nomeAparelho = `${dispositivo.marca} ${dispositivo.modelo}`;
+  const [verFotosAberto, setVerFotosAberto] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const retornoFocoRef = useRef<HTMLElement | null>(null);
+  const abrirFotos = (origem: HTMLElement | null) => {
+    retornoFocoRef.current = origem;
+    setVerFotosAberto(true);
+  };
+  const fecharFotos = useCallback(() => setVerFotosAberto(false), []);
+  const devolverFoco = useCallback((e: Event) => {
+    e.preventDefault();
+    retornoFocoRef.current?.focus();
+  }, []);
   // Margem de lucro (%) sobre o preço de venda — mesma fórmula já usada em
   // Dashboard.tsx (lucro / faturamento * 100), aqui aplicada ao preço unitário.
   const margemLucroPct =
@@ -282,6 +300,17 @@ export function CardDispositivo({
         }}
       />
 
+      {fotos.length > 0 && (
+        <VisualizadorFotos
+          fotos={fotos}
+          nome={nomeAparelho}
+          initialIndex={0}
+          open={verFotosAberto}
+          onClose={fecharFotos}
+          onCloseAutoFocus={devolverFoco}
+        />
+      )}
+
       <AlertDialog open={alertExcluirAberto} onOpenChange={setAlertExcluirAberto}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -319,19 +348,27 @@ export function CardDispositivo({
       <div className="rounded-[18px] border border-border bg-card shadow-sm overflow-hidden">
         {/* Área de imagem */}
         <div className="relative h-32 bg-gradient-to-br from-muted/60 to-muted flex items-center justify-center p-3">
-          {(dispositivo.fotos && dispositivo.fotos.length > 0) || dispositivo.foto_url ? (
+          {fotos.length > 0 ? (
             <>
               <FotoMiniaturaDispositivo
-                src={dispositivo.fotos?.[0] || dispositivo.foto_url || ''}
-                alt={`${dispositivo.marca} ${dispositivo.modelo}`}
+                src={fotos[0]}
+                alt={nomeAparelho}
                 className="max-w-full max-h-full object-contain"
               />
-              {dispositivo.fotos && dispositivo.fotos.length > 1 && (
+              {fotos.length > 1 && (
                 <div className="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-1">
                   <ImageIcon className="h-2.5 w-2.5" />
-                  <span>{dispositivo.fotos.length}</span>
+                  <span>{fotos.length}</span>
                 </div>
               )}
+              {/* Toque na foto abre as fotos em tela cheia (fica abaixo dos selos e do menu) */}
+              <button
+                type="button"
+                onClick={(e) => abrirFotos(e.currentTarget)}
+                aria-label={`Ver fotos de ${nomeAparelho} (${fotos.length})`}
+                data-ver-fotos="miniatura"
+                className="absolute inset-0 cursor-zoom-in rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              />
             </>
           ) : (
             <ImageIcon className="h-10 w-10 text-muted-foreground" />
@@ -359,6 +396,7 @@ export function CardDispositivo({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
+                ref={menuTriggerRef}
                 type="button"
                 aria-label="Mais opções"
                 className="absolute top-1.5 right-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-background/80 backdrop-blur-sm shadow-sm text-foreground"
@@ -371,6 +409,16 @@ export function CardDispositivo({
                 <Pencil className="h-4 w-4 mr-2" />
                 Editar
               </DropdownMenuItem>
+              {fotos.length > 0 && (
+                <DropdownMenuItem
+                  onSelect={() => abrirFotos(menuTriggerRef.current)}
+                  className="min-h-[44px]"
+                  data-ver-fotos="menu"
+                >
+                  <Images className="h-4 w-4 mr-2" />
+                  {textoVerFotos(fotos.length)}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={handleToggleExibirNoCatalogo} disabled={atualizandoCatalogo}>
                 {exibirNoCatalogo ? (
                   <EyeOff className="h-4 w-4 mr-2" />
@@ -554,6 +602,7 @@ export function CardDispositivo({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          ref={menuTriggerRef}
           type="button"
           aria-label="Mais opções"
           className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 backdrop-blur-sm shadow-sm text-foreground"
@@ -566,6 +615,12 @@ export function CardDispositivo({
           <Pencil className="h-4 w-4 mr-2" />
           Editar
         </DropdownMenuItem>
+        {fotos.length > 0 && (
+          <DropdownMenuItem onSelect={() => abrirFotos(menuTriggerRef.current)} data-ver-fotos="menu">
+            <Images className="h-4 w-4 mr-2" />
+            {textoVerFotos(fotos.length)}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={handleToggleExibirNoCatalogo} disabled={atualizandoCatalogo}>
           {exibirNoCatalogo ? (
             <EyeOff className="h-4 w-4 mr-2" />
@@ -635,19 +690,27 @@ export function CardDispositivo({
             )}
           </div>
 
-          {(dispositivo.fotos && dispositivo.fotos.length > 0) || dispositivo.foto_url ? (
+          {fotos.length > 0 ? (
             <>
               <FotoMiniaturaDispositivo
-                src={dispositivo.fotos?.[0] || dispositivo.foto_url || ''}
-                alt={`${dispositivo.marca} ${dispositivo.modelo}`}
+                src={fotos[0]}
+                alt={nomeAparelho}
                 className="max-w-full h-[155px] object-contain"
               />
-              {dispositivo.fotos && dispositivo.fotos.length > 1 && (
+              {fotos.length > 1 && (
                 <div className="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-1">
                   <ImageIcon className="h-2.5 w-2.5" />
-                  <span>{dispositivo.fotos.length}</span>
+                  <span>{fotos.length}</span>
                 </div>
               )}
+              {/* Toque na foto abre as fotos em tela cheia (fica abaixo dos selos e do menu) */}
+              <button
+                type="button"
+                onClick={(e) => abrirFotos(e.currentTarget)}
+                aria-label={`Ver fotos de ${nomeAparelho} (${fotos.length})`}
+                data-ver-fotos="miniatura"
+                className="absolute inset-0 cursor-zoom-in rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              />
             </>
           ) : (
             <ImageIcon className="h-16 w-16 text-muted-foreground" />
