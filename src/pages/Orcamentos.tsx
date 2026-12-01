@@ -58,6 +58,7 @@ export default function Orcamentos() {
   const [dialogAberto, setDialogAberto] = useState(false);
   const [dialogVisualizarAberto, setDialogVisualizarAberto] = useState(false);
   const [dialogConverterAberto, setDialogConverterAberto] = useState(false);
+  const [orcamentoConverter, setOrcamentoConverter] = useState<Orcamento | null>(null);
   const [orcamentoSelecionado, setOrcamentoSelecionado] = useState<Orcamento | null>(null);
   const [orcamentoExcluir, setOrcamentoExcluir] = useState<Orcamento | null>(null);
   const [configLayoutAberto, setConfigLayoutAberto] = useState(false);
@@ -145,8 +146,10 @@ export default function Orcamentos() {
     setDialogVisualizarAberto(true);
   };
 
+  // Estado próprio: o Visualizar limpa orcamentoSelecionado ao fechar, logo
+  // depois de pedir a conversão.
   const handleConverterOS = (orcamento: Orcamento) => {
-    setOrcamentoSelecionado(orcamento);
+    setOrcamentoConverter(orcamento);
     setDialogConverterAberto(true);
   };
 
@@ -351,6 +354,7 @@ export default function Orcamentos() {
           setOrcamentoSelecionado(null);
         }}
         orcamento={orcamentoSelecionado}
+        onConverterOS={handleConverterOS}
       />
 
       {/* Dialog de Converter em OS */}
@@ -358,12 +362,12 @@ export default function Orcamentos() {
         aberto={dialogConverterAberto}
         onFechar={() => {
           setDialogConverterAberto(false);
-          setOrcamentoSelecionado(null);
+          setOrcamentoConverter(null);
         }}
-        orcamento={orcamentoSelecionado}
+        orcamento={orcamentoConverter}
         onConvertido={() => {
           setDialogConverterAberto(false);
-          setOrcamentoSelecionado(null);
+          setOrcamentoConverter(null);
         }}
       />
 

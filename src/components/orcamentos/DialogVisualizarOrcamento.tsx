@@ -45,6 +45,8 @@ interface DialogVisualizarOrcamentoProps {
   onFechar: () => void;
   orcamento: Orcamento | null;
   onConverter?: (orcamento: Orcamento, tipo: "os" | "venda") => void;
+  /** Abre o mesmo diálogo de conversão em OS da lista (DialogConverterOrcamentoOS). */
+  onConverterOS?: (orcamento: Orcamento) => void;
 }
 
 const statusConfig: Record<
@@ -66,6 +68,7 @@ export function DialogVisualizarOrcamento({
   onFechar,
   orcamento,
   onConverter,
+  onConverterOS,
 }: DialogVisualizarOrcamentoProps) {
   const { config: lojaConfig, loading: lojaCarregando } = useConfiguracaoLoja(orcamento?.empresa_id);
   const [imprimindo, setImprimindo] = useState(false);
@@ -112,7 +115,9 @@ export function DialogVisualizarOrcamento({
   };
 
   const handleConverterOS = () => {
-    if (onConverter) {
+    if (onConverterOS) {
+      onConverterOS(orcamento);
+    } else if (onConverter) {
       onConverter(orcamento, "os");
     } else {
       navigate("/os", { state: { orcamentoParaConverter: orcamento } });
