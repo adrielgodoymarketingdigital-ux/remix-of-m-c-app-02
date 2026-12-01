@@ -1,0 +1,27 @@
+-- =====================================================================
+-- PROPOSTA — NÃO FAZ PARTE DOS BLOCOS. Só rodar se o Adriel decidir.
+--
+-- Hoje (catálogo da produção, 2026-12-01) duas FKs para dispositivos APAGAM
+-- histórico quando o aparelho é excluído permanentemente, e o banco não barra:
+--   vendas_trocas.dispositivo_entrada_id  ON DELETE SET NULL  (a troca perde o aparelho que entrou)
+--   compras_dispositivos.dispositivo_id   ON DELETE CASCADE   (a compra/termo de compra some junto)
+-- (dispositivo_imeis CASCADE é o esperado para IMEI não vendido; vendas NO ACTION já barra.)
+--
+-- O app (lixeira) já confere troca e IMEI vendido antes de apagar; esta
+-- proposta só fecharia o caminho fora do app para a TROCA. A COMPRA fica de
+-- fora de propósito: todo aparelho comprado de pessoa tem compra, então barrar
+-- impediria excluir quase todo aparelho usado — decisão de produto.
+--
+-- ATENÇÃO antes de rodar: o "Começar do zero" e o admin-delete-user apagam
+-- dispositivos; com NO ACTION a troca precisa ser apagada antes. Conferir a
+-- ordem do _zerar_catalogo (vendas_trocas = 90, dispositivos = 350: ok) e o
+-- admin-delete-user (não apaga vendas_trocas hoje → passaria a falhar lá).
+-- Por isso NÃO está pronta para rodar; fica como ponto de partida.
+-- =====================================================================
+-- BEGIN;
+-- SET LOCAL lock_timeout = '5s';
+-- ALTER TABLE public.vendas_trocas DROP CONSTRAINT vendas_trocas_dispositivo_entrada_id_fkey;
+-- ALTER TABLE public.vendas_trocas ADD CONSTRAINT vendas_trocas_dispositivo_entrada_id_fkey
+--   FOREIGN KEY (dispositivo_entrada_id) REFERENCES public.dispositivos (id) ON DELETE NO ACTION NOT VALID;
+-- ALTER TABLE public.vendas_trocas VALIDATE CONSTRAINT vendas_trocas_dispositivo_entrada_id_fkey;
+-- COMMIT;
