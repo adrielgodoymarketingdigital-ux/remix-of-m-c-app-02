@@ -129,12 +129,13 @@ export function DialogEditarDispositivoCatalogo({
 
       setFotos([...fotos, ...novasUrls]);
 
-      toast({
-        title: "Fotos enviadas",
-        description: `${files.length} foto(s) enviada(s) com sucesso.`,
-      });
+      // Um toast só (o app mostra um por vez): o aviso, se houver, senão a confirmação
       const aviso = mensagemAvisos(avisos);
-      if (aviso) toast({ title: aviso.titulo, description: aviso.descricao });
+      toast(
+        aviso
+          ? { title: aviso.titulo, description: aviso.descricao }
+          : { title: "Fotos enviadas", description: `${files.length} foto(s) enviada(s) com sucesso.` },
+      );
     } catch (error) {
       console.error('Erro ao fazer upload:', error);
       toast({

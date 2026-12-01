@@ -1,6 +1,5 @@
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Upload, X, ImageIcon } from "lucide-react";
 import { enviarFotoDispositivo, removerFotoDispositivo } from "@/lib/dispositivos/enviarFotoDispositivo";
@@ -34,9 +33,10 @@ export function UploadFotosDispositivo({
   const inputReenvio = useRef<HTMLInputElement>(null);
   const [indiceReenvio, setIndiceReenvio] = useState<number | null>(null);
 
-  const avisar = (avisos: (AvisoFoto | null)[]) => {
+  /** Um toast só (o app mostra um por vez): o aviso, se houver, senão a confirmação. */
+  const confirmar = (avisos: (AvisoFoto | null)[], titulo: string, descricao: string) => {
     const msg = mensagemAvisos(avisos);
-    if (msg) toast({ title: msg.titulo, description: msg.descricao });
+    toast(msg ? { title: msg.titulo, description: msg.descricao } : { title: titulo, description: descricao });
   };
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,11 +72,7 @@ export function UploadFotosDispositivo({
 
       onFotosChange([...fotos, ...novasUrls]);
 
-      toast({
-        title: "Fotos enviadas",
-        description: `${files.length} foto(s) enviada(s) com sucesso.`,
-      });
-      avisar(avisos);
+      confirmar(avisos, "Fotos enviadas", `${files.length} foto(s) enviada(s) com sucesso.`);
     } catch (error) {
       console.error('Erro ao fazer upload:', error);
       toast({
@@ -111,8 +107,7 @@ export function UploadFotosDispositivo({
       const resultado = await enviarFotoDispositivo(file);
       // O arquivo antigo fica no storage: o cadastro ainda aponta para ele até ser salvo
       onFotosChange(fotos.map((url, i) => (i === index ? resultado.url : url)));
-      toast({ title: "Foto reenviada", description: "A foto foi trocada." });
-      avisar([resultado.aviso]);
+      confirmar([resultado.aviso], "Foto reenviada", "A foto foi trocada.");
     } catch (error) {
       console.error('Erro ao reenviar foto:', error);
       toast({
@@ -205,7 +200,7 @@ export function UploadFotosDispositivo({
           <ImageIcon className="mx-auto h-12 w-12 text-muted-foreground" />
           <div className="mt-4">
             {/* sr-only (e não hidden): o seletor recebe foco pelo teclado e o rótulo mostra o anel */}
-            <Input
+            <input
               id={idInput}
               type="file"
               accept="image/*"

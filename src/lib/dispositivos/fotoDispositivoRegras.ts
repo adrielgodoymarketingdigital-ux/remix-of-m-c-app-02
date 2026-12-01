@@ -98,5 +98,5 @@ export function mensagemAvisos(avisos: (AvisoFoto | null)[]): { titulo: string; 
         `${naoAbriu === 1 ? "foi enviada" : "foram enviadas"} como está. Se aparecer o aviso "Foto não carregou", toque nela para reenviar.`,
     );
   }
-  return { titulo: "Confira as fotos", descricao: partes.join(" ") };
+  return { titulo: "Fotos enviadas: confira", descricao: partes.join(" ") };
 }
