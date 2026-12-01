@@ -22,10 +22,28 @@ const STATUS_LABELS: Record<string, string> = {
   convertido: "Convertido",
 };
 
+/** Baixa o PDF do orçamento (o "Imprimir PDF" de sempre). */
 export async function gerarOrcamentoPDF(
   orcamento: Orcamento,
   config: ConfiguracaoLoja | null
 ) {
+  const doc = await montarOrcamentoPDF(orcamento, config);
+  doc.save(`orcamento-${orcamento.numero_orcamento}.pdf`);
+}
+
+/** O mesmo PDF como Blob, sem baixar (anexar no compartilhar do celular / baixar depois). */
+export async function gerarOrcamentoPDFBlob(
+  orcamento: Orcamento,
+  config: ConfiguracaoLoja | null
+): Promise<Blob> {
+  const doc = await montarOrcamentoPDF(orcamento, config);
+  return doc.output("blob");
+}
+
+async function montarOrcamentoPDF(
+  orcamento: Orcamento,
+  config: ConfiguracaoLoja | null
+): Promise<jsPDF> {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 15;
@@ -247,5 +265,5 @@ export async function gerarOrcamentoPDF(
     { align: "center" }
   );
 
-  doc.save(`orcamento-${orcamento.numero_orcamento}.pdf`);
+  return doc;
 }
