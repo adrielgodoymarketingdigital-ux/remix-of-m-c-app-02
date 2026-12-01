@@ -233,6 +233,47 @@ const comum = {
       porPagina: "{{quantidade}} por página",
       porPaginaRotulo: "Orçamentos por página",
     },
+    // Enviar o orçamento pelo WhatsApp (linha da tabela, cartão do celular e Visualizar).
+    // Usado em qualquer largura de tela, não só no computador.
+    whatsapp: {
+      botao: "Enviar por WhatsApp",
+      botaoRotulo: "Enviar o orçamento {{numero}} por WhatsApp",
+      titulo: "Enviar orçamento {{numero}}",
+      descricao: "A mensagem abaixo vai junto com o PDF do orçamento.",
+      telefone: "WhatsApp do cliente",
+      telefonePlaceholder: "(00) 00000-0000",
+      telefoneAjudaCadastro: "Número do orçamento. Se mudar aqui, vale só para este envio.",
+      telefoneAjudaVazio: "O orçamento não tem telefone. Digite o número (vale só para este envio) ou deixe em branco para escolher o contato no WhatsApp.",
+      telefoneInvalido: "Número incompleto. Use DDD + número.",
+      previa: "Mensagem",
+      compartilhar: "Compartilhar PDF e mensagem",
+      soMensagem: "Abrir só a conversa (sem PDF)",
+      abrirEBaixar: "Abrir WhatsApp e baixar o PDF",
+      preparandoPdf: "Preparando o PDF...",
+      pdfBaixado: "PDF baixado: anexe na conversa",
+      erroPdf: "Não foi possível gerar o PDF. A conversa abre só com a mensagem.",
+      erroCompartilhar: "Não foi possível compartilhar. Tente Abrir só a conversa.",
+      popupBloqueado: "O navegador bloqueou a nova aba. Permita pop-ups e tente de novo.",
+      cancelar: "Cancelar",
+      // Texto da mensagem (Fase 1: fixo). Variáveis: nome, numero, quantidade, descricao, valor, data, count, loja.
+      // *texto* = negrito no WhatsApp.
+      mensagem: {
+        saudacaoNome: "Olá, {{nome}}! Tudo bem?",
+        saudacao: "Olá! Tudo bem?",
+        abertura: "Segue o orçamento nº {{numero}}:",
+        item: "• {{descricao}}: {{valor}}",
+        itemQuantidade: "• {{quantidade}}x {{descricao}}: {{valor}}",
+        maisItens_one: "+ {{count}} item",
+        maisItens_other: "+ {{count}} itens",
+        desconto: "Desconto: {{valor}}",
+        total: "*Total: {{valor}}*",
+        validadeData: "Válido até {{data}}.",
+        validadeDias_one: "Válido por {{count}} dia.",
+        validadeDias_other: "Válido por {{count}} dias.",
+        convite: "Para aprovar, é só responder esta mensagem. Qualquer dúvida, estamos à disposição.",
+        assinatura: "{{loja}}",
+      },
+    },
   },
   // Recibo Legal de compra (Origem de Dispositivos e Dispositivos): gerar de novo com as fotos atuais.
   reciboLegal: {
