@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Upload, X, ImageIcon, Loader2, Tag } from "lucide-react";
 import { enviarFotoDispositivo, removerFotoDispositivo } from "@/lib/dispositivos/enviarFotoDispositivo";
+import { mensagemAvisos, type AvisoFoto } from "@/lib/dispositivos/fotoDispositivoRegras";
 import { FotoMiniaturaDispositivo } from "@/components/dispositivos/FotoMiniaturaDispositivo";
 import { useToast } from "@/hooks/use-toast";
 import { Dispositivo } from "@/types/dispositivo";
@@ -117,10 +118,13 @@ export function DialogEditarDispositivoCatalogo({
       }
 
       const novasUrls: string[] = [];
+      const avisos: (AvisoFoto | null)[] = [];
 
       for (const file of files) {
         // Comprime no navegador e envia foto principal + miniatura (ver enviarFotoDispositivo)
-        novasUrls.push(await enviarFotoDispositivo(file));
+        const resultado = await enviarFotoDispositivo(file);
+        novasUrls.push(resultado.url);
+        avisos.push(resultado.aviso);
       }
 
       setFotos([...fotos, ...novasUrls]);
@@ -129,6 +133,8 @@ export function DialogEditarDispositivoCatalogo({
         title: "Fotos enviadas",
         description: `${files.length} foto(s) enviada(s) com sucesso.`,
       });
+      const aviso = mensagemAvisos(avisos);
+      if (aviso) toast({ title: aviso.titulo, description: aviso.descricao });
     } catch (error) {
       console.error('Erro ao fazer upload:', error);
       toast({
