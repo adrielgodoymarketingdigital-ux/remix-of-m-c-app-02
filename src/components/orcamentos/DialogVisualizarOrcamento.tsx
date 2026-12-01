@@ -37,6 +37,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { ImpressaoOrcamento } from "./ImpressaoOrcamento";
+import { BotaoEnviarOrcamentoWhatsApp } from "./EnviarOrcamentoWhatsApp";
 import { DialogConfiguracaoLayoutOrcamento } from "./DialogConfiguracaoLayoutOrcamento";
 
 interface DialogVisualizarOrcamentoProps {
@@ -66,7 +67,7 @@ export function DialogVisualizarOrcamento({
   orcamento,
   onConverter,
 }: DialogVisualizarOrcamentoProps) {
-  const { config: lojaConfig } = useConfiguracaoLoja(orcamento?.empresa_id);
+  const { config: lojaConfig, loading: lojaCarregando } = useConfiguracaoLoja(orcamento?.empresa_id);
   const [imprimindo, setImprimindo] = useState(false);
   const [configImpressao, setConfigImpressao] = useState<typeof lojaConfig | null>(null);
   const [configLayoutAberto, setConfigLayoutAberto] = useState(false);
@@ -189,6 +190,9 @@ export function DialogVisualizarOrcamento({
           </DialogHeader>
 
           <div className="space-y-6">
+            {/* Enviar ao cliente pelo WhatsApp (mensagem + PDF). Qualquer status, sem alterá-lo. */}
+            <BotaoEnviarOrcamentoWhatsApp orcamento={orcamento} variante="largo" lojaConfig={lojaCarregando ? undefined : lojaConfig} />
+
             {/* Botão de Conversão */}
             {orcamento.status !== "convertido" &&
               orcamento.status !== "rejeitado" && (

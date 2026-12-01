@@ -30,6 +30,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { gerarOrcamentoPDF } from "@/lib/gerarOrcamentoPDF";
+import { BotaoEnviarOrcamentoWhatsApp } from "@/components/orcamentos/EnviarOrcamentoWhatsApp";
 import { buscarConfiguracaoLojaPorEmpresa } from "@/hooks/useConfiguracaoLoja";
 import { Orcamento, StatusOrcamento } from "@/types/orcamento";
 import { formatCurrency, formatDate } from "@/lib/formatters";
@@ -189,55 +190,58 @@ export function TabelaOrcamentos({
                     <p className="text-xs font-mono font-bold">{formatCurrency(orcamento.valor_total)}</p>
                     <p className="text-[10px] text-muted-foreground">{orcamento.itens?.length || 0} itens · {formatDate(orcamento.created_at)}</p>
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onVisualizar(orcamento)}>
-                        <Eye className="h-4 w-4 mr-2" /> Visualizar
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleImprimir(orcamento)}>
-                        <Printer className="h-4 w-4 mr-2" /> Imprimir PDF
-                      </DropdownMenuItem>
-                      {orcamento.status === "pendente" && (
-                        <>
-                          <DropdownMenuItem onClick={() => onEditar(orcamento)}>
-                            <Edit className="h-4 w-4 mr-2" /> Editar
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "aprovado")}>
-                            <CheckCircle className="h-4 w-4 mr-2 text-green-600" /> Aprovar
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "rejeitado")}>
-                            <XCircle className="h-4 w-4 mr-2 text-destructive" /> Rejeitar
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                      {(orcamento.status === "pendente" || orcamento.status === "aprovado") && (
-                        <DropdownMenuItem
-                          onClick={() => onConverterOS(orcamento)}
-                          className="text-primary font-medium"
-                        >
-                          <ArrowRight className="h-4 w-4 mr-2" /> Converter em OS
+                  <div className="flex shrink-0 items-center gap-1">
+                    <BotaoEnviarOrcamentoWhatsApp orcamento={orcamento} variante="cartao" />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onVisualizar(orcamento)}>
+                          <Eye className="h-4 w-4 mr-2" /> Visualizar
                         </DropdownMenuItem>
-                      )}
-                      {orcamento.status === "aprovado" && (
-                        <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "convertido")}>
-                          <ShoppingCart className="h-4 w-4 mr-2" /> Converter em Venda
+                        <DropdownMenuItem onClick={() => handleImprimir(orcamento)}>
+                          <Printer className="h-4 w-4 mr-2" /> Imprimir PDF
                         </DropdownMenuItem>
-                      )}
-                      {(orcamento.status === "rejeitado" || orcamento.status === "expirado") && (
-                        <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "pendente")}>
-                          <RefreshCw className="h-4 w-4 mr-2" /> Reabrir
+                        {orcamento.status === "pendente" && (
+                          <>
+                            <DropdownMenuItem onClick={() => onEditar(orcamento)}>
+                              <Edit className="h-4 w-4 mr-2" /> Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "aprovado")}>
+                              <CheckCircle className="h-4 w-4 mr-2 text-green-600" /> Aprovar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "rejeitado")}>
+                              <XCircle className="h-4 w-4 mr-2 text-destructive" /> Rejeitar
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                        {(orcamento.status === "pendente" || orcamento.status === "aprovado") && (
+                          <DropdownMenuItem
+                            onClick={() => onConverterOS(orcamento)}
+                            className="text-primary font-medium"
+                          >
+                            <ArrowRight className="h-4 w-4 mr-2" /> Converter em OS
+                          </DropdownMenuItem>
+                        )}
+                        {orcamento.status === "aprovado" && (
+                          <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "convertido")}>
+                            <ShoppingCart className="h-4 w-4 mr-2" /> Converter em Venda
+                          </DropdownMenuItem>
+                        )}
+                        {(orcamento.status === "rejeitado" || orcamento.status === "expirado") && (
+                          <DropdownMenuItem onClick={() => onAtualizarStatus(orcamento.id, "pendente")}>
+                            <RefreshCw className="h-4 w-4 mr-2" /> Reabrir
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onClick={() => onExcluir(orcamento)} className="text-destructive">
+                          <Trash2 className="h-4 w-4 mr-2" /> Excluir
                         </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => onExcluir(orcamento)} className="text-destructive">
-                        <Trash2 className="h-4 w-4 mr-2" /> Excluir
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </div>
               </div>
             </div>
@@ -310,66 +314,69 @@ export function TabelaOrcamentos({
                 </TableCell>
                 <TableCell>{formatDate(orcamento.created_at)}</TableCell>
                 <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onVisualizar(orcamento)}>
-                        <Eye className="h-4 w-4 mr-2" /> Visualizar
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleImprimir(orcamento)}>
-                        <Printer className="h-4 w-4 mr-2" /> Imprimir PDF
-                      </DropdownMenuItem>
-                      {orcamento.status === "pendente" && (
-                        <>
-                          <DropdownMenuItem onClick={() => onEditar(orcamento)}>
-                            <Edit className="h-4 w-4 mr-2" /> Editar
-                          </DropdownMenuItem>
+                  <div className="flex items-center justify-end gap-1">
+                    <BotaoEnviarOrcamentoWhatsApp orcamento={orcamento} variante="tabela" />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onVisualizar(orcamento)}>
+                          <Eye className="h-4 w-4 mr-2" /> Visualizar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleImprimir(orcamento)}>
+                          <Printer className="h-4 w-4 mr-2" /> Imprimir PDF
+                        </DropdownMenuItem>
+                        {orcamento.status === "pendente" && (
+                          <>
+                            <DropdownMenuItem onClick={() => onEditar(orcamento)}>
+                              <Edit className="h-4 w-4 mr-2" /> Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => onAtualizarStatus(orcamento.id, "aprovado")}
+                            >
+                              <CheckCircle className="h-4 w-4 mr-2 text-green-600" /> Aprovar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => onAtualizarStatus(orcamento.id, "rejeitado")}
+                            >
+                              <XCircle className="h-4 w-4 mr-2 text-destructive" /> Rejeitar
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                        {(orcamento.status === "pendente" || orcamento.status === "aprovado") && (
                           <DropdownMenuItem
-                            onClick={() => onAtualizarStatus(orcamento.id, "aprovado")}
+                            onClick={() => onConverterOS(orcamento)}
+                            className="text-primary font-medium"
                           >
-                            <CheckCircle className="h-4 w-4 mr-2 text-green-600" /> Aprovar
+                            <ArrowRight className="h-4 w-4 mr-2" /> Converter em OS
                           </DropdownMenuItem>
+                        )}
+                        {orcamento.status === "aprovado" && (
                           <DropdownMenuItem
-                            onClick={() => onAtualizarStatus(orcamento.id, "rejeitado")}
+                            onClick={() => onAtualizarStatus(orcamento.id, "convertido")}
                           >
-                            <XCircle className="h-4 w-4 mr-2 text-destructive" /> Rejeitar
+                            <ShoppingCart className="h-4 w-4 mr-2" /> Converter em Venda
                           </DropdownMenuItem>
-                        </>
-                      )}
-                      {(orcamento.status === "pendente" || orcamento.status === "aprovado") && (
+                        )}
+                        {(orcamento.status === "rejeitado" || orcamento.status === "expirado") && (
+                          <DropdownMenuItem
+                            onClick={() => onAtualizarStatus(orcamento.id, "pendente")}
+                          >
+                            <RefreshCw className="h-4 w-4 mr-2" /> Reabrir
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
-                          onClick={() => onConverterOS(orcamento)}
-                          className="text-primary font-medium"
+                          onClick={() => onExcluir(orcamento)}
+                          className="text-destructive"
                         >
-                          <ArrowRight className="h-4 w-4 mr-2" /> Converter em OS
+                          <Trash2 className="h-4 w-4 mr-2" /> Excluir
                         </DropdownMenuItem>
-                      )}
-                      {orcamento.status === "aprovado" && (
-                        <DropdownMenuItem
-                          onClick={() => onAtualizarStatus(orcamento.id, "convertido")}
-                        >
-                          <ShoppingCart className="h-4 w-4 mr-2" /> Converter em Venda
-                        </DropdownMenuItem>
-                      )}
-                      {(orcamento.status === "rejeitado" || orcamento.status === "expirado") && (
-                        <DropdownMenuItem
-                          onClick={() => onAtualizarStatus(orcamento.id, "pendente")}
-                        >
-                          <RefreshCw className="h-4 w-4 mr-2" /> Reabrir
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        onClick={() => onExcluir(orcamento)}
-                        className="text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" /> Excluir
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </TableCell>
               </TableRow>
             );

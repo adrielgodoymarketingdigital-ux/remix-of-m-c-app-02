@@ -33,6 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
+import { BotaoEnviarOrcamentoWhatsApp } from "@/components/orcamentos/EnviarOrcamentoWhatsApp";
 import { buscarConfiguracaoLojaPorEmpresa } from "@/hooks/useConfiguracaoLoja";
 import { gerarOrcamentoPDF } from "@/lib/gerarOrcamentoPDF";
 import {
@@ -191,12 +192,12 @@ export function TabelaOrcamentosDesktop(p: TabelaOrcamentosDesktopProps) {
 
   return (
     <Card className="overflow-hidden rounded-2xl shadow-sm">
-      {/* table-fixed + larguras: só o Cliente estica. As colunas fixas somam 800px (Ações com
-          84px para caber "Acciones" do es); em 1280px com o menu aberto (~974px de caixa)
-          sobram ~174px para o Cliente (o telefone cabe inteiro), que corta com
-          reticências e mostra o nome inteiro na dica. Abaixo de 920px de caixa (ex.: 1024px)
+      {/* table-fixed + larguras: só o Cliente estica. As colunas fixas somam 820px (Ações com
+          104px para o WhatsApp + o menu); em 1280px com o menu aberto (~974px de caixa)
+          sobram ~154px para o Cliente (o telefone cabe inteiro), que corta com
+          reticências e mostra o nome inteiro na dica. Abaixo de 940px de caixa (ex.: 1024px)
           a tabela rola dentro do cartão. */}
-      <Table className="min-w-[920px] table-fixed">
+      <Table className="min-w-[940px] table-fixed">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[156px] pl-4 pr-2">{t("colunas.numero")}</TableHead>
@@ -206,7 +207,7 @@ export function TabelaOrcamentosDesktop(p: TabelaOrcamentosDesktopProps) {
             <TableHead className="w-[140px] px-2">{t("colunas.validade")}</TableHead>
             <TableHead className="w-[120px] px-2">{t("colunas.status")}</TableHead>
             <TableHead className="w-[108px] px-2">{t("colunas.data")}</TableHead>
-            <TableHead className="w-[84px] px-2 pr-4 text-center">{t("colunas.acoes")}</TableHead>
+            <TableHead className="w-[104px] px-2 pr-4 text-center">{t("colunas.acoes")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -285,58 +286,61 @@ export function TabelaOrcamentosDesktop(p: TabelaOrcamentosDesktopProps) {
                   )}
                 </TableCell>
                 <TableCell className="px-2 py-3 pr-4 text-center">
-                  {/* Os mesmos itens e condições da TabelaOrcamentos (status gravado, não o efetivo). */}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-9 w-9 rounded-lg"
-                        aria-label={t("acoesRotulo", { numero: orcamento.numero_orcamento })}
-                      >
-                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => p.onVisualizar(orcamento)}>
-                        <Eye className="mr-2 h-4 w-4" /> {t("acoes.visualizar")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleImprimir(orcamento)}>
-                        <Printer className="mr-2 h-4 w-4" /> {t("acoes.imprimir")}
-                      </DropdownMenuItem>
-                      {orcamento.status === "pendente" && (
-                        <>
-                          <DropdownMenuItem onClick={() => p.onEditar(orcamento)}>
-                            <Edit className="mr-2 h-4 w-4" /> {t("acoes.editar")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "aprovado")}>
-                            <CheckCircle className="mr-2 h-4 w-4 text-green-600" /> {t("acoes.aprovar")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "rejeitado")}>
-                            <XCircle className="mr-2 h-4 w-4 text-destructive" /> {t("acoes.rejeitar")}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                      {(orcamento.status === "pendente" || orcamento.status === "aprovado") && (
-                        <DropdownMenuItem onClick={() => p.onConverterOS(orcamento)} className="font-medium text-primary">
-                          <ArrowRight className="mr-2 h-4 w-4" /> {t("acoes.converterOS")}
+                  <div className="flex items-center justify-center gap-1.5">
+                    <BotaoEnviarOrcamentoWhatsApp orcamento={orcamento} variante="tabela" />
+                    {/* Os mesmos itens e condições da TabelaOrcamentos (status gravado, não o efetivo). */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9 rounded-lg"
+                          aria-label={t("acoesRotulo", { numero: orcamento.numero_orcamento })}
+                        >
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => p.onVisualizar(orcamento)}>
+                          <Eye className="mr-2 h-4 w-4" /> {t("acoes.visualizar")}
                         </DropdownMenuItem>
-                      )}
-                      {orcamento.status === "aprovado" && (
-                        <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "convertido")}>
-                          <ShoppingCart className="mr-2 h-4 w-4" /> {t("acoes.converterVenda")}
+                        <DropdownMenuItem onClick={() => handleImprimir(orcamento)}>
+                          <Printer className="mr-2 h-4 w-4" /> {t("acoes.imprimir")}
                         </DropdownMenuItem>
-                      )}
-                      {(orcamento.status === "rejeitado" || orcamento.status === "expirado") && (
-                        <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "pendente")}>
-                          <RefreshCw className="mr-2 h-4 w-4" /> {t("acoes.reabrir")}
+                        {orcamento.status === "pendente" && (
+                          <>
+                            <DropdownMenuItem onClick={() => p.onEditar(orcamento)}>
+                              <Edit className="mr-2 h-4 w-4" /> {t("acoes.editar")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "aprovado")}>
+                              <CheckCircle className="mr-2 h-4 w-4 text-green-600" /> {t("acoes.aprovar")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "rejeitado")}>
+                              <XCircle className="mr-2 h-4 w-4 text-destructive" /> {t("acoes.rejeitar")}
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                        {(orcamento.status === "pendente" || orcamento.status === "aprovado") && (
+                          <DropdownMenuItem onClick={() => p.onConverterOS(orcamento)} className="font-medium text-primary">
+                            <ArrowRight className="mr-2 h-4 w-4" /> {t("acoes.converterOS")}
+                          </DropdownMenuItem>
+                        )}
+                        {orcamento.status === "aprovado" && (
+                          <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "convertido")}>
+                            <ShoppingCart className="mr-2 h-4 w-4" /> {t("acoes.converterVenda")}
+                          </DropdownMenuItem>
+                        )}
+                        {(orcamento.status === "rejeitado" || orcamento.status === "expirado") && (
+                          <DropdownMenuItem onClick={() => p.onAtualizarStatus(orcamento.id, "pendente")}>
+                            <RefreshCw className="mr-2 h-4 w-4" /> {t("acoes.reabrir")}
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onClick={() => p.onExcluir(orcamento)} className="text-destructive">
+                          <Trash2 className="mr-2 h-4 w-4" /> {t("acoes.excluir")}
                         </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => p.onExcluir(orcamento)} className="text-destructive">
-                        <Trash2 className="mr-2 h-4 w-4" /> {t("acoes.excluir")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </TableCell>
               </TableRow>
             );
