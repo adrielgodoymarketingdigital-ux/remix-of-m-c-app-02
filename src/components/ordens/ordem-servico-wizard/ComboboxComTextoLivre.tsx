@@ -29,6 +29,11 @@ interface ComboboxComTextoLivreProps {
   rotuloAdicionar?: string;
   /** Sem onAdicionarNovo: dica desabilitada no lugar do item (ex.: "Escolha a marca primeiro"). */
   dicaAdicionarIndisponivel?: string;
+  /**
+   * Opções da lista que a loja ocultou no Catálogo de Dispositivos e que só
+   * estão aqui por serem o valor atual (edição de OS): ganham "(oculto)".
+   */
+  opcoesOcultas?: string[];
 }
 
 /**
@@ -52,8 +57,13 @@ export function ComboboxComTextoLivre({
   onAdicionarNovo,
   rotuloAdicionar,
   dicaAdicionarIndisponivel,
+  opcoesOcultas = [],
 }: ComboboxComTextoLivreProps) {
   const { t } = useTranslation("servicos");
+  const sufixoOculto = (opcao: string) =>
+    opcoesOcultas.includes(opcao) ? (
+      <span className="ml-1 shrink-0 text-muted-foreground">{t("catalogoDispositivos.ocultar.sufixo")}</span>
+    ) : null;
   const todasOpcoes = opcoesCustom.length > 0 ? [...opcoes, ...opcoesCustom] : opcoes;
   const valorBateComCatalogo = value === "" || todasOpcoes.includes(value);
   const [modoTextoLivre, setModoTextoLivre] = useState(!valorBateComCatalogo);
@@ -147,7 +157,10 @@ export function ComboboxComTextoLivre({
             erro && "border-destructive",
           )}
         >
-          <span className="truncate">{value || placeholder}</span>
+          <span className="flex min-w-0 items-center">
+            <span className="truncate">{value || placeholder}</span>
+            {value ? sufixoOculto(value) : null}
+          </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -221,6 +234,7 @@ export function ComboboxComTextoLivre({
                 <CommandItem key={opcao} value={opcao} onSelect={() => handleSelecionar(opcao)}>
                   <Check className={cn("mr-2 h-4 w-4", value === opcao ? "opacity-100" : "opacity-0")} />
                   {opcao}
+                  {sufixoOculto(opcao)}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -230,6 +244,7 @@ export function ComboboxComTextoLivre({
                   <CommandItem key={opcao} value={opcao} onSelect={() => handleSelecionar(opcao)}>
                     <Check className={cn("mr-2 h-4 w-4", value === opcao ? "opacity-100" : "opacity-0")} />
                     {opcao}
+                    {sufixoOculto(opcao)}
                   </CommandItem>
                 ))}
               </CommandGroup>

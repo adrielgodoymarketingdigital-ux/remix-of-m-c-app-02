@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel, SelectSeparator } from "@/components/ui/select";
+import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { UploadFotosOS } from "../UploadFotosOS";
@@ -13,10 +13,9 @@ import { ChecklistDispositivo } from "../ChecklistDispositivo";
 import { MarcacaoAvarias } from "../MarcacaoAvarias";
 import { CampoLabel } from "./CampoLabel";
 import { ComboboxComTextoLivre } from "./ComboboxComTextoLivre";
-import { useCatalogoDispositivosCustom } from "@/hooks/useCatalogoDispositivosCustom";
-import { useAdicionarModeloNaOS } from "./useAdicionarModeloNaOS";
-import { OPCAO_OUTRA, OPCAO_OUTRO_MODELO, OPCAO_OUTRA_COR, TIPOS_DISPOSITIVO_OS } from "@/data/catalogoDispositivos";
-import { opcoesCatalogoDispositivo } from "@/lib/ordemServico/opcoesCatalogoDispositivo";
+import { useCatalogoNaOS } from "./useCatalogoNaOS";
+import { ConteudoSelectTipoDispositivo } from "../catalogo-dispositivos-custom/ConteudoSelectTipoDispositivo";
+import { OPCAO_OUTRA, OPCAO_OUTRO_MODELO, OPCAO_OUTRA_COR } from "@/data/catalogoDispositivos";
 import { DispositivoAdicionalForm, validarDispositivosAdicionais } from "@/lib/ordemServico/gravacaoDispositivosAdicionaisOS";
 import { aoMudarMarcaAdicional, aoMudarTipoAdicional } from "@/lib/ordemServico/formularioDispositivosAdicionaisOS";
 
@@ -47,22 +46,13 @@ export function EditorDispositivoAdicional({ aparelho, titulo, onSalvar, onCance
     setCamposComErro([]);
   }, [aparelho]);
 
-  const { getTiposCustom, getMarcasCustom, getModelosCustom, getCoresCustom, criar } = useCatalogoDispositivosCustom();
-  const propsAdicionarModelo = useAdicionarModeloNaOS(criar);
-
   const d = rascunho;
-  const tiposCustom = getTiposCustom();
-  const opcoes = opcoesCatalogoDispositivo(d?.dispositivo_tipo ?? "", d?.dispositivo_marca ?? "", {
-    marcas: d ? getMarcasCustom(d.dispositivo_tipo).map((r) => r.nome) : [],
-    modelos: d ? getModelosCustom(d.dispositivo_tipo, d.dispositivo_marca).map((r) => r.nome) : [],
-    cores: d ? getCoresCustom(d.dispositivo_tipo, d.dispositivo_marca).map((r) => r.nome) : [],
-  });
-
-  const adicionarModelo = propsAdicionarModelo({
+  // Sem o que a loja ocultou no Catálogo de Dispositivos (o valor atual fica, marcado).
+  const { tipos, opcoes, adicionarModelo } = useCatalogoNaOS({
     tipo: d?.dispositivo_tipo ?? "",
     marca: d?.dispositivo_marca ?? "",
-    marcas: [...opcoes.marcas, ...opcoes.marcasCustom],
-    modelosExistentes: [...opcoes.modelos, ...opcoes.modelosCustom],
+    modelo: d?.dispositivo_modelo ?? "",
+    cor: d?.dispositivo_cor ?? "",
   });
 
   const alterar = (parcial: Partial<DispositivoAdicionalForm>) => setRascunho((atual) => (atual ? { ...atual, ...parcial } : atual));
@@ -112,25 +102,7 @@ export function EditorDispositivoAdicional({ aparelho, titulo, onSalvar, onCance
                       <SelectTrigger id="adicionalTipo" className={cn("h-10 rounded-xl", erro("dispositivo_tipo") && "border-destructive")}>
                         <SelectValue placeholder="Selecione o tipo" />
                       </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {tiposCustom.length > 0 && <SelectLabel>Cadastrados</SelectLabel>}
-                          {TIPOS_DISPOSITIVO_OS.map((t) => (
-                            <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                          ))}
-                        </SelectGroup>
-                        {tiposCustom.length > 0 && (
-                          <>
-                            <SelectSeparator />
-                            <SelectGroup>
-                              <SelectLabel>Minhas (personalizadas)</SelectLabel>
-                              {tiposCustom.map((t) => (
-                                <SelectItem key={t.id} value={t.nome}>{t.nome}</SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </>
-                        )}
-                      </SelectContent>
+                      <ConteudoSelectTipoDispositivo fixos={tipos.fixos} custom={tipos.custom} ocultos={tipos.ocultosMantidos} />
                     </Select>
                   </div>
 
@@ -143,6 +115,7 @@ export function EditorDispositivoAdicional({ aparelho, titulo, onSalvar, onCance
                         opcoes={opcoes.marcas}
                         opcoesCustom={opcoes.marcasCustom}
                         opcaoOutra={OPCAO_OUTRA}
+                        opcoesOcultas={opcoes.marcasOcultasMantidas}
                         placeholder="Selecione a marca"
                         buscaPlaceholder="Buscar marca..."
                         onChange={(marca) => setRascunho(aoMudarMarcaAdicional(d, marca))}
@@ -168,6 +141,7 @@ export function EditorDispositivoAdicional({ aparelho, titulo, onSalvar, onCance
                         opcoes={opcoes.modelos}
                         opcoesCustom={opcoes.modelosCustom}
                         opcaoOutra={OPCAO_OUTRO_MODELO}
+                        opcoesOcultas={opcoes.modelosOcultosMantidos}
                         placeholder="Selecione o modelo"
                         buscaPlaceholder="Buscar modelo..."
                         onChange={(modelo) => alterar({ dispositivo_modelo: modelo })}
@@ -194,6 +168,7 @@ export function EditorDispositivoAdicional({ aparelho, titulo, onSalvar, onCance
                         opcoes={opcoes.cores}
                         opcoesCustom={opcoes.coresCustom}
                         opcaoOutra={OPCAO_OUTRA_COR}
+                        opcoesOcultas={opcoes.coresOcultasMantidas}
                         placeholder="Selecione a cor"
                         buscaPlaceholder="Buscar cor..."
                         onChange={(cor) => alterar({ dispositivo_cor: cor })}

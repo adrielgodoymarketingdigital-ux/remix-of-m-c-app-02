@@ -15,9 +15,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SelectGroup,
-  SelectLabel,
-  SelectSeparator,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +28,6 @@ import { Servico } from "@/types/servico";
 import { Checklist, AvariasOS } from "@/types/ordem-servico";
 import { encryptSenhaDesbloqueio } from "@/lib/password-encryption";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
-import { useCatalogoDispositivosCustom } from "@/hooks/useCatalogoDispositivosCustom";
 import { useEmpresa } from "@/contexts/EmpresaContext";
 import { useEmpresaInfo, useResolvedUserId } from "@/hooks/useResolvedUserId";
 import { useTaxasCartao } from "@/hooks/useTaxasCartao";
@@ -45,16 +41,9 @@ import { useTranslation } from "react-i18next";
 import { custoLinhaServico, lucroLinhaServico, valorLinhaServico, LinhaServicoOS } from "@/lib/ordemServico/totaisPecasOS";
 import { ResumoFinanceiro } from "./ResumoFinanceiro";
 import { ComboboxComTextoLivre } from "./ordem-servico-wizard/ComboboxComTextoLivre";
-import { useAdicionarModeloNaOS } from "./ordem-servico-wizard/useAdicionarModeloNaOS";
-import {
-  OPCAO_OUTRA,
-  OPCAO_OUTRO_MODELO,
-  OPCAO_OUTRA_COR,
-  TIPOS_DISPOSITIVO_OS,
-  getMarcasPorTipo,
-  getModelosPorMarca,
-  getCoresPorMarca,
-} from "@/data/catalogoDispositivos";
+import { useCatalogoNaOS } from "./ordem-servico-wizard/useCatalogoNaOS";
+import { ConteudoSelectTipoDispositivo } from "./catalogo-dispositivos-custom/ConteudoSelectTipoDispositivo";
+import { OPCAO_OUTRA, OPCAO_OUTRO_MODELO, OPCAO_OUTRA_COR } from "@/data/catalogoDispositivos";
 import { resolverIdentidadeOS } from "@/lib/ordemServico/resolverIdentidadeOS";
 import { criarOuAtualizarCliente } from "@/lib/ordemServico/criarOuAtualizarCliente";
 import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
@@ -280,38 +269,19 @@ export const DialogOrdemServicoSimplificada = ({
   // Cascata Tipo → Marca → Modelo → Cor a partir do mesmo catálogo/lógica usados
   // na versão completa do wizard (EtapaDispositivo). Sem catálogo para o tipo,
   // ou com "Outra" escolhida, os campos dependentes caem em texto livre.
-  const {
-    getTiposCustom,
-    getMarcasCustom,
-    getModelosCustom,
-    getCoresCustom,
-    criar: criarCatalogoCustom,
-  } = useCatalogoDispositivosCustom();
-  const propsAdicionarModelo = useAdicionarModeloNaOS(criarCatalogoCustom);
-
-  const tiposCustom = getTiposCustom();
-  const marcasDisponiveis = getMarcasPorTipo(formData.dispositivoTipo);
-  const marcasCustom = getMarcasCustom(formData.dispositivoTipo).map((r) => r.nome);
-  const marcaEhTextoLivre =
-    formData.dispositivoMarca === OPCAO_OUTRA || (marcasDisponiveis.length === 0 && marcasCustom.length === 0);
-  const modelosDisponiveis = marcaEhTextoLivre
-    ? []
-    : getModelosPorMarca(formData.dispositivoTipo, formData.dispositivoMarca);
-  const modelosCustom = marcaEhTextoLivre
-    ? []
-    : getModelosCustom(formData.dispositivoTipo, formData.dispositivoMarca).map((r) => r.nome);
-  const coresDisponiveis = marcaEhTextoLivre
-    ? []
-    : getCoresPorMarca(formData.dispositivoTipo, formData.dispositivoMarca);
-  const coresCustom = marcaEhTextoLivre
-    ? []
-    : getCoresCustom(formData.dispositivoTipo, formData.dispositivoMarca).map((r) => r.nome);
-  const adicionarModelo = propsAdicionarModelo({
+  // Sem o que a loja ocultou no Catálogo de Dispositivos (o valor atual fica, marcado).
+  const { tipos, opcoes, adicionarModelo } = useCatalogoNaOS({
     tipo: formData.dispositivoTipo,
     marca: formData.dispositivoMarca,
-    marcas: [...marcasDisponiveis, ...marcasCustom],
-    modelosExistentes: [...modelosDisponiveis, ...modelosCustom],
+    modelo: formData.dispositivoModelo,
+    cor: formData.dispositivoCor,
   });
+  const marcasDisponiveis = opcoes.marcas;
+  const marcasCustom = opcoes.marcasCustom;
+  const modelosDisponiveis = opcoes.modelos;
+  const modelosCustom = opcoes.modelosCustom;
+  const coresDisponiveis = opcoes.cores;
+  const coresCustom = opcoes.coresCustom;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -678,25 +648,7 @@ export const DialogOrdemServicoSimplificada = ({
                   <SelectTrigger>
                     <SelectValue placeholder="Selecione o tipo" />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {tiposCustom.length > 0 && <SelectLabel>Cadastrados</SelectLabel>}
-                      {TIPOS_DISPOSITIVO_OS.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                      ))}
-                    </SelectGroup>
-                    {tiposCustom.length > 0 && (
-                      <>
-                        <SelectSeparator />
-                        <SelectGroup>
-                          <SelectLabel>Minhas (personalizadas)</SelectLabel>
-                          {tiposCustom.map((t) => (
-                            <SelectItem key={t.id} value={t.nome}>{t.nome}</SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </>
-                    )}
-                  </SelectContent>
+                  <ConteudoSelectTipoDispositivo fixos={tipos.fixos} custom={tipos.custom} ocultos={tipos.ocultosMantidos} />
                 </Select>
               </div>
               <div>
@@ -708,6 +660,7 @@ export const DialogOrdemServicoSimplificada = ({
                     opcoes={marcasDisponiveis}
                     opcoesCustom={marcasCustom}
                     opcaoOutra={OPCAO_OUTRA}
+                    opcoesOcultas={opcoes.marcasOcultasMantidas}
                     placeholder="Selecione a marca"
                     buscaPlaceholder="Buscar marca..."
                     onChange={(value) =>
@@ -732,6 +685,7 @@ export const DialogOrdemServicoSimplificada = ({
                     opcoes={modelosDisponiveis}
                     opcoesCustom={modelosCustom}
                     opcaoOutra={OPCAO_OUTRO_MODELO}
+                    opcoesOcultas={opcoes.modelosOcultosMantidos}
                     placeholder="Selecione o modelo"
                     buscaPlaceholder="Buscar modelo..."
                     // Forma com função: o modelo novo chega depois do await de salvar no catálogo.
@@ -756,6 +710,7 @@ export const DialogOrdemServicoSimplificada = ({
                     opcoes={coresDisponiveis}
                     opcoesCustom={coresCustom}
                     opcaoOutra={OPCAO_OUTRA_COR}
+                    opcoesOcultas={opcoes.coresOcultasMantidas}
                     placeholder="Selecione a cor"
                     buscaPlaceholder="Buscar cor..."
                     onChange={(value) => setFormData({ ...formData, dispositivoCor: value })}

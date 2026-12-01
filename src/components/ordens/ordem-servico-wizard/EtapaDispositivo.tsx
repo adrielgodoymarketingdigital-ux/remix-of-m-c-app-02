@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel, SelectSeparator } from "@/components/ui/select";
+import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { UploadFotosOS } from "../UploadFotosOS";
@@ -10,17 +10,9 @@ import { EtapaCabecalho } from "./EtapaCabecalho";
 import { CampoLabel } from "./CampoLabel";
 import { FormData } from "./tipos";
 import { ComboboxComTextoLivre } from "./ComboboxComTextoLivre";
-import { useCatalogoDispositivosCustom } from "@/hooks/useCatalogoDispositivosCustom";
-import { useAdicionarModeloNaOS } from "./useAdicionarModeloNaOS";
-import {
-  OPCAO_OUTRA,
-  OPCAO_OUTRO_MODELO,
-  OPCAO_OUTRA_COR,
-  TIPOS_DISPOSITIVO_OS,
-  getMarcasPorTipo,
-  getModelosPorMarca,
-  getCoresPorMarca,
-} from "@/data/catalogoDispositivos";
+import { useCatalogoNaOS } from "./useCatalogoNaOS";
+import { ConteudoSelectTipoDispositivo } from "../catalogo-dispositivos-custom/ConteudoSelectTipoDispositivo";
+import { OPCAO_OUTRA, OPCAO_OUTRO_MODELO, OPCAO_OUTRA_COR } from "@/data/catalogoDispositivos";
 
 const CAMPOS_ERRO_SUB_ABA_DADOS = ["dispositivoTipo", "dispositivoMarca", "dispositivoModelo"];
 
@@ -42,37 +34,19 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
     }
   }, [campoComErro]);
 
-  const {
-    getTiposCustom,
-    getMarcasCustom,
-    getModelosCustom,
-    getCoresCustom,
-    criar,
-  } = useCatalogoDispositivosCustom();
-  const propsAdicionarModelo = useAdicionarModeloNaOS(criar);
-
-  const tiposCustom = getTiposCustom();
-  const marcasDisponiveis = getMarcasPorTipo(formData.dispositivoTipo);
-  const marcasCustom = getMarcasCustom(formData.dispositivoTipo).map((r) => r.nome);
-  const marcaEhTextoLivre = formData.dispositivoMarca === OPCAO_OUTRA || (marcasDisponiveis.length === 0 && marcasCustom.length === 0);
-  const modelosDisponiveis = marcaEhTextoLivre
-    ? []
-    : getModelosPorMarca(formData.dispositivoTipo, formData.dispositivoMarca);
-  const modelosCustom = marcaEhTextoLivre
-    ? []
-    : getModelosCustom(formData.dispositivoTipo, formData.dispositivoMarca).map((r) => r.nome);
-  const coresDisponiveis = marcaEhTextoLivre
-    ? []
-    : getCoresPorMarca(formData.dispositivoTipo, formData.dispositivoMarca);
-  const coresCustom = marcaEhTextoLivre
-    ? []
-    : getCoresCustom(formData.dispositivoTipo, formData.dispositivoMarca).map((r) => r.nome);
-  const adicionarModelo = propsAdicionarModelo({
+  // Listas sem o que a loja ocultou no Catálogo de Dispositivos (o valor atual fica, marcado).
+  const { tipos, opcoes, adicionarModelo } = useCatalogoNaOS({
     tipo: formData.dispositivoTipo,
     marca: formData.dispositivoMarca,
-    marcas: [...marcasDisponiveis, ...marcasCustom],
-    modelosExistentes: [...modelosDisponiveis, ...modelosCustom],
+    modelo: formData.dispositivoModelo,
+    cor: formData.dispositivoCor,
   });
+  const marcasDisponiveis = opcoes.marcas;
+  const marcasCustom = opcoes.marcasCustom;
+  const modelosDisponiveis = opcoes.modelos;
+  const modelosCustom = opcoes.modelosCustom;
+  const coresDisponiveis = opcoes.cores;
+  const coresCustom = opcoes.coresCustom;
 
   return (
     <div>
@@ -116,25 +90,7 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
                 <SelectTrigger className={cn("h-10 rounded-xl", campoComErro === "dispositivoTipo" && "border-destructive")}>
                   <SelectValue placeholder="Selecione o tipo" />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {tiposCustom.length > 0 && <SelectLabel>Cadastrados</SelectLabel>}
-                    {TIPOS_DISPOSITIVO_OS.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                    ))}
-                  </SelectGroup>
-                  {tiposCustom.length > 0 && (
-                    <>
-                      <SelectSeparator />
-                      <SelectGroup>
-                        <SelectLabel>Minhas (personalizadas)</SelectLabel>
-                        {tiposCustom.map((t) => (
-                          <SelectItem key={t.id} value={t.nome}>{t.nome}</SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </>
-                  )}
-                </SelectContent>
+                <ConteudoSelectTipoDispositivo fixos={tipos.fixos} custom={tipos.custom} ocultos={tipos.ocultosMantidos} />
               </Select>
             </div>
 
@@ -147,6 +103,7 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
                   opcoes={marcasDisponiveis}
                   opcoesCustom={marcasCustom}
                   opcaoOutra={OPCAO_OUTRA}
+                  opcoesOcultas={opcoes.marcasOcultasMantidas}
                   placeholder="Selecione a marca"
                   buscaPlaceholder="Buscar marca..."
                   onChange={(value) =>
@@ -176,6 +133,7 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
                   opcoes={modelosDisponiveis}
                   opcoesCustom={modelosCustom}
                   opcaoOutra={OPCAO_OUTRO_MODELO}
+                  opcoesOcultas={opcoes.modelosOcultosMantidos}
                   placeholder="Selecione o modelo"
                   buscaPlaceholder="Buscar modelo..."
                   onChange={(value) => setFormData({ ...formData, dispositivoModelo: value })}
@@ -204,6 +162,7 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
                   opcoes={coresDisponiveis}
                   opcoesCustom={coresCustom}
                   opcaoOutra={OPCAO_OUTRA_COR}
+                  opcoesOcultas={opcoes.coresOcultasMantidas}
                   placeholder="Selecione a cor"
                   buscaPlaceholder="Buscar cor..."
                   onChange={(value) => setFormData({ ...formData, dispositivoCor: value })}
