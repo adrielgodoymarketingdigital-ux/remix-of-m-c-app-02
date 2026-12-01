@@ -53,6 +53,8 @@ export function SecaoDispositivosExcluidos() {
   const [exclusao, setExclusao] = useState<EstadoExclusao>({ estado: "verificando" });
   // Aparelho do diálogo aberto agora: a conferência que voltar atrasada (diálogo fechado ou trocado) é ignorada.
   const alvoAtual = useRef<string | null>(null);
+  // Sem AlertDialogTrigger (o diálogo abre depois da conferência): o foco volta à mão ao botão de origem.
+  const botaoOrigem = useRef<HTMLButtonElement | null>(null);
 
   const carregarExcluidos = useCallback(async () => {
     try {
@@ -92,7 +94,8 @@ export function SecaoDispositivosExcluidos() {
     setDialogoAberto(false);
   };
 
-  const abrirExclusao = async (d: DispositivoExcluido) => {
+  const abrirExclusao = async (d: DispositivoExcluido, botao: HTMLButtonElement) => {
+    botaoOrigem.current = botao;
     alvoAtual.current = d.id;
     setAlvo(d);
     setDialogoAberto(true);
@@ -178,7 +181,7 @@ export function SecaoDispositivosExcluidos() {
               variant="outline"
               size="sm"
               onClick={() => handleRestaurar(d.id)}
-              className="gap-1 flex-1 sm:flex-none"
+              className="gap-1 flex-1 h-11 sm:h-9 sm:flex-none"
             >
               <RotateCcw className="h-4 w-4" />
               Restaurar
@@ -187,9 +190,9 @@ export function SecaoDispositivosExcluidos() {
             <Button
               variant="destructive"
               size="sm"
-              className="gap-1 flex-1 sm:flex-none"
+              className="gap-1 flex-1 h-11 sm:h-9 sm:flex-none"
               data-excluir-permanente={d.id}
-              onClick={() => abrirExclusao(d)}
+              onClick={(e) => abrirExclusao(d, e.currentTarget)}
             >
               <Trash2 className="h-4 w-4" />
               Excluir
@@ -199,7 +202,16 @@ export function SecaoDispositivosExcluidos() {
       ))}
 
       <AlertDialog open={dialogoAberto} onOpenChange={(aberto) => { if (!aberto) fecharExclusao(); }}>
-        <AlertDialogContent data-dialogo-exclusao={exclusao.estado}>
+        <AlertDialogContent
+          data-dialogo-exclusao={exclusao.estado}
+          onCloseAutoFocus={(e) => {
+            const botao = botaoOrigem.current;
+            if (botao?.isConnected) {
+              e.preventDefault();
+              botao.focus();
+            }
+          }}
+        >
           {exclusao.estado === "verificando" ? (
             <>
               <AlertDialogHeader>
@@ -236,7 +248,7 @@ export function SecaoDispositivosExcluidos() {
             <>
               <AlertDialogHeader>
                 <AlertDialogTitle>
-                  {exclusao.estado === "bloqueado" ? "Este aparelho fica na lixeira" : "Não foi possível conferir"}
+                  {exclusao.estado === "bloqueado" ? "Exclusão permanente bloqueada" : "Não foi possível conferir"}
                 </AlertDialogTitle>
                 <AlertDialogDescription>{exclusao.mensagem}</AlertDialogDescription>
               </AlertDialogHeader>
