@@ -44,6 +44,8 @@ function DataEntrega({ item, compacto }: { item: ItemGarantiaOS; compacto?: bool
   const { t } = useTranslation("servicos");
   const e = item.garantia.entrega;
   if (!e) {
+    // No cartão o selo "Sem data de entrega" já diz tudo.
+    if (compacto) return null;
     return (
       <span className="text-muted-foreground" title={t("garantiasOS.semDataDica")}>
         —
@@ -52,13 +54,15 @@ function DataEntrega({ item, compacto }: { item: ItemGarantiaOS; compacto?: bool
   }
   const dica = e.fonte === "data_caixa" ? t("garantiasOS.estimadaCaixa") : t("garantiasOS.estimadaHistorico");
   return (
-    <span className="whitespace-nowrap">
-      {compacto ? t("garantiasOS.entregueEmCartao", { data: diaParaTela(e.dia) }) : diaParaTela(e.dia)}
+    <span className={compacto ? "whitespace-nowrap" : "flex flex-col items-start gap-0.5"}>
+      <span className="whitespace-nowrap">
+        {compacto ? t("garantiasOS.entregueEmCartao", { data: diaParaTela(e.dia) }) : diaParaTela(e.dia)}
+      </span>
       {e.estimada && (
         <span
           data-estimada
           title={dica}
-          className="ml-1.5 rounded border border-dashed border-amber-500/60 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200"
+          className={cn(compacto && "ml-1.5", "whitespace-nowrap rounded border border-dashed border-amber-500/60 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200")}
         >
           {t("garantiasOS.estimada")}
           <span className="sr-only">: {dica}</span>
@@ -236,13 +240,13 @@ export function AbaGarantiasOS({ mostrarOsFiliais, onAbrirOS }: Props) {
             <Table className="table-fixed">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[84px] px-3">{t("garantiasOS.colunas.os")}</TableHead>
+                  <TableHead className="w-[76px] px-3">{t("garantiasOS.colunas.os")}</TableHead>
                   <TableHead className="px-3">{t("garantiasOS.colunas.cliente")}</TableHead>
                   <TableHead className="px-3">{t("garantiasOS.colunas.aparelho")}</TableHead>
                   <TableHead className="px-3">{t("garantiasOS.colunas.servico")}</TableHead>
-                  <TableHead className="w-[132px] px-3">{t("garantiasOS.colunas.entregueEm")}</TableHead>
+                  <TableHead className="w-[108px] px-3">{t("garantiasOS.colunas.entregueEm")}</TableHead>
                   <TableHead className="w-[112px] px-3">{t("garantiasOS.colunas.venceEm")}</TableHead>
-                  <TableHead className="w-[196px] px-3">{t("garantiasOS.colunas.garantia")}</TableHead>
+                  <TableHead className="w-[236px] px-3">{t("garantiasOS.colunas.garantia")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -330,26 +334,23 @@ export function AbaGarantiasOS({ mostrarOsFiliais, onAbrirOS }: Props) {
             <p className="text-xs text-muted-foreground" aria-live="polite">
               {t("garantiasOS.resultados", { count: filtro === "encerradas" && !busca.trim() ? contagem.encerradas : lista.length })}
             </p>
-            {visiveis.length < lista.length ? (
-              <Button variant="outline" size="sm" onClick={() => setQuantos((q) => q + POR_TELA)} className="h-11 w-full sm:h-9 sm:w-auto">
-                {t("garantiasOS.mostrarMais")}
-              </Button>
-            ) : filtro === "encerradas" && g.temMaisEncerradas ? (
+            {(visiveis.length < lista.length || (filtro === "encerradas" && g.temMaisEncerradas)) && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   setQuantos((q) => q + POR_TELA);
-                  g.carregarMaisEncerradas();
+                  // Encerradas: a próxima página do servidor vem junto (50 por vez).
+                  if (filtro === "encerradas" && g.temMaisEncerradas) g.carregarMaisEncerradas();
                 }}
                 disabled={g.carregandoMaisEncerradas}
                 className="h-11 w-full gap-1.5 sm:h-9 sm:w-auto"
-                data-carregar-mais-encerradas
+                data-mostrar-mais-garantias
               >
                 {g.carregandoMaisEncerradas && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {t("garantiasOS.carregarMais")}
+                {filtro === "encerradas" ? t("garantiasOS.carregarMais") : t("garantiasOS.mostrarMais")}
               </Button>
-            ) : null}
+            )}
           </div>
         )}
       </CardContent>
