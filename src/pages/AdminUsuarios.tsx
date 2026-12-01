@@ -16,6 +16,8 @@ import { DialogBloquearUsuario } from "@/components/admin/DialogBloquearUsuario"
 import { DialogDeletarUsuario } from "@/components/admin/DialogDeletarUsuario";
 import { DialogConcederAcesso } from "@/components/admin/DialogConcederAcesso";
 import { LiberacoesUsuariosPanel } from "@/components/admin/LiberacoesUsuariosPanel";
+import { AbaTesteAcabou } from "@/components/admin/AbaTesteAcabou";
+import { testeTerminouSemAssinar } from "@/lib/testeGratis";
 import { 
   Users, 
   UserCheck, 
@@ -133,6 +135,9 @@ export default function AdminUsuarios() {
   const naoAssinaram = usuariosFiltrados.filter(u =>
     !u.is_pagante && u.status !== "canceled"
   );
+
+  // 4b. Teste acabou - free cujo teste grátis de 14 dias terminou sem assinar
+  const testeAcabou = usuariosFiltrados.filter(u => testeTerminouSemAssinar(u, agora.getTime()));
 
   // 5. Assinantes Perdidos - status canceled com plano pago anterior
   const assinantesPerdidos = usuariosFiltrados.filter(u =>
@@ -622,7 +627,7 @@ export default function AdminUsuarios() {
           {/* TABS */}
           <Tabs value={abaAtiva} onValueChange={setAbaAtiva}>
             <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-              <TabsList className="grid w-max md:w-full grid-cols-8 min-w-[680px]">
+              <TabsList className="grid w-max md:w-full grid-cols-9 min-w-[780px]">
                 <TabsTrigger value="todos" className="text-[10px] md:text-xs px-2">
                   Todos ({usuariosFiltrados.length})
                 </TabsTrigger>
@@ -637,6 +642,9 @@ export default function AdminUsuarios() {
                 </TabsTrigger>
                 <TabsTrigger value="nao-assinaram" className="text-[10px] md:text-xs text-orange-600 px-2">
                   Sem Plano ({naoAssinaram.length})
+                </TabsTrigger>
+                <TabsTrigger value="teste-acabou" className="text-[10px] md:text-xs text-amber-600 px-2">
+                  Teste acabou ({testeAcabou.length})
                 </TabsTrigger>
                 <TabsTrigger value="perdidos" className="text-[10px] md:text-xs text-red-600 px-2">
                   Perdidos ({assinantesPerdidos.length})
@@ -739,6 +747,18 @@ export default function AdminUsuarios() {
                   <TabelaUsuariosAdmin usuarios={naoAssinaram} isLoading={isLoading} onBloquear={handleAbrirBloqueio} onDeletar={handleAbrirDeletar} onConcederAcesso={handleAbrirConcederAcesso} getMensagemFormatada={getMensagemFormatada} />
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="teste-acabou" className="mt-4">
+              <AbaTesteAcabou
+                usuarios={usuariosFiltrados}
+                totalContasCarregadas={usuarios.length}
+                isLoading={isLoading}
+                onBloquear={handleAbrirBloqueio}
+                onDeletar={handleAbrirDeletar}
+                onConcederAcesso={handleAbrirConcederAcesso}
+                getMensagemFormatada={getMensagemFormatada}
+              />
             </TabsContent>
 
             <TabsContent value="perdidos" className="mt-4">

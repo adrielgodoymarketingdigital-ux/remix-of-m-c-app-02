@@ -16,7 +16,8 @@ import { ptBR } from "date-fns/locale";
 import { toZonedTime } from "date-fns-tz";
 import { MessageCircle, Mail, Clock, CreditCard, AlertTriangle, Phone, ChevronLeft, ChevronRight, Download, ShieldAlert, ShieldX, ShieldCheck, Lock, Trash2, KeyRound, CalendarX2 } from "lucide-react";
 import { aplicarMascaraTelefone } from "@/lib/mascaras";
-import { rotuloTesteGratisAdmin } from "@/lib/testeGratis";
+import { rotuloTesteAcabouAdmin, rotuloTesteGratisAdmin, testeTerminouSemAssinar } from "@/lib/testeGratis";
+import { linkWhatsAppAdmin } from "@/lib/whatsappNumeroAdmin";
 import { toast } from "sonner";
 
 interface TabelaUsuariosAdminProps {
@@ -25,6 +26,8 @@ interface TabelaUsuariosAdminProps {
   mostrarDiasTrial?: boolean;
   mostrarUsoIndevido?: boolean;
   mostrarCancelamento?: boolean;
+  /** Aba "Teste acabou": no lugar do selo "free", "Terminou em DD/MM (há N dias)". */
+  mostrarFimTeste?: boolean;
   labelExportar?: string;
   nomeArquivoExportar?: string;
   onBloquear?: (usuario: UsuarioAdmin) => void;
@@ -39,6 +42,7 @@ export function TabelaUsuariosAdmin({
   mostrarDiasTrial = false,
   mostrarUsoIndevido = false,
   mostrarCancelamento = false,
+  mostrarFimTeste = false,
   labelExportar,
   nomeArquivoExportar,
   onBloquear,
@@ -177,6 +181,12 @@ export function TabelaUsuariosAdmin({
 
   // Conta free com teste grátis do cadastro em andamento: "Em teste até DD/MM" no lugar de "free".
   const formatarPlanoUsuario = (usuario: UsuarioAdmin) => {
+    if (mostrarFimTeste) {
+      const rotuloFim = rotuloTesteAcabouAdmin(usuario.free_trial_ends_at, Date.now());
+      if (rotuloFim) {
+        return <Badge variant="outline" className="whitespace-nowrap border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400">{rotuloFim}</Badge>;
+      }
+    }
     const rotuloTeste = rotuloTesteGratisAdmin(usuario.plano_tipo, usuario.free_trial_ends_at, Date.now());
     if (rotuloTeste) {
       return <Badge variant="outline" className="whitespace-nowrap border-violet-300 text-violet-700">{rotuloTeste}</Badge>;
@@ -229,7 +239,9 @@ export function TabelaUsuariosAdmin({
 
     // Determinar status do usuário para personalizar mensagem
     const isTrialOuDemo = usuario.plano_tipo === 'trial' || usuario.plano_tipo === 'demonstracao';
-    const trialExpirado = isTrialOuDemo && usuario.dias_restantes_trial !== null && usuario.dias_restantes_trial <= 0;
+    // Conta free cujo teste grátis do cadastro terminou sem assinar também é "trial_expirado".
+    const trialExpirado = (isTrialOuDemo && usuario.dias_restantes_trial !== null && usuario.dias_restantes_trial <= 0)
+      || testeTerminouSemAssinar(usuario, Date.now());
     const statusInativos = ['canceled', 'past_due', 'unpaid', 'incomplete_expired', 'incomplete'];
     const assinaturaInativa = statusInativos.includes(usuario.status);
     const bloqueado = usuario.bloqueado_admin;
@@ -280,7 +292,12 @@ export function TabelaUsuariosAdmin({
       mensagem = `Olá ${nome}! Tudo bem? Percebi que você está usando o MecApp e gostaria de saber como está sendo sua experiência. Posso te ajudar em algo?`;
     }
 
-    window.open(`https://wa.me/55${usuario.celular}?text=${encodeURIComponent(mensagem)}`, "_blank");
+    const link = linkWhatsAppAdmin(usuario.celular, mensagem);
+    if (!link) {
+      toast.error("Usuário não possui celular cadastrado");
+      return;
+    }
+    window.open(link, "_blank");
   };
 
 
