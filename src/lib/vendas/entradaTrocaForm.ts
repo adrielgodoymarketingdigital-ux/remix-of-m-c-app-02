@@ -419,3 +419,11 @@ export function camposParaCompletar(
   }
   return completar;
 }
+
+/**
+ * Lupa do CEP (ViaCEP, só endereços do Brasil): só no mercado Brasil em
+ * português. Fora disso o campo fica livre (código postal sem máscara nem busca).
+ */
+export function lupaCepDisponivel(p: { mercado: string; idioma: string }): boolean {
+  return p.mercado === "BR" && p.idioma === "pt-BR";
+}

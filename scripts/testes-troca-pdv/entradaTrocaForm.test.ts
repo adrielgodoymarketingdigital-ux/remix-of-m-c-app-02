@@ -26,6 +26,7 @@ import {
   documentoReaproveitavel,
   escolherPessoaReaproveitada,
   padraoBuscaDocumento,
+  lupaCepDisponivel,
   type CamposEntradaTroca,
   type ComplementaresVendedor,
 } from "../../src/lib/vendas/entradaTrocaForm.ts";
@@ -597,4 +598,11 @@ Deno.test("camposParaCompletar: só vazio (null/espaços) recebe; preenchido nun
     { endereco: "Rua", cidade: "C", rg: "9" },
   );
   assertEquals(camposParaCompletar({ telefone: "1" }, {}), {});
+});
+
+Deno.test("lupa do CEP só no mercado Brasil em português", () => {
+  assertEquals(lupaCepDisponivel({ mercado: "BR", idioma: "pt-BR" }), true);
+  assertEquals(lupaCepDisponivel({ mercado: "BR", idioma: "es" }), false); // ?lang=es
+  assertEquals(lupaCepDisponivel({ mercado: "ES_LATAM", idioma: "es" }), false);
+  assertEquals(lupaCepDisponivel({ mercado: "ES_LATAM", idioma: "pt-BR" }), false);
 });

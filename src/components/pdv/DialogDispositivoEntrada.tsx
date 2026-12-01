@@ -24,7 +24,19 @@ import { ComNegrito } from "@/components/i18n/ComNegrito";
 import { ChecklistDispositivo } from "@/components/ordens/ChecklistDispositivo";
 import { Checklist } from "@/types/ordem-servico";
 import type { DadosEntradaTroca } from "@/lib/vendas/trocaPDV";
-import { montarEntradaTroca, vendedorDoCliente } from "@/lib/vendas/entradaTrocaForm";
+import {
+  COMPLEMENTARES_VAZIOS,
+  lupaCepDisponivel,
+  montarEntradaTroca,
+  temEnderecoComplementar,
+  vendedorDoCliente,
+  type ComplementaresVendedor,
+  type ErroEntradaTroca,
+} from "@/lib/vendas/entradaTrocaForm";
+import { CamposComplementaresPessoa } from "@/components/pdv/CamposComplementaresPessoa";
+import { useMercado } from "@/hooks/useMercado";
+import { buscarCEP } from "@/lib/buscarCEP";
+import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { LeitorCodigoBarras } from "@/components/scanner/LeitorCodigoBarras";
 import { SeletorClienteTroca } from "@/components/pdv/SeletorClienteTroca";
 import type { Cliente } from "@/types/cliente";
@@ -47,6 +59,12 @@ interface DialogDispositivoEntradaProps {
 
 const estadoInicialChecklist: Checklist = { entrada: {}, saida: {} };
 
+/** Erros de campos da seção "Endereço e dados pessoais" → id do campo (abre a seção e foca). */
+const CAMPO_DO_ERRO: Partial<Record<ErroEntradaTroca, string>> = {
+  emailInvalido: "vendedor-email",
+  nascimentoInvalido: "vendedor-nascimento",
+};
+
 export function DialogDispositivoEntrada({
   open,
   onOpenChange,
@@ -59,6 +77,14 @@ export function DialogDispositivoEntrada({
   const [vendedorNome, setVendedorNome] = useState("");
   const [vendedorCpf, setVendedorCpf] = useState("");
   const [vendedorTelefone, setVendedorTelefone] = useState("");
+  // Seção "Endereço e dados pessoais" (recolhível, fechada por padrão, tudo opcional).
+  const [complementares, setComplementares] = useState<ComplementaresVendedor>(COMPLEMENTARES_VAZIOS);
+  const [complementaresAberto, setComplementaresAberto] = useState(false);
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const { mercado, idioma } = useMercado();
+  const lupaCep = lupaCepDisponivel({ mercado, idioma });
+  const alterarComplementares = (parcial: Partial<ComplementaresVendedor>) =>
+    setComplementares((atual) => ({ ...atual, ...parcial }));
 
   const [marca, setMarca] = useState("");
   const [modelo, setModelo] = useState("");
@@ -90,6 +116,9 @@ export function DialogDispositivoEntrada({
     setVendedorNome("");
     setVendedorCpf("");
     setVendedorTelefone("");
+    setComplementares(COMPLEMENTARES_VAZIOS);
+    setComplementaresAberto(false);
+    setBuscandoCep(false);
     setMarca("");
     setModelo("");
     setImei("");
@@ -111,14 +140,43 @@ export function DialogDispositivoEntrada({
     setClienteEscolhido(null);
   };
 
-  /** Copia nome, documento (CPF, senão CNPJ) e telefone do cadastro; os campos seguem editáveis. */
+  /**
+   * Copia nome, documento (CPF, senão CNPJ), telefone, endereço e nascimento do
+   * cadastro (RG e e-mail ficam como estão); os campos seguem editáveis. Cliente
+   * com endereço → a seção abre sozinha.
+   */
   const preencherComCliente = (cliente: Cliente) => {
     const v = vendedorDoCliente(cliente);
     setVendedorNome(v.nome);
     setVendedorCpf(v.documento);
     setVendedorTelefone(v.telefone);
+    const novos = { ...complementares, ...v.complementares };
+    setComplementares(novos);
+    if (temEnderecoComplementar(novos)) setComplementaresAberto(true);
     setClienteEscolhido(v.nome.trim() || null);
     setBuscaCliente("");
+  };
+
+  /** CEP com 8 dígitos → rua, bairro, cidade e UF (só o que o ViaCEP trouxer preenchido). */
+  const handleBuscarCep = async () => {
+    const digitos = complementares.cep.replace(/\D/g, "");
+    if (!lupaCep || digitos.length !== 8 || buscandoCep) return;
+    const versaoBusca = versaoFormulario.current;
+    setBuscandoCep(true);
+    const dados = await buscarCEP(digitos);
+    // Diálogo fechado/confirmado durante a busca: não suja o formulário limpo.
+    if (versaoBusca !== versaoFormulario.current) return;
+    setBuscandoCep(false);
+    if (!dados) {
+      toast.error(t("entradaTroca.complementares.cepNaoEncontrado"));
+      return;
+    }
+    const achados: Partial<ComplementaresVendedor> = {};
+    if (dados.logradouro) achados.rua = dados.logradouro;
+    if (dados.bairro) achados.bairro = dados.bairro;
+    if (dados.cidade) achados.cidade = dados.cidade;
+    if (dados.estado) achados.estado = dados.estado;
+    alterarComplementares(achados);
   };
 
   const handleOpenChange = (open: boolean) => {
@@ -146,9 +204,16 @@ export function DialogDispositivoEntrada({
       valorVenda,
       observacoes,
       fotos,
+      vendedorComplementares: complementares,
     });
     if (!resultado.ok) {
       toast.error(t(`entradaTroca.toast.${resultado.erro}`));
+      // Erro num campo da seção: abre a seção e leva o foco até ele.
+      const campo = CAMPO_DO_ERRO[resultado.erro];
+      if (campo) {
+        setComplementaresAberto(true);
+        requestAnimationFrame(() => document.getElementById(campo)?.focus());
+      }
       return;
     }
 
@@ -224,6 +289,17 @@ export function DialogDispositivoEntrada({
                 />
               </div>
             </div>
+            <CamposComplementaresPessoa
+              valores={complementares}
+              onChange={alterarComplementares}
+              aberto={complementaresAberto}
+              onAbertoChange={setComplementaresAberto}
+              preenchido={Object.values(complementares).some((v) => v.trim() !== "")}
+              lupaCep={lupaCep}
+              buscandoCep={buscandoCep}
+              onBuscarCep={handleBuscarCep}
+              hoje={dataBrasiliaISO()}
+            />
           </div>
 
           {/* Dispositivo */}
