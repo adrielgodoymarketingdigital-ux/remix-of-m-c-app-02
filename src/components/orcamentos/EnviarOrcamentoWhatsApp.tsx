@@ -126,6 +126,7 @@ export function DialogEnviarOrcamentoWhatsApp({ orcamento, lojaConfig, onFechar 
   const [loja, setLoja] = useState<ConfiguracaoLoja | null | undefined>(lojaConfig);
   const [pdf, setPdf] = useState<File | null | undefined>(undefined);
   const pdfPromessa = useRef<Promise<File | null> | null>(null);
+  const previaRef = useRef<HTMLDivElement>(null);
   const modo = useMemo(() => modoEnvio({ celular: ehCelular(), podeCompartilharArquivo: podeCompartilharPDF() }), []);
 
   useEffect(() => {
@@ -208,8 +209,16 @@ export function DialogEnviarOrcamentoWhatsApp({ orcamento, lojaConfig, onFechar 
 
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
-      <DialogContent className="max-w-md sm:max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      {/* content-start: no celular o diálogo ocupa a tela toda e as linhas não esticam.
+          Foco inicial na prévia, não no telefone: no celular o teclado cobriria a mensagem. */}
+      <DialogContent
+        className="max-w-md content-start sm:max-h-[90vh] overflow-y-auto"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          previaRef.current?.focus();
+        }}
+      >
+        <DialogHeader className="text-left">
           <DialogTitle className="flex items-center gap-2">
             <MessageCircle className="h-5 w-5 shrink-0 text-green-600 dark:text-green-500" aria-hidden="true" />
             <span className="min-w-0 break-words">{t("titulo", { numero: orcamento.numero_orcamento })}</span>
@@ -246,6 +255,7 @@ export function DialogEnviarOrcamentoWhatsApp({ orcamento, lojaConfig, onFechar 
               {t("previa")}
             </p>
             <div
+              ref={previaRef}
               tabIndex={0}
               aria-labelledby={`${telefoneId}-previa`}
               className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
