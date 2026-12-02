@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { linkExternoSeguro, slidesVisiveis, usaCarrossel, type SlideBanner as Slide } from "./slidesBannerDashboard";
+import {
+  duracaoDoSlide,
+  linkExternoSeguro,
+  podeTocarVideo,
+  slidesVisiveis,
+  usaCarrossel,
+  videoDoSlide,
+  type SlideBanner as Slide,
+} from "./slidesBannerDashboard";
 
 // =====================================================================
 // Carrossel de novidades do Dashboard (só o dono da loja vê; todos os planos).
@@ -19,7 +27,6 @@ import { linkExternoSeguro, slidesVisiveis, usaCarrossel, type SlideBanner as Sl
 // Marketing) → _v3 (banner do Tráfego Pago). Próxima novidade: _v4, ...
 const STORAGE_KEY = "banner_dashboard_fechado_ate_v3";
 const DIAS_OCULTO_AO_FECHAR = 7;
-const INTERVALO_TROCA_MS = 5000;
 // A partir daqui usa a imagem de desktop (3:1); abaixo, a de celular (2:1).
 const MIDIA_DESKTOP = "(min-width: 768px)";
 
@@ -45,6 +52,136 @@ function useMidia(consulta: string): boolean {
   return bate;
 }
 
+function useAbaVisivel(): boolean {
+  const [visivel, setVisivel] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
+  useEffect(() => {
+    const aoMudar = () => setVisivel(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", aoMudar);
+    return () => document.removeEventListener("visibilitychange", aoMudar);
+  }, []);
+  return visivel;
+}
+
+// navigator.connection (Network Information API): só Chromium/Android; Safari e Firefox não têm.
+interface ConexaoRede extends EventTarget {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+function lerConexao(): ConexaoRede | undefined {
+  if (typeof navigator === "undefined") return undefined;
+  return (navigator as Navigator & { connection?: ConexaoRede }).connection;
+}
+
+function lerRede() {
+  const c = lerConexao();
+  return { economiaDados: c?.saveData === true, tipoConexao: c?.effectiveType };
+}
+
+/** Vídeo liberado? Não com movimento reduzido, economia de dados ou rede 2G (ver podeTocarVideo). */
+function useVideoPermitido(): boolean {
+  const reduzirMovimento = useMidia("(prefers-reduced-motion: reduce)");
+  const [rede, setRede] = useState(lerRede);
+  useEffect(() => {
+    const c = lerConexao();
+    if (!c || typeof c.addEventListener !== "function") return;
+    const aoMudar = () => setRede(lerRede());
+    c.addEventListener("change", aoMudar);
+    return () => c.removeEventListener("change", aoMudar);
+  }, []);
+  return podeTocarVideo({ reduzirMovimento, ...rede });
+}
+
+interface EstadoVideo {
+  /** O slide é o que está na tela. */
+  ativo: boolean;
+  /** Carrossel parado pelo usuário (mouse em cima, foco, dedo segurando). */
+  pausado: boolean;
+}
+
+/**
+ * Vídeo mudo por cima da capa. Só é criado quando o slide fica ativo pela 1ª vez
+ * (antes disso nenhum byte de vídeo é baixado) e escolhe UM arquivo, celular ou
+ * desktop, pelo mesmo corte das imagens. Sem permissão (movimento reduzido,
+ * economia de dados, 2G), com autoplay bloqueado ou com erro, fica só a capa.
+ */
+function VideoDoSlide({ slide, ativo, pausado }: { slide: Slide } & EstadoVideo) {
+  const desktop = useMidia(MIDIA_DESKTOP);
+  const permitido = useVideoPermitido();
+  const abaVisivel = useAbaVisivel();
+  const [jaAtivou, setJaAtivou] = useState(ativo);
+  useEffect(() => {
+    if (ativo) setJaAtivou(true);
+  }, [ativo]);
+
+  const src = permitido ? videoDoSlide(slide, desktop) : null;
+  if (!src || !(ativo || jaAtivou)) return null;
+  return (
+    <TocadorVideo
+      key={src}
+      src={src}
+      capa={desktop ? slide.desktop : slide.celular}
+      ativo={ativo}
+      tocar={ativo && !pausado && abaVisivel}
+    />
+  );
+}
+
+function TocadorVideo({ src, capa, ativo, tocar }: { src: string; capa: string; ativo: boolean; tocar: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  // Só aparece depois de começar a tocar: até lá (e se o play falhar) fica a capa de baixo.
+  const [tocando, setTocando] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+
+  // Cada vez que o slide fica ativo, o vídeo recomeça do início.
+  useEffect(() => {
+    const v = ref.current;
+    if (v && ativo) {
+      try {
+        v.currentTime = 0;
+      } catch {
+        // Sem metadados ainda: já começa do início
+      }
+    }
+  }, [ativo]);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || falhou) return;
+    if (tocar) {
+      v.muted = true; // garantido antes do play (autoplay só é liberado sem som)
+      const p = v.play();
+      // Autoplay bloqueado ou play interrompido: fica a capa, sem erro no console.
+      if (p) p.catch(() => undefined);
+    } else {
+      v.pause();
+    }
+  }, [tocar, falhou]);
+
+  if (falhou) return null;
+  return (
+    <video
+      ref={ref}
+      src={src}
+      poster={capa}
+      muted
+      loop
+      playsInline
+      preload="none"
+      disablePictureInPicture
+      disableRemotePlayback
+      aria-hidden="true"
+      tabIndex={-1}
+      onPlaying={() => setTocando(true)}
+      onError={() => setFalhou(true)}
+      className={cn(
+        "pointer-events-none absolute inset-0 block h-full w-full select-none object-cover",
+        tocando ? "opacity-100" : "opacity-0",
+      )}
+    />
+  );
+}
+
 // Contorno de foco do banner clicável (link interno ou externo).
 const CONTORNO_LINK =
   "block h-full w-full rounded-2xl focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-4 focus-visible:outline-white";
@@ -56,8 +193,19 @@ const CONTORNO_LINK =
  * interno. Arrastar o carrossel não abre nenhum dos dois: o Embla cancela o clique
  * que vem depois de um arrasto.
  */
-function ImagemBanner({ slide, onLoad, primeira = false }: { slide: Slide; onLoad?: () => void; primeira?: boolean }) {
-  const imagem = (
+function ImagemBanner({
+  slide,
+  onLoad,
+  primeira = false,
+  video,
+}: {
+  slide: Slide;
+  onLoad?: () => void;
+  primeira?: boolean;
+  /** Só para slide com vídeo: se ele está na tela e se o carrossel está pausado. */
+  video?: EstadoVideo;
+}) {
+  const picture = (
     <picture>
       <source media={MIDIA_DESKTOP} srcSet={slide.desktop} width={2000} height={667} />
       <img
@@ -72,6 +220,15 @@ function ImagemBanner({ slide, onLoad, primeira = false }: { slide: Slide; onLoa
         className="block h-full w-full select-none object-cover"
       />
     </picture>
+  );
+  // Slide com vídeo: a capa (picture) embaixo e o vídeo por cima, na mesma caixa (sem pulo de layout).
+  const imagem = slide.video ? (
+    <span className="relative block h-full w-full">
+      {picture}
+      <VideoDoSlide slide={slide} ativo={video?.ativo ?? true} pausado={video?.pausado ?? false} />
+    </span>
+  ) : (
+    picture
   );
   const externo = linkExternoSeguro(slide.hrefExterno);
   if (externo) {
@@ -132,7 +289,7 @@ export function BannerNfeEmBreve({ visivel }: BannerNfeEmBreveProps) {
         <CarrosselBanners slides={slides} />
       ) : (
         <div className={IMAGEM}>
-          <ImagemBanner slide={slides[0]} primeira />
+          <ImagemBanner slide={slides[0]} primeira video={{ ativo: true, pausado: false }} />
         </div>
       )}
       <button
@@ -184,12 +341,16 @@ function CarrosselBanners({ slides }: { slides: Slide[] }) {
   }, []);
 
   const pausado = segurando || mouseEmCima || comFoco || !abaVisivel || reduzirMovimento;
+  // O vídeo pausa junto com o carrossel quando o usuário interage (a aba escondida ele confere sozinho).
+  const pausadoPeloUsuario = segurando || mouseEmCima || comFoco;
+  // Cada slide tem seu tempo (o de vídeo dura o vídeo); o padrão é 5 s.
+  const duracao = duracaoDoSlide(slides[atual]);
 
   useEffect(() => {
     if (!emblaApi || pausado) return;
-    const timer = window.setInterval(() => emblaApi.scrollNext(), INTERVALO_TROCA_MS);
+    const timer = window.setInterval(() => emblaApi.scrollNext(), duracao);
     return () => window.clearInterval(timer);
-  }, [emblaApi, pausado, atual]);
+  }, [emblaApi, pausado, atual, duracao]);
 
   const irPara = useCallback((i: number) => emblaApi?.scrollTo(i), [emblaApi]);
 
@@ -219,7 +380,12 @@ function CarrosselBanners({ slides }: { slides: Slide[] }) {
                 className="h-full min-w-0 shrink-0 grow-0 basis-full"
               >
                 {i === 0 || primeiraCarregou ? (
-                  <ImagemBanner slide={s} primeira={i === 0} onLoad={i === 0 ? () => setPrimeiraCarregou(true) : undefined} />
+                  <ImagemBanner
+                    slide={s}
+                    primeira={i === 0}
+                    onLoad={i === 0 ? () => setPrimeiraCarregou(true) : undefined}
+                    video={s.video ? { ativo: atual === i, pausado: pausadoPeloUsuario } : undefined}
+                  />
                 ) : (
                   <div className="h-full w-full bg-[#0B1429]" aria-hidden="true" />
                 )}
