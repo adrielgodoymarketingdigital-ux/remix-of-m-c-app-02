@@ -26,7 +26,8 @@ export const BANNER_MARKETING_DATA_LIMITE: Date | null = null;
 // Data limite do banner "Tráfego Pago" (2º slide, abre o WhatsApp em nova aba).
 // null = sem limite. Para encerrar numa data: new Date("2027-01-31T23:59:59-03:00")
 // (horário de Brasília); para estender, troque a data (ou volte para null).
-// Para remover: linha "trafego" em SLIDES + imagens public/banners/trafego-*.webp
+// Para remover: linha "trafego" em SLIDES + imagens public/banners/trafego-celular-v2.webp
+// e public/banners/trafego-desktop-3x1.webp
 // (e a constante BANNER_TRAFEGO_LINK, se ninguém mais usar).
 export const BANNER_TRAFEGO_DATA_LIMITE: Date | null = null;
 
@@ -49,7 +50,7 @@ export interface SlideBanner {
 // A ordem aqui é a ordem do carrossel: a primeira imagem carrega antes das outras.
 export const SLIDES: readonly SlideBanner[] = [
   { celular: "/banners/marketing-celular.webp", desktop: "/banners/marketing-desktop-3x1.webp", alt: "Novo menu Marketing: avaliações no Google, disponível a partir do Plano Profissional", limite: BANNER_MARKETING_DATA_LIMITE, href: "/marketing" },
-  { celular: "/banners/trafego-celular.webp", desktop: "/banners/trafego-desktop-3x1.webp", alt: "Serviço profissional de tráfego pago: anuncie sua empresa nos principais canais e atraia clientes qualificados", limite: BANNER_TRAFEGO_DATA_LIMITE, hrefExterno: BANNER_TRAFEGO_LINK },
+  { celular: "/banners/trafego-celular-v2.webp", desktop: "/banners/trafego-desktop-3x1.webp", alt: "Serviço profissional de tráfego pago: anuncie sua empresa nos principais canais e atraia clientes qualificados", limite: BANNER_TRAFEGO_DATA_LIMITE, hrefExterno: BANNER_TRAFEGO_LINK },
   { celular: "/banners/nfe-celular.webp", desktop: "/banners/nfe-desktop-3x1.webp", alt: "Em breve: emissão de notas fiscais no sistema", limite: BANNER_NFE_DATA_LIMITE },
   { celular: "/banners/lojas-celular.webp", desktop: "/banners/lojas-desktop-3x1.webp", alt: "Em breve: aplicativo disponível nas lojas oficiais", limite: BANNER_LOJAS_DATA_LIMITE },
 ];
