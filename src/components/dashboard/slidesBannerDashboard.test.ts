@@ -15,7 +15,7 @@ import {
 } from "./slidesBannerDashboard.ts";
 
 const nomes = (slides: readonly SlideBanner[]) =>
-  slides.map((s) => s.celular.replace("/banners/", "").replace("-celular.webp", ""));
+  slides.map((s) => s.celular.replace("/banners/", "").replace(/-celular(-v\d+)?\.webp$/, ""));
 
 test("ordem dos slides: Marketing, Tráfego Pago, NF-e, Lojas", () => {
   assert.deepEqual(nomes(SLIDES), ["marketing", "trafego", "nfe", "lojas"]);
@@ -23,7 +23,7 @@ test("ordem dos slides: Marketing, Tráfego Pago, NF-e, Lojas", () => {
 
 test("slide do Tráfego Pago: imagens, alt, sem data limite e link externo (não rota interna)", () => {
   const trafego = SLIDES[1];
-  assert.equal(trafego.celular, "/banners/trafego-celular.webp");
+  assert.equal(trafego.celular, "/banners/trafego-celular-v2.webp");
   assert.equal(trafego.desktop, "/banners/trafego-desktop-3x1.webp");
   assert.equal(
     trafego.alt,
