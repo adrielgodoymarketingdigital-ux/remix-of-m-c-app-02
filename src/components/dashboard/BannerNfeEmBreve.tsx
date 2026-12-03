@@ -189,6 +189,8 @@ const CONTORNO_LINK =
 /**
  * Imagem de um banner: a <picture> escolhe celular (2:1) ou desktop (3:1) pela largura da tela.
  * A primeira imagem visível não é lazy (está no topo da tela); as demais são.
+ * Slide com vídeo: o vídeo só é criado depois que a capa terminou de carregar,
+ * para não disputar banda com a primeira pintura (quando ele é o 1º slide).
  * Com hrefExterno https://, o banner abre o endereço em nova aba; com href, vira link
  * interno. Arrastar o carrossel não abre nenhum dos dois: o Embla cancela o clique
  * que vem depois de um arrasto.
@@ -205,6 +207,11 @@ function ImagemBanner({
   /** Só para slide com vídeo: se ele está na tela e se o carrossel está pausado. */
   video?: EstadoVideo;
 }) {
+  const [capaCarregou, setCapaCarregou] = useState(false);
+  const aoCarregarCapa = () => {
+    setCapaCarregou(true);
+    onLoad?.();
+  };
   const picture = (
     <picture>
       <source media={MIDIA_DESKTOP} srcSet={slide.desktop} width={2000} height={667} />
@@ -216,7 +223,7 @@ function ImagemBanner({
         decoding="async"
         alt={slide.alt}
         draggable={false}
-        onLoad={onLoad}
+        onLoad={slide.video ? aoCarregarCapa : onLoad}
         className="block h-full w-full select-none object-cover"
       />
     </picture>
@@ -225,7 +232,7 @@ function ImagemBanner({
   const imagem = slide.video ? (
     <span className="relative block h-full w-full">
       {picture}
-      <VideoDoSlide slide={slide} ativo={video?.ativo ?? true} pausado={video?.pausado ?? false} />
+      <VideoDoSlide slide={slide} ativo={(video?.ativo ?? true) && capaCarregou} pausado={video?.pausado ?? false} />
     </span>
   ) : (
     picture

@@ -27,12 +27,12 @@ const nomes = (slides: readonly SlideBanner[]) =>
     s.celular.replace("/banners/", "").replace(/-capa/, "").replace(/-celular(-v\d+)?\.webp$/, ""),
   );
 
-test("ordem dos slides: Marketing, Tráfego Pago, Criação de sites, NF-e, Lojas", () => {
-  assert.deepEqual(nomes(SLIDES), ["marketing", "trafego", "sites", "nfe", "lojas"]);
+test("ordem dos slides: Criação de sites, Tráfego Pago, Marketing, NF-e, Lojas", () => {
+  assert.deepEqual(nomes(SLIDES), ["sites", "trafego", "marketing", "nfe", "lojas"]);
 });
 
 test("slide Criação de sites: capas, vídeos -v1, alt, 7 s, sem data limite e link externo", () => {
-  const sites = SLIDES[2];
+  const sites = SLIDES[0];
   assert.equal(sites.celular, "/banners/sites-capa-celular-v1.webp");
   assert.equal(sites.desktop, "/banners/sites-capa-desktop-v1.webp");
   assert.deepEqual(sites.video, {
@@ -67,9 +67,9 @@ test("todos os links externos dos slides são https", () => {
 
 test("tempo de cada slide: vídeo 7 s, todos os outros 5 s", () => {
   assert.equal(INTERVALO_PADRAO_MS, 5000);
-  assert.deepEqual(SLIDES.map(duracaoDoSlide), [5000, 5000, 7000, 5000, 5000]);
+  assert.deepEqual(SLIDES.map(duracaoDoSlide), [7000, 5000, 5000, 5000, 5000]);
   assert.equal(duracaoDoSlide(undefined), 5000);
-  const base = SLIDES[0];
+  const base = SLIDES[2];
   for (const ruim of [0, -1, 999, 60001, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.equal(duracaoDoSlide({ ...base, duracaoMs: ruim }), 5000, `duracaoMs ${ruim}`);
   }
@@ -78,16 +78,16 @@ test("tempo de cada slide: vídeo 7 s, todos os outros 5 s", () => {
 });
 
 test("só o slide de sites tem vídeo; os outros não mudaram de tipo", () => {
-  assert.deepEqual(SLIDES.map((s) => Boolean(s.video)), [false, false, true, false, false]);
+  assert.deepEqual(SLIDES.map((s) => Boolean(s.video)), [true, false, false, false, false]);
   for (const s of SLIDES) if (!s.video) assert.equal(s.duracaoMs, undefined);
 });
 
 test("vídeo escolhido: um só, pelo corte celular × desktop", () => {
-  const sites = SLIDES[2];
+  const sites = SLIDES[0];
   assert.equal(videoDoSlide(sites, true), "/banners/sites-desktop-1920x640-v1.mp4");
   assert.equal(videoDoSlide(sites, false), "/banners/sites-celular-1080x540-v1.mp4");
-  assert.equal(videoDoSlide(SLIDES[0], true), null);
-  assert.equal(videoDoSlide(SLIDES[0], false), null);
+  assert.equal(videoDoSlide(SLIDES[2], true), null);
+  assert.equal(videoDoSlide(SLIDES[2], false), null);
 });
 
 test("vídeo ou só capa: movimento reduzido, economia de dados e rede lenta ficam na capa", () => {
@@ -115,8 +115,8 @@ test("slide do Tráfego Pago: imagens, alt, sem data limite e link externo (não
 });
 
 test("os outros slides continuam como estavam", () => {
-  assert.equal(SLIDES[0].href, "/marketing");
-  assert.equal(SLIDES[0].hrefExterno, undefined);
+  assert.equal(SLIDES[2].href, "/marketing");
+  assert.equal(SLIDES[2].hrefExterno, undefined);
   for (const s of SLIDES.slice(3)) {
     assert.equal(s.href, undefined);
     assert.equal(s.hrefExterno, undefined);
@@ -125,8 +125,8 @@ test("os outros slides continuam como estavam", () => {
   assert.deepEqual(
     SLIDES.filter((s) => !s.video).map((s) => [s.celular, s.desktop]),
     [
-      ["/banners/marketing-celular.webp", "/banners/marketing-desktop-3x1.webp"],
       ["/banners/trafego-celular-v2.webp", "/banners/trafego-desktop-3x1.webp"],
+      ["/banners/marketing-celular.webp", "/banners/marketing-desktop-3x1.webp"],
       ["/banners/nfe-celular.webp", "/banners/nfe-desktop-3x1.webp"],
       ["/banners/lojas-celular.webp", "/banners/lojas-desktop-3x1.webp"],
     ],
@@ -165,22 +165,22 @@ test("só https:// vira link externo", () => {
 
 test("data limite: slide some depois dela e os demais mantêm a ordem", () => {
   const antes = BANNER_NFE_DATA_LIMITE.getTime();
-  assert.deepEqual(nomes(slidesVisiveis(SLIDES, antes)), ["marketing", "trafego", "sites", "nfe", "lojas"]);
-  assert.deepEqual(nomes(slidesVisiveis(SLIDES, antes + 1)), ["marketing", "trafego", "sites", "lojas"]);
+  assert.deepEqual(nomes(slidesVisiveis(SLIDES, antes)), ["sites", "trafego", "marketing", "nfe", "lojas"]);
+  assert.deepEqual(nomes(slidesVisiveis(SLIDES, antes + 1)), ["sites", "trafego", "marketing", "lojas"]);
 });
 
 test("data limite do Tráfego Pago, quando definida, tira só ele", () => {
   const limite = new Date("2027-01-31T23:59:59-03:00");
   const comLimite = SLIDES.map((s) => (s.hrefExterno === BANNER_TRAFEGO_LINK ? { ...s, limite } : s));
-  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime())), ["marketing", "trafego", "sites", "lojas"]); // NF-e já venceu em 2026-12-14
-  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime() + 1)), ["marketing", "sites", "lojas"]);
+  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime())), ["sites", "trafego", "marketing", "lojas"]); // NF-e já venceu em 2026-12-14
+  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime() + 1)), ["sites", "marketing", "lojas"]);
 });
 
 test("data limite de Criação de sites, quando definida, tira só ele", () => {
   const limite = new Date("2027-01-31T23:59:59-03:00");
   const comLimite = SLIDES.map((s) => (s.video ? { ...s, limite } : s));
-  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime())), ["marketing", "trafego", "sites", "lojas"]);
-  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime() + 1)), ["marketing", "trafego", "lojas"]);
+  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime())), ["sites", "trafego", "marketing", "lojas"]);
+  assert.deepEqual(nomes(slidesVisiveis(comLimite, limite.getTime() + 1)), ["trafego", "marketing", "lojas"]);
 });
 
 test("pontinhos: só com 2 slides ou mais (com 1, só a imagem, sem carrossel)", () => {

@@ -17,7 +17,7 @@ export const BANNER_NFE_DATA_LIMITE = new Date("2026-12-14T23:59:59-03:00");
 // null = sem limite. Para definir: new Date("2027-01-31T23:59:59-03:00") (horário de Brasília).
 export const BANNER_LOJAS_DATA_LIMITE: Date | null = null;
 
-// Data limite do banner "Novo menu Marketing" (1º slide, leva a /marketing).
+// Data limite do banner "Novo menu Marketing" (3º slide, leva a /marketing).
 // null = sem limite. Para encerrar numa data: new Date("2027-01-31T23:59:59-03:00")
 // (horário de Brasília); para estender, troque a data (ou volte para null).
 // Para remover: linha "marketing" em SLIDES + imagens public/banners/marketing-*.webp.
@@ -36,7 +36,7 @@ export const BANNER_TRAFEGO_DATA_LIMITE: Date | null = null;
 export const BANNER_TRAFEGO_LINK =
   "https://wa.me/5519994710700?text=Ol%C3%A1!%20Vim%20pelo%20MecApp%20e%20quero%20saber%20sobre%20o%20servi%C3%A7o%20de%20Tr%C3%A1fego%20Pago";
 
-// Data limite do banner "Criação de sites" (3º slide, vídeo; abre o WhatsApp em nova aba).
+// Data limite do banner "Criação de sites" (1º slide, vídeo; abre o WhatsApp em nova aba).
 // null = sem limite. Para encerrar numa data: new Date("2027-01-31T23:59:59-03:00")
 // (horário de Brasília); para estender, troque a data (ou volte para null).
 // Para remover: linha "sites" em SLIDES + public/banners/sites-*-v1.mp4 e
@@ -77,9 +77,9 @@ export interface SlideBanner {
 
 // A ordem aqui é a ordem do carrossel: a primeira imagem carrega antes das outras.
 export const SLIDES: readonly SlideBanner[] = [
-  { celular: "/banners/marketing-celular.webp", desktop: "/banners/marketing-desktop-3x1.webp", alt: "Novo menu Marketing: avaliações no Google, disponível a partir do Plano Profissional", limite: BANNER_MARKETING_DATA_LIMITE, href: "/marketing" },
-  { celular: "/banners/trafego-celular-v2.webp", desktop: "/banners/trafego-desktop-3x1.webp", alt: "Serviço profissional de tráfego pago: anuncie sua empresa nos principais canais e atraia clientes qualificados", limite: BANNER_TRAFEGO_DATA_LIMITE, hrefExterno: BANNER_TRAFEGO_LINK },
   { celular: "/banners/sites-capa-celular-v1.webp", desktop: "/banners/sites-capa-desktop-v1.webp", alt: "Criação de sites profissionais para o seu negócio", limite: BANNER_SITES_DATA_LIMITE, hrefExterno: BANNER_SITES_LINK, video: { celular: "/banners/sites-celular-1080x540-v1.mp4", desktop: "/banners/sites-desktop-1920x640-v1.mp4" }, duracaoMs: 7000 },
+  { celular: "/banners/trafego-celular-v2.webp", desktop: "/banners/trafego-desktop-3x1.webp", alt: "Serviço profissional de tráfego pago: anuncie sua empresa nos principais canais e atraia clientes qualificados", limite: BANNER_TRAFEGO_DATA_LIMITE, hrefExterno: BANNER_TRAFEGO_LINK },
+  { celular: "/banners/marketing-celular.webp", desktop: "/banners/marketing-desktop-3x1.webp", alt: "Novo menu Marketing: avaliações no Google, disponível a partir do Plano Profissional", limite: BANNER_MARKETING_DATA_LIMITE, href: "/marketing" },
   { celular: "/banners/nfe-celular.webp", desktop: "/banners/nfe-desktop-3x1.webp", alt: "Em breve: emissão de notas fiscais no sistema", limite: BANNER_NFE_DATA_LIMITE },
   { celular: "/banners/lojas-celular.webp", desktop: "/banners/lojas-desktop-3x1.webp", alt: "Em breve: aplicativo disponível nas lojas oficiais", limite: BANNER_LOJAS_DATA_LIMITE },
 ];
