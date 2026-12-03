@@ -19,11 +19,9 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { OrdemServico } from "@/hooks/useOrdensServico";
-import { formatCurrency, formatDate } from "@/lib/formatters";
 import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
 import { useOSStatusConfigContext as useOSStatusConfig } from "@/contexts/OSStatusConfigContext";
-import { juntarDispositivos, juntarImeis, type ResumoDispositivoAdicional } from "@/lib/ordemServico/dispositivosAdicionaisOS";
+import { COLUNAS_DISPONIVEIS, COLUNAS_PADRAO, resolverValorColuna } from "@/lib/ordemServico/exportarRelatorioOS";
 import { useAdicionaisPorOS } from "@/contexts/AdicionaisPorOSContext";
 
 interface DialogExportarRelatorioProps {
@@ -32,22 +30,6 @@ interface DialogExportarRelatorioProps {
   ordens: OrdemServico[];
   itensSelecionados?: Set<string>;
 }
-
-const COLUNAS_DISPONIVEIS = [
-  { id: "numero_os", label: "Nº OS" },
-  { id: "created_at", label: "Data de Entrada" },
-  { id: "data_saida", label: "Data de Saída" },
-  { id: "cliente", label: "Cliente" },
-  { id: "telefone", label: "Telefone" },
-  { id: "dispositivo", label: "Dispositivo" },
-  { id: "imei", label: "IMEI / Série" },
-  { id: "defeito_relatado", label: "Defeito Relatado" },
-  { id: "status", label: "Status" },
-  { id: "total", label: "Valor Total" },
-  { id: "localizacao_fisica", label: "Localização Física" },
-];
-
-const COLUNAS_PADRAO = ["numero_os", "created_at", "cliente", "dispositivo", "defeito_relatado", "status", "total"];
 
 type ModoExport = "selecionadas" | "status" | "todas";
 
@@ -68,44 +50,6 @@ function baixarArquivo(conteudo: string, nomeArquivo: string, tipo: string) {
   a.download = nomeArquivo;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function resolverValorColuna(
-  ordem: OrdemServico,
-  colId: string,
-  statusLabel: string,
-  adicionais?: ResumoDispositivoAdicional[],
-): string {
-  switch (colId) {
-    case "numero_os":
-      return ordem.numero_os || "";
-    case "created_at":
-      return ordem.created_at
-        ? format(new Date(ordem.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR })
-        : "";
-    case "data_saida":
-      return ordem.data_saida
-        ? format(new Date(ordem.data_saida), "dd/MM/yyyy", { locale: ptBR })
-        : "";
-    case "cliente":
-      return ordem.cliente?.nome || "";
-    case "telefone":
-      return ordem.cliente?.telefone || "";
-    case "dispositivo":
-      return juntarDispositivos([ordem.dispositivo_marca, ordem.dispositivo_modelo].filter(Boolean).join(" ") || "", adicionais, " / ");
-    case "imei":
-      return juntarImeis(ordem.dispositivo_imei || ordem.dispositivo_numero_serie || "", adicionais);
-    case "defeito_relatado":
-      return ordem.defeito_relatado || "";
-    case "status":
-      return statusLabel;
-    case "total":
-      return ordem.total != null ? String(ordem.total).replace(".", ",") : "";
-    case "localizacao_fisica":
-      return (ordem as any).localizacao_fisica || "";
-    default:
-      return "";
-  }
 }
 
 export function DialogExportarRelatorio({

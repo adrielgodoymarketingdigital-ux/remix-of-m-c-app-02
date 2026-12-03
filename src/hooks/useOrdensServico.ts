@@ -45,6 +45,10 @@ export interface OrdemServico {
   empresa_id?: string | null;
   tipo_os?: string;
   origem_remessa_corporativa?: boolean;
+  /** Código do canal (ver ORIGEM_LABELS); vem no select da listagem. */
+  origem_cliente?: string | null;
+  /** Código do tipo de mídia (ver MIDIA_LABELS); vem no select da listagem. */
+  tipo_midia?: string | null;
   tempo_gasto_horas?: number | null;
   /** Horário combinado para retirar (só no select "*" dos detalhes; ausente antes da migration). */
   retirada_prevista_em?: string | null;

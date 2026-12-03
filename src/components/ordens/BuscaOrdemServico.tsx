@@ -16,6 +16,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { ORIGEM_LABELS, MIDIA_LABELS } from "@/lib/ordemServico/origemClienteOS";
 import { useOSStatusConfigContext as useOSStatusConfig } from "@/contexts/OSStatusConfigContext";
 
 interface BuscaOrdemServicoProps {
@@ -84,24 +85,6 @@ const gerarOpcoesMeses = () => {
   }
 
   return opcoes;
-};
-
-const ORIGEM_LABELS: Record<string, string> = {
-  todos: "Todos",
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  google: "Google",
-  facebook: "Facebook",
-  youtube: "YouTube",
-  chatgpt_ads: "ChatGPT Ads",
-  indicacao: "Indicação",
-  outro: "Outro",
-};
-
-const MIDIA_LABELS: Record<string, string> = {
-  todos: "Todas",
-  anuncio: "Anúncio",
-  organico: "Orgânico",
 };
 
 export const BuscaOrdemServico = ({
