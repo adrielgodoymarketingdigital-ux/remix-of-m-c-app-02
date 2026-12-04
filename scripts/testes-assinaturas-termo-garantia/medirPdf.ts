@@ -13,16 +13,33 @@ type Gerar = typeof gerarDepois;
 const AQUI = fromFileUrl(new URL(".", import.meta.url));
 const REF = Deno.args[0] ?? "origin/main";
 
+async function gitShow(ref: string, caminho: string): Promise<string | null> {
+  const { code, stdout } = await new Deno.Command("git", { args: ["--no-pager", "show", `${ref}:${caminho}`], cwd: AQUI, stderr: "null" }).output();
+  return code === 0 ? new TextDecoder().decode(stdout) : null;
+}
+
+/**
+ * gerarReciboVendaPDF da ref. O módulo de compactação (níveis, escalas) também
+ * vem da ref quando ela o tem — senão o "antes" usaria as escalas da árvore atual.
+ */
 export async function carregarReferencia(ref: string): Promise<Gerar> {
-  const git = new Deno.Command("git", { args: ["--no-pager", "show", `${ref}:src/lib/gerarReciboVendaPDF.ts`], cwd: AQUI });
-  const { code, stdout, stderr } = await git.output();
-  if (code !== 0) throw new Error(new TextDecoder().decode(stderr));
-  const arquivo = join(AQUI, `.referencia-${Date.now()}.ts`);
-  await Deno.writeFile(arquivo, stdout);
+  const fonte = await gitShow(ref, "src/lib/gerarReciboVendaPDF.ts");
+  if (fonte === null) throw new Error(`${ref} sem src/lib/gerarReciboVendaPDF.ts`);
+  const marca = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const arquivo = join(AQUI, `.referencia-${marca}.ts`);
+  const arquivoCompactacao = join(AQUI, `.referencia-${marca}-compactacao.ts`);
+  const compactacao = await gitShow(ref, "src/lib/recibo/compactacaoReciboVendaA4.ts");
+  let codigo = fonte;
+  if (compactacao !== null) {
+    await Deno.writeTextFile(arquivoCompactacao, compactacao);
+    codigo = fonte.replaceAll('"@/lib/recibo/compactacaoReciboVendaA4"', `"./.referencia-${marca}-compactacao.ts"`);
+  }
+  await Deno.writeTextFile(arquivo, codigo);
   try {
     return (await import(`file://${arquivo}`)).gerarReciboVendaPDF;
   } finally {
     await Deno.remove(arquivo);
+    if (compactacao !== null) await Deno.remove(arquivoCompactacao);
   }
 }
 
@@ -37,8 +54,8 @@ export async function medir(gerar: Gerar, dados: Parameters<Gerar>[0], arquivo?:
   return { ...analisarPdf(docsCriados[docs - 1]), docs };
 }
 
-/** Nível de compactação pelo passo das linhas do termo (ESCALAS_PDF_A4). */
-export const nivelPeloPasso = (passo: number) => (passo >= 3.95 ? 0 : passo >= 3.45 ? 1 : 2);
+/** Nível de compactação pelo passo das linhas do termo (ESCALAS_PDF_A4: 4 / 3,5 / 3,1 / 3,25). */
+export const nivelPeloPasso = (passo: number) => (passo >= 3.95 ? 0 : passo >= 3.45 ? 1 : passo >= 3.2 ? 3 : 2);
 
 if (import.meta.main) {
   const gerarAntes = await carregarReferencia(REF);

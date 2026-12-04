@@ -9,7 +9,8 @@
 //
 // Caminhos: 1280 = janela (computador; o iframe do Android recebe o MESMO documento),
 // 390ios = #print-root (iOS pelo Safari). O PDF do iOS instalado é medido em medirPdf.ts.
-// SO_TERMO / SO_N / SO_LUGAR / SO_TELA / SO_ADMIN limitam a rodada (separados por vírgula).
+// SO_TERMO / SO_N / SO_LUGAR / SO_TELA / SO_ADMIN / SO_CENARIO limitam a rodada (separados por vírgula).
+// SO_CENARIO: cenários da página de diálogos (simples, troca, sem-logo); padrão = só simples.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -151,22 +152,25 @@ const ctx0 = await navegador.newContext();
 await ctx0.route("**/*", (r) => (["127.0.0.1", "localhost"].includes(new URL(r.request().url()).hostname) ? r.continue() : r.fulfill({ status: 404, json: {} })));
 const pg0 = await ctx0.newPage();
 await pg0.goto(`${BASE}?lugar=pdv&cenario=simples`, { waitUntil: "networkidle" });
-const BASE_TABELAS = (await pg0.evaluate(() => window.__cenariosDialogos)).simples;
+const TODAS_TABELAS = await pg0.evaluate(() => window.__cenariosDialogos);
 await ctx0.close();
 
 const linhas = [];
 const falhas = [];
+for (const cenario of so("SO_CENARIO", ["simples"])) {
+const BASE_TABELAS = TODAS_TABELAS[cenario];
+const sufixoCenario = cenario === "simples" ? "" : `-${cenario}`;
 for (const tela of so("SO_TELA", ["1280", "390ios"])) {
   for (const lugar of so("SO_LUGAR", ["recibo", "garantia"])) {
     for (const admin of so("SO_ADMIN", ["0", "1"])) {
       if (lugar === "garantia" && admin === "1") continue; // termo de garantia sempre no recibo antigo
       for (const termo of so("SO_TERMO", ["curto", "medio", "longo"])) {
         for (const n of so("SO_N", ["1", "2", "3"]).map(Number)) {
-          const id = `${tela}-${lugar}-${admin === "1" ? "novo" : "antigo"}-${termo}-${n}ap`;
+          const id = `${tela}-${lugar}-${admin === "1" ? "novo" : "antigo"}-${termo}-${n}ap${sufixoCenario}`;
           const ctx = await contexto(navegador, tela, montarTabelas(BASE_TABELAS, termo, n, admin === "1"));
           try {
             const pg = await ctx.newPage();
-            await pg.goto(`${BASE}?lugar=dispositivos${lugar === "garantia" ? "&modo=garantia" : ""}&cenario=simples`, { waitUntil: "networkidle" });
+            await pg.goto(`${BASE}?lugar=dispositivos${lugar === "garantia" ? "&modo=garantia" : ""}&cenario=${cenario}`, { waitUntil: "networkidle" });
             await pg.waitForSelector("[role=dialog]");
             const botao = pg.getByRole("button", { name: "A4", exact: true });
             await botao.waitFor();
@@ -192,6 +196,7 @@ for (const tela of so("SO_TELA", ["1280", "390ios"])) {
       }
     }
   }
+}
 }
 await navegador.close();
 writeFileSync(path.join(SAIDA, `resumo-${rotulo}.json`), JSON.stringify({ linhas, falhas }, null, 1));

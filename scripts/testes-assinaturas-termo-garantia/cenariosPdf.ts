@@ -103,5 +103,7 @@ export function todosCenarios(): CenarioPdf[] {
   lista.push(montarCenario("medio", 1, "recibo", "completa"));
   // Só cabe numa folha no nível 2 (fonte menor).
   lista.push(montarCenario("medio", 1, "recibo", "curta"));
+  // Termo longo + troca: nem o nível 3 cabe → 2 folhas, fim do termo junto das assinaturas.
+  lista.push(montarCenario("longo", 1, "recibo", "completa"));
   return lista;
 }

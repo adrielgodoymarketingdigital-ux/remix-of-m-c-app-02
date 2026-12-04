@@ -18,7 +18,7 @@ export interface AnalisePdf {
   folhaSoRodape: boolean;
   /** Fonte do corpo do termo (pt): a menor usada. */
   fonteTermoPt: number;
-  /** Passo (mm) entre duas linhas seguidas do termo na mesma folha: 4 = nível 0, 3,5 = nível 1, 3,1 = nível 2. */
+  /** Menor passo (mm) entre duas linhas COM TEXTO do termo na mesma folha: 4 = nível 0, 3,5 = nível 1, 3,1 = nível 2, 3,25 = nível 3. */
   passoTermoMm: number;
   /** Fonte das linhas de campo (Nome, Aparelho...) — a menor usada. */
   fonteLinhasPt: number;
@@ -44,7 +44,11 @@ export function analisarPdf(doc: DocRegistrado): AnalisePdf {
     assinaturaSozinha: linhasTermoNaFolhaAssinaturas === 0,
     folhaSoRodape: Array.from({ length: folhas }, (_, i) => i + 1).some((p) => !paginasComConteudo.has(p)),
     fonteTermoPt: Math.min(...termo.map((t) => t.fontePt)),
-    passoTermoMm: Math.round(Math.min(...termo.slice(1).map((t, k) => (t.pagina === termo[k].pagina ? t.y - termo[k].y : Infinity))) * 100) / 100,
+    // Só linhas com texto (no nível 3 a linha em branco tem passo menor e não é a entrelinha).
+    passoTermoMm: (() => {
+      const comTexto = termo.filter((t) => t.texto.trim() !== "");
+      return Math.round(Math.min(...comTexto.slice(1).map((t, k) => (t.pagina === comTexto[k].pagina ? t.y - comTexto[k].y : Infinity))) * 100) / 100;
+    })(),
     fonteLinhasPt: Math.min(...linhas.map((t) => t.fontePt)),
     maiorYConteudo: Math.max(...conteudo.map((t) => t.y)),
     textos: conteudo.map((t) => t.texto),

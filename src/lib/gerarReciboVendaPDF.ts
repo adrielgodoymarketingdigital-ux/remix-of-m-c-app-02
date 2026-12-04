@@ -103,7 +103,8 @@ function desenharDocumento(doc: jsPDF, dados: DadosReciboVendaPDF, opts: OpcoesD
   const e = ESCALAS_PDF_A4[opts.nivel ?? 0];
   const pageWidth = doc.internal.pageSize.getWidth();
   const larguraUtil = pageWidth - margin * 2;
-  let y = margin;
+  // Topo da 1ª folha: no A4, a margem do nível (15 mm até o nível 2, como sempre).
+  let y = isThermal ? margin : e.margemTopo;
   let yFimTermo = y;
   // Depois que o fim do termo + assinaturas ganhou lugar garantido numa folha, nada mais quebra página.
   let finalReservado = false;
@@ -348,7 +349,8 @@ function desenharDocumento(doc: jsPDF, dados: DadosReciboVendaPDF, opts: OpcoesD
       if (k === inicioJunto && k > 0) reservarFinal();
       verificarNovaPagina(5);
       doc.text(linha, margin + 2, y);
-      y += passoTermo;
+      // Linha em branco do termo: passo próprio (só o nível 3 do A4 o diminui; nos outros é o mesmo passo).
+      y += !isThermal && linha.trim() === "" ? e.passoBrancoTermo : passoTermo;
     });
     yFimTermo = y;
     y += isThermal ? 6 : e.aposTermo;
@@ -395,7 +397,7 @@ function desenharDocumento(doc: jsPDF, dados: DadosReciboVendaPDF, opts: OpcoesD
     doc.setTextColor(100, 100, 100);
     doc.text("Assinatura do Vendedor", margin, y + 5);
     doc.text("Assinatura do Comprador", pageWidth - margin - 80, y + 5);
-    y += 12;
+    y += e.aposAssinaturas;
   }
 
   // ===== RODAPÉ =====

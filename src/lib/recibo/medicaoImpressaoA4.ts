@@ -10,13 +10,14 @@
  * Qualquer erro = null (o chamador imprime o documento de sempre).
  */
 import {
+  CSS_COMPACTO_RECIBO_NOVO,
   CSS_FINAL_JUNTO_RECIBO_NOVO,
   LIMITE_UMA_FOLHA_HTML_MM,
   NIVEL_MAXIMO_COMPACTACAO,
   agruparGarantiaFinalReciboNovo,
   aplicarCompactacaoReciboDispositivoA4,
   cssMedicaoReciboNovo,
-  decidirAgrupamentoReciboNovo,
+  decidirCompactacaoReciboNovo,
   decidirCompactacao,
   type NivelCompactacao,
 } from "@/lib/recibo/compactacaoReciboVendaA4";
@@ -76,8 +77,8 @@ export function medirDocumentosA4(
 
 /**
  * HTML A4 antigo do recibo / termo de garantia de dispositivo
- * (DialogReimprimirReciboVenda): mede nos níveis 0 a 2 e devolve o CSS e o
- * corpo do primeiro que cabe numa folha; nem o 2 cabe = nível 0 com o último
+ * (DialogReimprimirReciboVenda): mede nos níveis 0 a 3 e devolve o CSS e o
+ * corpo do primeiro que cabe numa folha; nem o 3 cabe = nível 0 com o último
  * termo + assinaturas num bloco só. Cabe sem compactar ou medição falhou =
  * o MESMO objeto recebido (HTML e CSS de sempre).
  */
@@ -96,18 +97,27 @@ export function compactarReciboDispositivoA4(doc: DocumentoMedicao): DocumentoMe
 }
 
 /**
- * Recibo novo em A4: não cabendo numa folha, a última garantia + assinaturas
- * + rodapé vão num bloco só (html com o envoltório + css a acrescentar).
- * Cabe ou medição falhou = html de sempre e css vazio.
+ * Recibo novo em A4 (só Dispositivos): não cabendo numa folha, primeiro o
+ * espaçamento menor (CSS_COMPACTO_RECIBO_NOVO); nem assim cabendo, a última
+ * garantia + assinaturas + rodapé vão num bloco só (html com o envoltório +
+ * css a acrescentar). Cabe ou medição falhou = html de sempre e css vazio.
  */
 export function agruparFimReciboNovoA4(htmlRecibo: string, cssImpressao: string): { html: string; css: string } {
-  const medidas = medirDocumentosA4([{ css: cssMedicaoReciboNovo(cssImpressao), body: htmlRecibo }], {
-    larguraMm: 190, // @page A4 com margem de 10 mm
-    inicioFinal: ".rvn-garantia",
-    fimFinal: ".rvn-assinaturas, .rvn-rodape",
-    cssExtra: ".rvn-cab-logo img { height: 52px; }",
-  });
-  const decisao = decidirAgrupamentoReciboNovo(medidas?.[0].alturaMm, medidas?.[0].finalMm);
+  const cssMedicao = cssMedicaoReciboNovo(cssImpressao);
+  const medidas = medirDocumentosA4(
+    [
+      { css: cssMedicao, body: htmlRecibo },
+      { css: cssMedicao + cssMedicaoReciboNovo(CSS_COMPACTO_RECIBO_NOVO), body: htmlRecibo },
+    ],
+    {
+      larguraMm: 190, // @page A4 com margem de 10 mm
+      inicioFinal: ".rvn-garantia",
+      fimFinal: ".rvn-assinaturas, .rvn-rodape",
+      cssExtra: ".rvn-cab-logo img { height: 52px; }",
+    },
+  );
+  const decisao = decidirCompactacaoReciboNovo(medidas?.[0].alturaMm, medidas?.[1].alturaMm, medidas?.[0].finalMm);
+  if (decisao.nivel > 0) return { html: htmlRecibo, css: CSS_COMPACTO_RECIBO_NOVO };
   if (!decisao.agruparFinal) return { html: htmlRecibo, css: "" };
   const html = agruparGarantiaFinalReciboNovo(htmlRecibo);
   return html === htmlRecibo ? { html, css: "" } : { html, css: CSS_FINAL_JUNTO_RECIBO_NOVO };
