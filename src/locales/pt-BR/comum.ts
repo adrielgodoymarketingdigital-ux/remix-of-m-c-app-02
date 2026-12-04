@@ -131,6 +131,9 @@ const comum = {
     grupos_zero: "Sem grupo",
     grupos_one: "Grupo: {{nomes}}",
     grupos_other: "Grupos: {{nomes}}",
+    // Compatibilidade da própria loja (botão no topo e etiqueta dos grupos da loja).
+    adicionarCompatibilidade: "Adicionar compatibilidade",
+    daMinhaLoja: "Da minha loja",
   },
   // Tela Orçamentos no computador (>= 1024px; pages/Orcamentos + components/orcamentos/desktop).
   // Abaixo disso a página continua com os textos fixos de sempre.

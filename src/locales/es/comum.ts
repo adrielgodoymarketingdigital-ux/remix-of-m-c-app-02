@@ -111,6 +111,9 @@ const comum: Traducao<typeof comumPtBR> = {
     grupos_zero: "Sin grupo",
     grupos_one: "Grupo: {{nomes}}",
     grupos_other: "Grupos: {{nomes}}",
+    // Compatibilidade da própria loja (botão no topo e etiqueta dos grupos da loja).
+    adicionarCompatibilidade: "Agregar compatibilidad",
+    daMinhaLoja: "De mi tienda",
   },
   orcamentos: {
     titulo: "Presupuestos",

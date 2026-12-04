@@ -13,6 +13,8 @@ import {
   montarOpcoesMarcaModelo,
 } from "@/lib/compatibilidade/compatibilidade";
 import { gruposDosCompativeis } from "@/lib/compatibilidade/gruposDosCompativeis";
+import { modeloEmGrupoDaLoja } from "@/lib/compatibilidade/compatibilidadeLoja";
+import { AdicionarCompatibilidadeLoja, EtiquetaDaMinhaLoja } from "@/components/compatibilidade/AdicionarCompatibilidadeLoja";
 
 const SEPARADOR_GRUPOS = " · ";
 const CARTAO = "rounded-2xl p-7 shadow-sm";
@@ -191,6 +193,7 @@ function PainelDesktop({ tipo }: { tipo: TipoCompatibilidade }) {
               <p className="font-medium text-foreground">{t("compatibilidade.nenhumaEquivalencia")}</p>
               <p className="text-sm text-muted-foreground">
                 {t("compatibilidade.grupos", { count: resultado.grupos.length, nomes: resultado.grupos.map((g) => g.nome).join(SEPARADOR_GRUPOS) })}
+                {resultado.grupos.some((g) => g.daLoja) && <EtiquetaDaMinhaLoja className="ml-2 align-middle" />}
               </p>
             </div>
           ) : (
@@ -202,7 +205,10 @@ function PainelDesktop({ tipo }: { tipo: TipoCompatibilidade }) {
                     <Smartphone className="h-7 w-7" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-lg font-semibold">{m.marca === marca ? m.modelo : `${m.marca} ${m.modelo}`}</p>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-lg font-semibold">{m.marca === marca ? m.modelo : `${m.marca} ${m.modelo}`}</p>
+                      {modeloEmGrupoDaLoja(resultado.grupos, m.marca, m.modelo) && <EtiquetaDaMinhaLoja />}
+                    </div>
                     <p className="truncate text-sm text-muted-foreground">
                       {t("compatibilidade.grupos", { count: m.grupos.length, nomes: m.grupos.join(SEPARADOR_GRUPOS) })}
                     </p>
@@ -235,6 +241,8 @@ export function CompatibilidadePeliculaDesktop({ tipo, onTipoChange }: Compatibi
           <h1 className="text-[28px] font-bold leading-9 tracking-tight">{t("compatibilidade.titulo")}</h1>
           <p className="text-sm leading-5 text-muted-foreground">{t("compatibilidade.subtitulo")}</p>
         </div>
+        {/* Só o dono da loja, depois do SQL; senão não renderiza nada (layout de antes). */}
+        <AdicionarCompatibilidadeLoja tipo={tipo} className="ml-auto shrink-0" />
       </div>
 
       <AbasTipoCompatibilidadeDesktop tipo={tipo} onChange={onTipoChange} />

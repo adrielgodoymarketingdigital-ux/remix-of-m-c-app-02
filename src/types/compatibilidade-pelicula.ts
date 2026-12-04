@@ -19,3 +19,14 @@ export interface ModeloCompatibilidade {
 export interface GrupoCompatibilidadeComModelos extends GrupoCompatibilidadePelicula {
   modelos: ModeloCompatibilidade[];
 }
+
+/** Grupo cadastrado pela própria loja (compatibilidade_grupos_loja), com os modelos embutidos. */
+export interface GrupoCompatibilidadeLoja {
+  id: string;
+  loja_user_id: string;
+  nome: string;
+  criado_em: string;
+  criado_por: string | null;
+  tipo: TipoCompatibilidade;
+  modelos: ModeloCompatibilidade[];
+}

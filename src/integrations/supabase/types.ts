@@ -808,6 +808,62 @@ export type Database = {
           },
         ]
       }
+      compatibilidade_grupos_loja: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          id: string
+          loja_user_id: string
+          nome: string
+          tipo: string
+        }
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          loja_user_id?: string
+          nome: string
+          tipo?: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          loja_user_id?: string
+          nome?: string
+          tipo?: string
+        }
+        Relationships: []
+      }
+      compatibilidade_modelos_loja: {
+        Row: {
+          grupo_id: string
+          id: string
+          marca: string
+          modelo: string
+        }
+        Insert: {
+          grupo_id: string
+          id?: string
+          marca: string
+          modelo: string
+        }
+        Update: {
+          grupo_id?: string
+          id?: string
+          marca?: string
+          modelo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compatibilidade_modelos_loja_grupo_id_fkey"
+            columns: ["grupo_id"]
+            isOneToOne: false
+            referencedRelation: "compatibilidade_grupos_loja"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       compras_dispositivos: {
         Row: {
           assinatura_cliente: string | null

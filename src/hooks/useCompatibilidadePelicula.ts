@@ -1,16 +1,27 @@
+import { useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { withRetry } from "@/lib/supabase-retry";
 import {
   GrupoCompatibilidadeComModelos,
+  GrupoCompatibilidadeLoja,
   GrupoCompatibilidadePelicula,
 } from "@/types/compatibilidade-pelicula";
 import {
   TipoCompatibilidade,
   ehErroColunaTipoAusente,
+  filtrarPorTipo,
   tipoDoGrupo,
 } from "@/lib/compatibilidade/compatibilidade";
+import {
+  interpretarRespostaGruposLoja,
+  mensagemErroLoja,
+  unirGruposOficiaisELoja,
+  validarMarcaModelo,
+  validarNomeGrupo,
+} from "@/lib/compatibilidade/compatibilidadeLoja";
 
 const TABELA_GRUPOS = "grupos_compatibilidade_pelicula";
 // Modelos embutidos no grupo: uma requisição só e sem o teto de 1000 linhas do
@@ -76,15 +87,161 @@ export function useIsAdminMecApp(opcoes: { enabled?: boolean } = {}) {
   });
 }
 
+// ── Compatibilidade da própria loja ─────────────────────────────────────────
+const TABELA_GRUPOS_LOJA = "compatibilidade_grupos_loja";
+const TABELA_MODELOS_LOJA = "compatibilidade_modelos_loja";
+const SELECT_GRUPOS_LOJA = "*, modelos:compatibilidade_modelos_loja(*)";
+const CHAVE_LOJA = "compatibilidade-loja";
+
+export interface EstadoCompatibilidadeLoja {
+  /** false = tabelas ainda não criadas no banco (front publicado antes do SQL): só oficiais. */
+  disponivel: boolean;
+  /** Todos os grupos da loja (películas e vidros), mais novos primeiro. */
+  grupos: GrupoCompatibilidadeLoja[];
+}
+
+async function carregarGruposDaLoja(): Promise<EstadoCompatibilidadeLoja> {
+  // A RLS já devolve só os da loja de quem está logado (dono ou funcionário ativo).
+  // Antes do SQL: devolve "indisponível" em vez de erro (e sem as novas tentativas do withRetry).
+  const resposta = await supabase
+    .from(TABELA_GRUPOS_LOJA)
+    .select(SELECT_GRUPOS_LOJA)
+    .order("criado_em", { ascending: false });
+  return interpretarRespostaGruposLoja(resposta);
+}
+
 /**
- * Busca pública (películas ou vidros): acessível a qualquer usuário autenticado
- * do MecApp (leitura via RLS). Compatíveis de um modelo: encontrarCompativeis.
+ * Grupos da própria loja (todos os tipos) + quem pode gravar. Só o dono grava
+ * (o funcionário só lê; a RLS garante isso também).
+ */
+export function useCompatibilidadeLoja() {
+  const { lojaUserId, isDonoLoja, carregando } = useFuncionarioPermissoes();
+
+  const query = useQuery({
+    queryKey: [CHAVE_LOJA, lojaUserId],
+    enabled: !!lojaUserId,
+    queryFn: () => withRetry(carregarGruposDaLoja, "useCompatibilidadeLoja"),
+  });
+
+  const disponivel = query.data?.disponivel ?? false;
+  return {
+    disponivel,
+    grupos: query.data?.grupos ?? [],
+    isLoading: carregando || query.isLoading,
+    isError: query.isError,
+    /** Dono da loja e tabelas já criadas: mostra "Adicionar compatibilidade". */
+    podeEditar: !carregando && isDonoLoja && !!lojaUserId && disponivel,
+  };
+}
+
+/**
+ * Busca (películas ou vidros): oficiais (leitura para todo autenticado) + os da
+ * própria loja, numa lista só; os da loja vêm com daLoja = true.
+ * Falha nos dados da loja não derruba a tela: segue só com os oficiais.
+ * Compatíveis de um modelo: encontrarCompativeis.
  */
 export function useCompatibilidadePelicula(tipo: TipoCompatibilidade = "pelicula") {
-  return useQuery({
+  const oficiais = useQuery({
     queryKey: ["compatibilidade-pelicula", tipo],
     queryFn: () => withRetry(() => carregarGruposComModelos(tipo), "useCompatibilidadePelicula"),
   });
+  const loja = useCompatibilidadeLoja();
+
+  const data = useMemo(
+    () => unirGruposOficiaisELoja(oficiais.data ?? [], filtrarPorTipo(loja.grupos, tipo)),
+    [oficiais.data, loja.grupos, tipo],
+  );
+
+  return {
+    data,
+    isLoading: oficiais.isLoading,
+    isError: oficiais.isError,
+  };
+}
+
+/** CRUD da compatibilidade da própria loja (só o dono; a RLS recusa os demais). */
+export function useCompatibilidadeLojaGestao() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { lojaUserId } = useFuncionarioPermissoes();
+
+  const invalidar = () => queryClient.invalidateQueries({ queryKey: [CHAVE_LOJA] });
+  const falhar = (error: { code?: string; message?: string; hint?: string | null }): never => {
+    throw new Error(mensagemErroLoja(error) ?? error.message ?? "Erro desconhecido");
+  };
+  const avisarErro = (titulo: string) => (error: Error) => {
+    toast({ title: titulo, description: error.message, variant: "destructive" });
+  };
+
+  const criarGrupo = useMutation({
+    mutationFn: async ({ nome, tipo }: { nome: string; tipo: TipoCompatibilidade }) => {
+      const validacao = validarNomeGrupo(nome);
+      if (validacao.ok === false) throw new Error(validacao.erro);
+      if (!lojaUserId) throw new Error("Não foi possível identificar a loja. Recarregue a página.");
+      const { data, error } = await supabase
+        .from(TABELA_GRUPOS_LOJA)
+        .insert({ loja_user_id: lojaUserId, nome: validacao.valor, tipo })
+        .select()
+        .single();
+      if (error) falhar(error);
+      return data;
+    },
+    onSuccess: () => {
+      invalidar();
+      toast({ title: "Grupo criado!" });
+    },
+    onError: avisarErro("Erro ao criar grupo"),
+  });
+
+  const renomearGrupo = useMutation({
+    mutationFn: async ({ id, nome }: { id: string; nome: string }) => {
+      const validacao = validarNomeGrupo(nome);
+      if (validacao.ok === false) throw new Error(validacao.erro);
+      const { error } = await supabase.from(TABELA_GRUPOS_LOJA).update({ nome: validacao.valor }).eq("id", id);
+      if (error) falhar(error);
+    },
+    onSuccess: () => {
+      invalidar();
+      toast({ title: "Grupo renomeado!" });
+    },
+    onError: avisarErro("Erro ao renomear grupo"),
+  });
+
+  const excluirGrupo = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from(TABELA_GRUPOS_LOJA).delete().eq("id", id);
+      if (error) falhar(error);
+    },
+    onSuccess: () => {
+      invalidar();
+      toast({ title: "Grupo excluído." });
+    },
+    onError: avisarErro("Erro ao excluir grupo"),
+  });
+
+  const adicionarModelo = useMutation({
+    mutationFn: async ({ grupoId, marca, modelo }: { grupoId: string; marca: string; modelo: string }) => {
+      const validacao = validarMarcaModelo(marca, modelo);
+      if (validacao.ok === false) throw new Error(validacao.erro);
+      const { error } = await supabase
+        .from(TABELA_MODELOS_LOJA)
+        .insert({ grupo_id: grupoId, marca: validacao.marca, modelo: validacao.modelo });
+      if (error) falhar(error);
+    },
+    onSuccess: () => invalidar(),
+    onError: avisarErro("Erro ao adicionar modelo"),
+  });
+
+  const removerModelo = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from(TABELA_MODELOS_LOJA).delete().eq("id", id);
+      if (error) falhar(error);
+    },
+    onSuccess: () => invalidar(),
+    onError: avisarErro("Erro ao remover modelo"),
+  });
+
+  return { criarGrupo, renomearGrupo, excluirGrupo, adicionarModelo, removerModelo };
 }
 
 /** CRUD administrativo do tipo escolhido: escrita bloqueada pela RLS para quem não for admin do MecApp. */

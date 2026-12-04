@@ -9,6 +9,7 @@ import { useTipoCompatibilidadeDaUrl } from "@/hooks/useTipoCompatibilidadeDaUrl
 import { useCompatibilidadePelicula } from "@/hooks/useCompatibilidadePelicula";
 import { useIsDesktop } from "@/hooks/use-mobile";
 import { CompatibilidadePeliculaDesktop } from "@/components/compatibilidade/CompatibilidadePeliculaDesktop";
+import { AdicionarCompatibilidadeLoja, EtiquetaDaMinhaLoja } from "@/components/compatibilidade/AdicionarCompatibilidadeLoja";
 import {
   TipoCompatibilidade,
   encontrarCompativeis,
@@ -129,7 +130,14 @@ function PainelCompatibilidade({ tipo }: { tipo: TipoCompatibilidade }) {
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              {resultado.grupos.length === 1 ? "Grupo" : "Grupos"}: {resultado.grupos.map((g) => g.nome).join(" · ")}
+              {resultado.grupos.length === 1 ? "Grupo" : "Grupos"}:{" "}
+              {resultado.grupos.map((g, i) => (
+                <span key={g.id}>
+                  {i > 0 && " · "}
+                  {g.nome}
+                  {g.daLoja && <EtiquetaDaMinhaLoja className="ml-1 align-middle" />}
+                </span>
+              ))}
             </p>
           </CardContent>
         </Card>
@@ -166,6 +174,9 @@ export default function CompatibilidadePelicula() {
             </p>
           </div>
         </div>
+
+        {/* Só o dono da loja, depois do SQL; senão não renderiza nada (layout de antes). */}
+        <AdicionarCompatibilidadeLoja tipo={tipo} className="w-full" />
 
         <AbasTipoCompatibilidade tipo={tipo} onChange={setTipo} />
 
