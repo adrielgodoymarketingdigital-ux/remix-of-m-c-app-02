@@ -1,6 +1,14 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { nowBrasilia } from "../_shared/tz.ts";
+import {
+  calcPendentesMes,
+  calcSaidasMes,
+  limitesMesBrasilia,
+  mesValido,
+  type AssinaturaResumo,
+  type PagamentoPixResumo,
+} from "./resumoMes.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -379,6 +387,119 @@ function calcNovosAssinantesMes(
   return { novos, reativacoes, renovacoes, totalPagaram, novosIds };
 }
 
+// ─── Resumo de um mês escolhido (entrou x saiu) ──────────────────────
+// Chamado com body { resumo_mes: "AAAA-MM" }. Não consulta a Pagar.me: só o
+// banco. Mesma fonte de "novos assinantes" do KPI do mês atual.
+// deno-lint-ignore no-explicit-any
+async function resumoDoMes(supabaseAdmin: any, mes: string) {
+  const agoraInstante = new Date();
+  const { inicio, fimExcl } = limitesMesBrasilia(mes);
+  const PLANOS = Object.keys(PRECOS_MES);
+
+  const [bloqRes, assRes, pixRes, cartaoRes, notifRes] = await Promise.all([
+    supabaseAdmin.from("assinaturas").select("user_id").eq("bloqueado_admin", true),
+    supabaseAdmin
+      .from("assinaturas")
+      .select("user_id, plano_tipo, status, data_fim, cancelado_em")
+      .in("plano_tipo", PLANOS),
+    supabaseAdmin
+      .from("pagamentos_pix")
+      .select("user_id, paid_at, plano_tipo")
+      .eq("status", "paid")
+      .not("paid_at", "is", null),
+    supabaseAdmin
+      .from("assinaturas")
+      .select("user_id, data_inicio, plano_tipo, payment_provider")
+      .eq("payment_method", "credit_card")
+      .in("plano_tipo", PLANOS),
+    supabaseAdmin
+      .from("admin_notifications")
+      .select("created_at, tipo, dados")
+      .in("tipo", ["nova_assinatura", "nova_assinatura_cartao"]),
+  ]);
+  for (const r of [bloqRes, assRes, pixRes, cartaoRes, notifRes]) {
+    if (r.error) throw new Error(`DB resumo do mês: ${r.error.message}`);
+  }
+
+  const bloqueados = new Set<string>((bloqRes.data ?? []).map((a: { user_id: string }) => a.user_id));
+  const assinaturas = (assRes.data ?? []) as AssinaturaResumo[];
+  const pagosPix = (pixRes.data ?? []) as PagamentoPixResumo[];
+  const assinaturasCartao = (cartaoRes.data ?? []) as Array<{
+    user_id: string; data_inicio: string | null; plano_tipo: string; payment_provider: string | null;
+  }>;
+
+  // Entraram: mesma regra do KPI "Novos Assinantes do Mês"
+  const eventos = buildEventosPagamentoPorUser(pagosPix, assinaturasCartao, notifRes.data ?? [], PLANOS);
+  for (const userId of bloqueados) eventos.delete(userId);
+  const novosCalc = calcNovosAssinantesMes(eventos, inicio, fimExcl);
+
+  // Saíram
+  const inicioCartaoPorUser = new Map<string, number>();
+  for (const a of assinaturasCartao) {
+    const t = a.data_inicio ? new Date(a.data_inicio).getTime() : NaN;
+    if (!Number.isNaN(t)) inicioCartaoPorUser.set(a.user_id, t);
+  }
+  const saidas = calcSaidasMes({
+    assinaturas, pagosPix, inicioCartaoPorUser, inicio, fimExcl, agora: agoraInstante, bloqueados,
+  });
+  const mesEmAndamento = agoraInstante < fimExcl;
+  const pendentes = mesEmAndamento
+    ? calcPendentesMes({ assinaturas, inicio, fimExcl, agora: agoraInstante, bloqueados })
+    : null;
+
+  // Novos cadastros (contas criadas no mês), paginando o Auth
+  let novosCadastros = 0;
+  const POR_PAGINA = 1000;
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: POR_PAGINA });
+    if (error) throw new Error(`Auth listUsers: ${error.message}`);
+    const users = (data?.users ?? []) as Array<{ created_at?: string }>;
+    for (const u of users) {
+      const t = u.created_at ? new Date(u.created_at).getTime() : NaN;
+      if (t >= inicio.getTime() && t < fimExcl.getTime()) novosCadastros++;
+    }
+    if (users.length < POR_PAGINA) break;
+  }
+
+  // Nomes para as listas
+  const ids = Array.from(new Set([...novosCalc.novosIds.map((n) => n.user_id), ...saidas.map((s) => s.user_id)]));
+  const perfis = new Map<string, { nome: string | null; email: string | null; celular: string | null }>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabaseAdmin
+      .from("profiles")
+      .select("user_id, nome, email, celular")
+      .in("user_id", ids.slice(i, i + 200));
+    for (const p of (data ?? []) as Array<{ user_id: string; nome: string | null; email: string | null; celular: string | null }>) {
+      perfis.set(p.user_id, { nome: p.nome, email: p.email, celular: p.celular });
+    }
+  }
+  const perfil = (id: string) => perfis.get(id) ?? { nome: null, email: null, celular: null };
+
+  const porMotivo = { pediu_cancelamento: 0, cartao_recusado: 0, venceu_sem_pagar: 0, voltou_depois: 0 };
+  for (const s of saidas) porMotivo[s.motivo]++;
+
+  return {
+    mes,
+    mes_em_andamento: mesEmAndamento,
+    novos_cadastros: novosCadastros,
+    novos_assinantes: novosCalc.novos,
+    reativacoes: novosCalc.reativacoes,
+    renovacoes: novosCalc.renovacoes,
+    novos_assinantes_detalhes: novosCalc.novosIds
+      .map((n) => ({ user_id: n.user_id, ...perfil(n.user_id), via: n.via, em: n.virou_assinante_em }))
+      .sort((a, b) => new Date(a.em).getTime() - new Date(b.em).getTime()),
+    sairam: saidas.length,
+    sairam_por_motivo: porMotivo,
+    sairam_detalhes: saidas.map((s) => ({
+      ...s,
+      ...perfil(s.user_id),
+      plano_nome: PLANO_NOMES[s.plano_tipo] || s.plano_tipo,
+    })),
+    em_carencia: pendentes?.em_carencia ?? null,
+    vencem_ate_fim_do_mes: pendentes?.vencem_ate_fim_do_mes ?? null,
+  };
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -443,6 +564,24 @@ serve(async (req) => {
         : { data: [] };
 
       return new Response(JSON.stringify({ profile: profDiag, assinaturas: assDiag }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // ─── Resumo de um mês escolhido ────────────────────────────────────
+    const corpo = req.method === "POST"
+      ? await req.json().catch(() => null) as { resumo_mes?: unknown } | null
+      : null;
+    if (corpo && corpo.resumo_mes !== undefined) {
+      if (!mesValido(corpo.resumo_mes)) {
+        return new Response(JSON.stringify({ error: "Mês inválido (use AAAA-MM)" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const resumo = await resumoDoMes(supabaseAdmin, corpo.resumo_mes);
+      return new Response(JSON.stringify(resumo), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

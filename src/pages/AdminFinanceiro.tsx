@@ -11,6 +11,7 @@ import { useAdminFinanceiro } from "@/hooks/useAdminFinanceiro";
 import { DollarSign, Users, TrendingUp, CreditCard, RefreshCcw, AlertCircle, PieChart as PieIcon, CalendarClock, UserX, UserCheck, History, Search, MessageCircle, AlertTriangle, CheckCircle2, Clock, Phone, Download, UserPlus } from "lucide-react";
 import { SecaoDesempenhoSistema } from "@/components/admin/SecaoDesempenhoSistema";
 import { MotivosNaoRenovacaoAdmin } from "@/components/admin/MotivosNaoRenovacaoAdmin";
+import { ResumoMensalAssinantes } from "@/components/admin/ResumoMensalAssinantes";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -447,6 +448,9 @@ export default function AdminFinanceiro() {
             }}
           />
         </div>
+
+        {/* Entradas e saídas de um mês escolhido */}
+        <ResumoMensalAssinantes />
 
         {/* Recorrência do mês */}
         {(() => {
