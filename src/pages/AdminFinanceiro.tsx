@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -12,6 +13,7 @@ import { DollarSign, Users, TrendingUp, CreditCard, RefreshCcw, AlertCircle, Pie
 import { SecaoDesempenhoSistema } from "@/components/admin/SecaoDesempenhoSistema";
 import { MotivosNaoRenovacaoAdmin } from "@/components/admin/MotivosNaoRenovacaoAdmin";
 import { ResumoMensalAssinantes } from "@/components/admin/ResumoMensalAssinantes";
+import { faltaEntrarAte, limitesDoMes } from "@/lib/admin/faltaEntrarAteData";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -45,11 +47,22 @@ export default function AdminFinanceiro() {
   const [buscaExpirados, setBuscaExpirados] = useState("");
   const [mostrarInadimplentes, setMostrarInadimplentes] = useState(false);
   const [mostrarFaltaEntrar, setMostrarFaltaEntrar] = useState(false);
+  // "Se todos pagarem até o dia X": "" = mês inteiro
+  const [faltaAteDia, setFaltaAteDia] = useState("");
   const [mostrarNovosAssinantes, setMostrarNovosAssinantes] = useState(false);
   const inadimplentesSectionRef = useRef<HTMLDivElement>(null);
   const novosAssinantesSectionRef = useRef<HTMLDivElement>(null);
 
   const inadimplenteIds = (data?.inadimplentes_detalhes ?? []).map((u) => u.user_id);
+
+  const limitesMesAtual = data?.mes ? limitesDoMes(data.mes) : null;
+  const faltaAteFiltro = useMemo(
+    () => faltaEntrarAte(data?.recorrencia_falta_detalhes ?? [], faltaAteDia || null),
+    [data?.recorrencia_falta_detalhes, faltaAteDia],
+  );
+  const faltaAteDiaFormatado = faltaAteDia
+    ? format(new Date(faltaAteDia + "T12:00:00"), "dd/MM", { locale: ptBR })
+    : null;
 
   const { data: cancelamentos } = useQuery({
     queryKey: ["admin-cancelamentos"],
@@ -546,6 +559,65 @@ export default function AdminFinanceiro() {
                       )}
                     </div>
                   </div>
+                </div>
+
+                {/* Simulação: quanto falta entrar até um dia escolhido */}
+                <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 mb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="falta-ate-dia" className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">
+                        Se todos pagarem até o dia
+                      </Label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="falta-ate-dia"
+                          type="date"
+                          className="w-44"
+                          value={faltaAteDia}
+                          min={limitesMesAtual?.primeiro}
+                          max={limitesMesAtual?.ultimo}
+                          onChange={(e) => setFaltaAteDia(e.target.value)}
+                        />
+                        {faltaAteDia && (
+                          <Button variant="ghost" size="sm" onClick={() => setFaltaAteDia("")}>
+                            Mês todo
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="sm:ml-auto sm:text-right">
+                      {isLoading ? (
+                        <Skeleton className="h-8 w-32" />
+                      ) : (
+                        <>
+                          <div className="text-xs text-muted-foreground">
+                            {faltaAteDiaFormatado ? `Falta entrar até ${faltaAteDiaFormatado}` : "Falta entrar no mês todo"}
+                          </div>
+                          <div className="text-2xl font-bold tracking-tight text-amber-500">
+                            {formatBRL(faltaAteFiltro.total)}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {faltaAteFiltro.quantidade} assinante(s)
+                            {faltaAteFiltro.vencidos > 0 && (
+                              <span> · {faltaAteFiltro.vencidos} já vencido(s) e ainda em aberto</span>
+                            )}
+                            {faltaAteFiltro.quantidade > 0 && (
+                              <button
+                                type="button"
+                                className="ml-2 font-medium text-primary hover:underline h-auto min-h-0"
+                                onClick={() => setMostrarFaltaEntrar(true)}
+                              >
+                                Ver quem →
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Valor cheio do plano, sem taxas. Só vale para o mês atual: quem vence depois do fim do mês não está nesta lista.
+                  </p>
                 </div>
 
                 {/* Barra de progresso */}
@@ -1400,20 +1472,24 @@ export default function AdminFinanceiro() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Clock className="h-5 w-5 text-amber-500" />
-                Falta entrar este mês
+                {faltaAteDiaFormatado ? `Falta entrar até ${faltaAteDiaFormatado}` : "Falta entrar este mês"}
                 <Badge variant="outline" className="ml-1 text-amber-600 border-amber-400">
-                  {data?.recorrencia_falta_detalhes?.length ?? 0}
+                  {faltaAteFiltro.quantidade}
                 </Badge>
               </DialogTitle>
               <DialogDescription>
                 Assinantes vigentes (Pagar.me, em dia) cuja renovação ainda está pendente neste mês
+                {faltaAteDiaFormatado && ` e vence até ${faltaAteDiaFormatado}`}
+                {` · total ${formatBRL(faltaAteFiltro.total)}`}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
-              {(data?.recorrencia_falta_detalhes?.length ?? 0) === 0 ? (
-                <p className="text-center text-muted-foreground py-8">Ninguém pendente este mês 🎉</p>
+              {faltaAteFiltro.quantidade === 0 ? (
+                <p className="text-center text-muted-foreground py-8">
+                  {faltaAteDiaFormatado ? `Ninguém pendente até ${faltaAteDiaFormatado} 🎉` : "Ninguém pendente este mês 🎉"}
+                </p>
               ) : (
-                data?.recorrencia_falta_detalhes.map((u) => (
+                faltaAteFiltro.itens.map((u) => (
                   <div key={u.user_id} className="flex items-center justify-between p-3 rounded-lg border border-amber-200 bg-amber-50/30 dark:bg-amber-950/10 gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
