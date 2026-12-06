@@ -167,7 +167,7 @@ export const termos: Documento = {
 
 export const privacidade: Documento = {
   titulo: "Política de privacidade",
-  atualizado: "22 de novembro de 2026",
+  atualizado: "6 de dezembro de 2026",
   resumo:
     "Quais dados o MécApp coleta, para que usa, com quem compartilha, por quanto tempo guarda e como você pode pedir acesso, correção ou exclusão. De acordo com a LGPD.",
   secoes: [
@@ -229,6 +229,7 @@ export const privacidade: Documento = {
             "Cobrar a assinatura e liberar o plano contratado.",
             "Dar suporte, inclusive pelo WhatsApp, e enviar avisos importantes sobre a conta.",
             "Pedir a sua opinião sobre o sistema por WhatsApp, de vez em quando, para melhorar o MécApp e cuidar da relação com quem assina.",
+            "Falar por WhatsApp com quem já assinou e não renovou o plano, para entender o motivo do cancelamento e oferecer ajuda para voltar.",
             "Enviar notificações do sistema, se você permitir.",
             "Medir de onde vêm os visitantes e o resultado dos nossos anúncios.",
             "Melhorar o sistema e cumprir obrigações legais.",
@@ -246,6 +247,7 @@ export const privacidade: Documento = {
             "Execução de contrato: para prestar o serviço que você contratou ou está testando.",
             "Cumprimento de obrigação legal: por exemplo, guardar registros exigidos por lei.",
             "Legítimo interesse: segurança, prevenção a fraudes, melhoria do sistema e medição de campanhas, sempre respeitando os seus direitos.",
+            "Legítimo interesse (LGPD, art. 7º, IX): também para o contato com ex-assinantes, para entender o cancelamento e oferecer ajuda para voltar.",
             "Consentimento: por exemplo, para notificações no aparelho. Você pode retirar o consentimento quando quiser.",
           ],
         },
@@ -336,6 +338,8 @@ export const privacidade: Documento = {
         `As mensagens são apagadas 90 dias depois do último contato.`,
         `Se você é assinante, também podemos mandar uma mensagem por WhatsApp para pedir a sua opinião sobre o sistema. Fazemos isso poucas vezes e não repetimos o contato por alguns meses para a mesma pessoa.`,
         `Nos dois casos, responda PARAR a qualquer momento e não enviaremos mais mensagens. Nesse caso, seu número fica registrado apenas para respeitar esse pedido.`,
+        `Se você já foi assinante e o seu plano venceu sem ser renovado, podemos mandar uma mensagem por WhatsApp para entender por que você cancelou e oferecer ajuda para você voltar. Para isso usamos o seu nome, o número de WhatsApp cadastrado, o plano que você tinha e a data em que ele venceu. A base legal é o legítimo interesse (LGPD, art. 7º, IX).`,
+        `Esse contato é pontual: entre uma campanha e outra, esperamos pelo menos 120 dias. Responda PARAR a qualquer mensagem e o seu pedido será respeitado nos contatos seguintes. Para exercer os seus outros direitos, fale com a gente pelo WhatsApp do suporte ${D.whatsapp}.`,
       ],
     },
     {
