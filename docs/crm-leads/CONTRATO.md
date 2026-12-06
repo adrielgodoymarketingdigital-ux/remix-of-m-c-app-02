@@ -1,10 +1,12 @@
-# CRM de leads do WhatsApp — contrato n8n → MecApp (fases 1, 2A, pesquisa de feedback e relatório de marketing)
+# CRM de leads do WhatsApp — contrato n8n → MecApp (fases 1, 2A, pesquisa de feedback, relatório de marketing e reativação)
 
 Fase 1 = captura das conversas, ligação com o cadastro, opt-out, retenção e
 relatório. Follow-up é da fase 3 e **não existe** nesta função. A pesquisa de
 feedback (4.8 e 4.9) só **entrega a lista e registra o resultado**: quem envia
 a mensagem é o n8n, pela Evolution. Esta função nunca envia WhatsApp.
 O relatório de marketing (4.10) só lê: devolve números agregados prontos.
+A reativação de ex-assinantes (4.11) também só **entrega a lista**; o
+registro de quem recebeu é o mesmo `contato_registrar` (4.9).
 Números e ids de exemplo são fictícios.
 
 > **A CONFIRMAR antes de montar os workflows:** o formato real do evento da
@@ -35,7 +37,7 @@ Números e ids de exemplo são fictícios.
 | HTTP | corpo | o que o n8n faz |
 |---|---|---|
 | 200 | `{ok:true, ...}` (pode trazer `rejeitadas` por item) | segue; registra as rejeitadas |
-| 400 | `{erro: "json_invalido" \| "acao_invalida" \| "itens_vazios" \| "dias_invalido" \| "dia_invalido" \| "campanha_invalida" \| "limite_invalido" \| "pausa_dias_invalido" \| "user_ids_invalido"}` ou, em `relatorio_marketing`, um dos erros de período de 4.10 | **não** repetir; corrigir o workflow |
+| 400 | `{erro: "json_invalido" \| "acao_invalida" \| "itens_vazios" \| "dias_invalido" \| "dia_invalido" \| "campanha_invalida" \| "limite_invalido" \| "pausa_dias_invalido" \| "user_ids_invalido"}` ou, em `relatorio_marketing`, um dos erros de período de 4.10, ou, em `reativacao_contato`, um dos erros de 4.11 | **não** repetir; corrigir o workflow |
 | 401 | `{erro:"nao_autorizado"}` | não repetir; conferir a credencial |
 | 405 | `{erro:"metodo_invalido"}` | usar POST |
 | 413 | `{erro:"lote_grande", max_itens:200}` (`gasto_meta` e `contato_registrar`: `max_itens:100`) ou `{erro:"corpo_grande", max_bytes:524288}` | dividir o lote |
@@ -44,7 +46,7 @@ Números e ids de exemplo são fictícios.
 
 Repetir é seguro. A captura deduplica por pessoa + `wa_message_id`, e opt-out,
 vínculo, retenção e `contato_registrar` podem ser chamados de novo sem efeito
-duplicado. `pagantes_contato` só lê.
+duplicado. `pagantes_contato` e `reativacao_contato` só leem.
 
 ## 3. Envelope
 
@@ -398,6 +400,124 @@ Diferenças do card, de propósito:
 - `receita_estimada_centavos` soma todas as origens; o card corta em 500
   combinações de origem (só faz diferença acima disso).
 
+### 4.11 `reativacao_contato`: lista de ex-assinantes para reativação
+
+Quem pagou de verdade, **não renovou** e venceu há poucos dias. Mesmo
+envelope, mesma autenticação e mesma saída de `pagantes_contato` (4.8), com
+`dias_vencido` a mais. O registro de quem recebeu é o `contato_registrar`
+(4.9), na mesma tabela. Por isso a **pausa** entre campanhas vale entre a
+reativação e a pesquisa de feedback: quem recebeu uma não recebe a outra
+dentro da pausa.
+
+```json
+{ "acao": "reativacao_contato", "campanha": "reativacao_1_2026_12", "limite": 15, "pausa_dias": 120,
+  "dias_vencido_min": 3, "dias_vencido_max": 120, "exclui_respondeu_apos_dias": null }
+```
+Segundo contato (quem não respondeu à 1ª mensagem):
+```json
+{ "acao": "reativacao_contato", "campanha": "reativacao_2_2026_12", "segundo_contato": true,
+  "campanha_anterior": "reativacao_1_2026_12", "dias_apos_anterior": 5 }
+```
+
+| campo | obrigatório | regra | erro 400 |
+|---|---|---|---|
+| `campanha` | sim | `^[a-z0-9_-]{3,40}$`, como em 4.8. Um nome por campanha; o mesmo nome em todos os lotes dela | `campanha_invalida` |
+| `limite` | não (15) | inteiro de 1 a 50 | `limite_invalido` |
+| `pausa_dias` | não (120) | inteiro de 30 a 365 | `pausa_dias_invalido` |
+| `dias_vencido_min` | não (3) | inteiro de 0 a 365 | `dias_vencido_min_invalido` |
+| `dias_vencido_max` | não (120) | inteiro de 1 a 365, **maior** que `dias_vencido_min` | `dias_vencido_max_invalido` |
+| `segundo_contato` | não (`false`) | booleano | `segundo_contato_invalido` |
+| `campanha_anterior` | obrigatória com `segundo_contato: true`; recusada sem ele | mesmo formato de `campanha` e **diferente** dela | `campanha_anterior_invalida` |
+| `dias_apos_anterior` | não (5); só com `segundo_contato: true` | inteiro de 2 a 30 | `dias_apos_anterior_invalido` |
+| `exclui_respondeu_apos_dias` | não (`null` = não exclui) | inteiro de 1 a 90. Tira quem **mandou mensagem para a loja** nos últimos N dias: a pessoa já está conversando, e a mensagem automática atrapalharia o atendimento | `exclui_respondeu_apos_dias_invalido` |
+| `user_ids` | não | **só para teste**: 1 a 10 `user_id`, como em 4.8 | `user_ids_invalido` |
+
+`null` vale como "não mandado" em todos os campos opcionais. A função confere
+tudo antes de chamar o banco, e o banco confere de novo.
+
+Resposta:
+```json
+{
+  "ok": true,
+  "itens": [{ "user_id": "00000000-0000-0000-0000-000000000001", "primeiro_nome": "Maria",
+              "telefone": "+5511990000001", "dias_vencido": 7 }],
+  "total_elegiveis": 23,
+  "excluidos_por_pausa": 2
+}
+```
+- `primeiro_nome` e `telefone`: mesmas regras de 4.8. O nome pode vir vazio;
+  o telefone é sempre `+55` + DDD + 9 dígitos.
+- `dias_vencido`: dias de calendário de **Brasília** entre o vencimento
+  (`assinaturas.data_fim`) e hoje. Serve para o texto ("seu plano venceu há
+  uma semana").
+- **Nunca** vêm e-mail, plano nem valores.
+- `total_elegiveis` e `excluidos_por_pausa`: contagens, como em 4.8.
+
+#### Regra de "não renovou" e de onde ela vem
+
+`assinaturas` tem **uma linha por conta**: os webhooks fazem upsert por
+`user_id`. Quando o plano acaba, a linha fica de um destes jeitos:
+
+| como fica | quem grava | entra? |
+|---|---|---|
+| plano pago + `status = 'canceled'` | cron `cancelar-assinaturas-vencidas` (3 dias depois de `data_fim`), webhook de cancelamento da Pagar.me, cancelamento mantendo acesso | sim, quando `data_fim` já passou |
+| plano pago + `past_due` / `unpaid` | cobrança falhou (Pagar.me, Ticto, Hotmart) | sim, quando `data_fim` já passou |
+| plano pago + `active` com `data_fim` no passado | o cron ainda não rodou (carência de 3 dias) | sim. Por isso o padrão de `dias_vencido_min` é **3** |
+| `plano_tipo = 'free'` com `data_fim` | `cancel-subscription` (grava `data_fim` = agora) e `check-subscription` (regride para free e mantém `data_fim`) | sim |
+| `plano_tipo = 'demonstracao'` | cancelamento Ticto/Hotmart | **não**: é tratado como conta de teste (mesma regra de 4.8) |
+| `trial`, ou sem `data_fim` | — | não (sem vencimento conhecido) |
+
+"Plano pago" = os 8 de `PRECOS_CENTAVOS` (`_shared/planos-config.ts`):
+básico, intermediário, profissional e profissional ultra, mensal e anual.
+
+**Vencimento** = `assinaturas.data_fim`. Entra quem venceu entre
+`dias_vencido_min` e `dias_vencido_max` dias atrás (inclusive), em Brasília.
+
+**Já renovou ou voltou** (fica de fora), olhando o telefone inteiro:
+- alguma conta com o mesmo telefone tem **acesso pago hoje**: plano pago com
+  `data_fim` futura, ou `active`/`trialing` com `data_fim` vazia ou
+  `data_proxima_cobranca` futura; ou está numa **liberação temporária** do
+  admin (`liberacao_temp_id`);
+- a própria conta tem **PIX pago** no vencimento ou depois dele (pagou e o
+  plano ainda não foi atualizado).
+
+#### Quem entra (todas as regras)
+
+1. já pagou de verdade (mesmo critério de 4.8: PIX pago, cartão Pagar.me ou
+   notificação de assinatura com cobrança) e a conta não foi bloqueada pelo
+   admin. Cortesia liberada à mão fica de fora;
+2. não renovou (acima) e venceu dentro da janela;
+3. não é admin, conta de teste (`demonstracao`/`admin`), funcionário nem
+   gerente de filial;
+4. `profiles.celular` vira celular brasileiro válido;
+5. o telefone não pediu para sair (opt-out em `crm_leads`), e a conta não
+   está ligada a um lead que pediu;
+6. ninguém com esse telefone recebeu (`enviado`) **nesta** campanha;
+7. **pausa:** ninguém com esse telefone recebeu (`enviado`) em **qualquer
+   outra** campanha nos últimos `pausa_dias` dias. `falhou` não conta;
+8. com `exclui_respondeu_apos_dias`: o telefone não mandou mensagem para a
+   loja nesse prazo;
+9. com `segundo_contato: true`: o telefone recebeu (`enviado`) a
+   `campanha_anterior` há **pelo menos** `dias_apos_anterior` dias e **não
+   respondeu** depois disso (nenhuma mensagem de `entrada` do mesmo
+   telefone, nem `ultima_msg_lead_em`, depois do envio). Nesse modo a pausa
+   **ignora** a `campanha_anterior`, senão o segundo contato nunca sairia,
+   mas continua valendo para todas as outras. As regras 1 a 8 continuam
+   valendo, inclusive a janela de dias: quem estava perto de
+   `dias_vencido_max` no 1º contato pode ter saído dela.
+
+Um telefone é uma pessoa. As regras 5 a 9 valem para todas as contas com o
+mesmo número, e sai uma conta por número (a de menor `user_id`).
+
+Ordem estável: primeiro quem nunca falhou nesta campanha, depois quem já
+falhou. Dentro de cada grupo, quem venceu há **menos** dias vem primeiro (mais
+quente), e no empate, por `user_id`. Chamar de novo, sem registrar nada,
+devolve o **mesmo** lote.
+
+"Respondeu" depende de a captura (4.1) estar ligada **no mesmo número** que
+envia a reativação. Sem ela, ninguém aparece como tendo respondido, e o
+segundo contato sai para todos.
+
 ## 5. Workflows do n8n (fase 1)
 
 1. **Captura.** Evento de mensagem da Evolution, recebida e enviada:
@@ -456,6 +576,36 @@ Diferenças do card, de propósito:
    - só formatar os números e enviar ao WhatsApp do Adriel; não somar nem
      dividir nada no n8n. Em 500, repetir como na tabela da seção 2.
 
+9. **Reativação de ex-assinantes** (4.11; agendado, uma vez por dia):
+   - agendamento diário no fuso America/Sao_Paulo (ex.: 10h), **só em dia
+     útil** e em horário comercial;
+   - um nome de campanha por rodada e mês, o mesmo em todos os lotes dela
+     (ex.: `reativacao_1_2026_12`). Quem já recebeu essa campanha não volta;
+   - `POST reativacao_contato` com `limite` pequeno (15) e **um lote por
+     dia** no começo. O número que envia é o mesmo do atendimento, e muito
+     envio para quem não tem o número salvo leva a bloqueio na Evolution;
+   - para cada item, enviar pela Evolution com **intervalo aleatório de 30 a
+     90 s** entre uma mensagem e outra (nunca um intervalo fixo). Variar o
+     texto (2 ou 3 versões, com e sem `primeiro_nome`, que pode vir vazio);
+   - a mensagem termina com "Se não quiser mais receber, responda PARAR". A
+     captura (1) já trata o PARAR;
+   - **registrar logo depois de cada envio**: `POST contato_registrar` com a
+     **mesma** `campanha`, `enviado` ou `falhou`. Sem o registro, o próximo
+     pedido devolve as mesmas pessoas;
+   - parar o lote do dia quando 3 envios seguidos falharem (pode ser o número
+     bloqueado) e avisar o admin;
+   - **segundo contato**: outro workflow diário, `POST reativacao_contato`
+     com uma `campanha` nova (ex.: `reativacao_2_2026_12`), `segundo_contato:
+     true`, `campanha_anterior` = a do 1º contato e `dias_apos_anterior` 5.
+     Mesmo envio espaçado e mesmo `contato_registrar`, com a campanha
+     **nova**. Não fazer terceiro contato;
+   - recomendado: `exclui_respondeu_apos_dias` 7 nos dois, para não mandar
+     mensagem automática a quem está conversando com a loja;
+   - no fim, mandar ao admin só os números: enviados, falhas,
+     `total_elegiveis` e `excluidos_por_pausa`;
+   - teste: `user_ids` com 1 ou 2 contas conhecidas e uma `campanha` de teste
+     (`reativacao_teste`). As contas do teste entram na pausa.
+
 ## 6. Privacidade
 
 - Só admin lê (RLS + `has_role`), e a lista mostra o telefone mascarado.
@@ -467,5 +617,11 @@ Diferenças do card, de propósito:
   `pagantes_contato`, para quem tem o `x-crm-secret`. Os logs da função levam
   só contagens. A pesquisa vai para quem **já é cliente**. Vale conferir se a
   política de privacidade cobre esse contato (seção 10).
+- Reativação (4.11): mesma tabela e mesmos cuidados da pesquisa. A mensagem
+  vai para quem **já foi cliente pagante** e não renovou: é contato
+  comercial. A seção 10 da política de privacidade fala da pesquisa de
+  opinião com assinantes, **não** de mensagem de reativação para
+  ex-assinantes, e precisa ser atualizada antes do 1º envio. A resposta da
+  ação nunca traz e-mail, plano nem valores.
 - Texto sugerido para a política de privacidade:
   > "Quando você nos chama no WhatsApp, guardamos seu número, nome de perfil, o anúncio que originou a conversa e até as 30 últimas mensagens, para responder e medir nossos anúncios. As mensagens são apagadas 90 dias após o último contato. Responda PARAR a qualquer momento e não enviaremos mais mensagens; seu número fica registrado apenas para respeitar esse pedido."

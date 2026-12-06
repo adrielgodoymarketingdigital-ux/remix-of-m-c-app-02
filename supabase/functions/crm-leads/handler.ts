@@ -9,8 +9,8 @@
 // - A chave da Evolution e a da IA NÃO passam por aqui (ficam no n8n).
 
 import {
-  ehCelularBrasil, lerEnvelope, lerParamsPagantes, MAX_BYTES, maxItens, normalizarGastoMeta, normalizarMensagem,
-  normalizarRegistro, primeiroNome, RE_CAMPANHA, segredoConfere,
+  ehCelularBrasil, lerEnvelope, lerParamsPagantes, lerParamsReativacao, MAX_BYTES, maxItens, normalizarGastoMeta,
+  normalizarMensagem, normalizarRegistro, primeiroNome, RE_CAMPANHA, segredoConfere,
 } from "./contrato.ts";
 import { normalizarTelefone } from "./telefone.ts";
 import { montarRelatorioMarketing, periodoRelatorio } from "./relatorio.ts";
@@ -203,6 +203,45 @@ export function criarHandler(dep: Dependencias): (req: Request) => Promise<Respo
           const pausa = Number(banco?.excluidos_por_pausa ?? 0);
           log("[crm-leads] pagantes_contato", {
             limite: p.valor.limite, pausa_dias: p.valor.pausa_dias, filtro_ids: p.valor.user_ids?.length ?? 0,
+            itens: itens.length, total_elegiveis: total, excluidos_por_pausa: pausa, descartados,
+          });
+          return json(200, { ok: true, itens, total_elegiveis: total, excluidos_por_pausa: pausa });
+        }
+
+        case "reativacao_contato": {
+          // Lista de ex-assinantes para o n8n mandar a mensagem de reativação.
+          // Mesma saída de pagantes_contato + dias_vencido. A resposta leva
+          // nome e telefone (só para quem tem o x-crm-secret); o log, só contagens.
+          const p = lerParamsReativacao(env.params);
+          if (!p.ok) return json(400, { erro: p.erro });
+          const v = p.valor;
+          const banco = await chamar(db, "crm_reativacao_contato", {
+            p_campanha: v.campanha, p_limite: v.limite, p_pausa_dias: v.pausa_dias,
+            p_dias_vencido_min: v.dias_vencido_min, p_dias_vencido_max: v.dias_vencido_max,
+            p_segundo_contato: v.segundo_contato, p_campanha_anterior: v.campanha_anterior,
+            p_dias_apos_anterior: v.dias_apos_anterior, p_exclui_respondeu_apos_dias: v.exclui_respondeu_apos_dias,
+            p_user_ids: v.user_ids,
+          }) as { itens?: unknown[]; total_elegiveis?: unknown; excluidos_por_pausa?: unknown } | null;
+          const itens: { user_id: string; primeiro_nome: string; telefone: string; dias_vencido: number }[] = [];
+          let descartados = 0;
+          for (const it of Array.isArray(banco?.itens) ? banco.itens : []) {
+            const o = (typeof it === "object" && it !== null ? it : {}) as Record<string, unknown>;
+            // Defesa: o banco já filtra; aqui confere de novo telefone, id e dias.
+            if (typeof o.user_id !== "string" || !UUID.test(o.user_id) || typeof o.telefone !== "string" || !ehCelularBrasil(o.telefone)
+              || typeof o.dias_vencido !== "number" || !Number.isInteger(o.dias_vencido) || o.dias_vencido < 0 || o.dias_vencido > 365) {
+              descartados++;
+              continue;
+            }
+            itens.push({
+              user_id: o.user_id, primeiro_nome: primeiroNome(o.primeira_palavra), telefone: o.telefone, dias_vencido: o.dias_vencido,
+            });
+            if (itens.length >= v.limite) break;
+          }
+          const total = Number(banco?.total_elegiveis ?? 0);
+          const pausa = Number(banco?.excluidos_por_pausa ?? 0);
+          log("[crm-leads] reativacao_contato", {
+            limite: v.limite, pausa_dias: v.pausa_dias, dias_vencido_min: v.dias_vencido_min, dias_vencido_max: v.dias_vencido_max,
+            segundo_contato: v.segundo_contato, filtro_ids: v.user_ids?.length ?? 0,
             itens: itens.length, total_elegiveis: total, excluidos_por_pausa: pausa, descartados,
           });
           return json(200, { ok: true, itens, total_elegiveis: total, excluidos_por_pausa: pausa });

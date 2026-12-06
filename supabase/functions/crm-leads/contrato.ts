@@ -23,6 +23,7 @@ export const ACOES = [
   "pagantes_contato", // feedback: lista de pagantes elegíveis para uma campanha
   "contato_registrar",// feedback: quem recebeu / falhou
   "relatorio_marketing", // relatório semanal/mensal de cadastros e anúncios (só agregados)
+  "reativacao_contato", // reativação: lista de ex-assinantes elegíveis para uma campanha
 ] as const;
 export type Acao = typeof ACOES[number];
 
@@ -256,6 +257,76 @@ export function lerParamsPagantes(p: Record<string, unknown>): { ok: true; valor
     ids = [...new Set((p.user_ids as string[]).map((u) => u.toLowerCase()))];
   }
   return { ok: true, valor: { campanha: p.campanha, limite, pausa_dias: pausa, user_ids: ids } };
+}
+
+// ---------------------------------------------------------------------------
+// Reativação de ex-assinantes. Mesmas regras de crm_reativacao_contato (o
+// banco valida de novo). campanha, limite, pausa_dias e user_ids seguem
+// exatamente lerParamsPagantes (reaproveitada, sem mudança).
+// ---------------------------------------------------------------------------
+
+export const DIAS_VENCIDO_MIN_PADRAO = 3;
+export const DIAS_VENCIDO_MAX_PADRAO = 120;
+export const DIAS_APOS_ANTERIOR_PADRAO = 5;
+
+export interface ParamsReativacao extends ParamsPagantes {
+  dias_vencido_min: number;
+  dias_vencido_max: number;
+  segundo_contato: boolean;
+  /** Só no segundo contato (obrigatória nele); senão null. */
+  campanha_anterior: string | null;
+  dias_apos_anterior: number;
+  /** null = não exclui quem está conversando. */
+  exclui_respondeu_apos_dias: number | null;
+}
+
+export type ErroParamsReativacao =
+  | ErroParamsPagantes | "dias_vencido_min_invalido" | "dias_vencido_max_invalido" | "segundo_contato_invalido"
+  | "campanha_anterior_invalida" | "dias_apos_anterior_invalido" | "exclui_respondeu_apos_dias_invalido";
+
+const ausente = (v: unknown) => v === undefined || v === null;
+const inteiroEntre = (v: unknown, min: number, max: number): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+export function lerParamsReativacao(
+  p: Record<string, unknown>,
+): { ok: true; valor: ParamsReativacao } | { ok: false; erro: ErroParamsReativacao } {
+  const base = lerParamsPagantes(p);
+  if (!base.ok) return base;
+  const min = ausente(p.dias_vencido_min) ? DIAS_VENCIDO_MIN_PADRAO : p.dias_vencido_min;
+  if (!inteiroEntre(min, 0, 365)) return { ok: false, erro: "dias_vencido_min_invalido" };
+  const max = ausente(p.dias_vencido_max) ? DIAS_VENCIDO_MAX_PADRAO : p.dias_vencido_max;
+  if (!inteiroEntre(max, 1, 365) || max <= min) return { ok: false, erro: "dias_vencido_max_invalido" };
+  const segundo = ausente(p.segundo_contato) ? false : p.segundo_contato;
+  if (typeof segundo !== "boolean") return { ok: false, erro: "segundo_contato_invalido" };
+  let anterior: string | null = null;
+  let apos = DIAS_APOS_ANTERIOR_PADRAO;
+  if (segundo) {
+    if (typeof p.campanha_anterior !== "string" || !RE_CAMPANHA.test(p.campanha_anterior) || p.campanha_anterior === base.valor.campanha) {
+      return { ok: false, erro: "campanha_anterior_invalida" };
+    }
+    anterior = p.campanha_anterior;
+    if (!ausente(p.dias_apos_anterior)) {
+      if (!inteiroEntre(p.dias_apos_anterior, 2, 30)) return { ok: false, erro: "dias_apos_anterior_invalido" };
+      apos = p.dias_apos_anterior;
+    }
+  } else {
+    // Sem segundo contato, os campos dele não podem vir (evita achar que filtrou).
+    if (!ausente(p.campanha_anterior)) return { ok: false, erro: "campanha_anterior_invalida" };
+    if (!ausente(p.dias_apos_anterior)) return { ok: false, erro: "dias_apos_anterior_invalido" };
+  }
+  let conversa: number | null = null;
+  if (!ausente(p.exclui_respondeu_apos_dias)) {
+    if (!inteiroEntre(p.exclui_respondeu_apos_dias, 1, 90)) return { ok: false, erro: "exclui_respondeu_apos_dias_invalido" };
+    conversa = p.exclui_respondeu_apos_dias;
+  }
+  return {
+    ok: true,
+    valor: {
+      ...base.valor, dias_vencido_min: min, dias_vencido_max: max, segundo_contato: segundo,
+      campanha_anterior: anterior, dias_apos_anterior: apos, exclui_respondeu_apos_dias: conversa,
+    },
+  };
 }
 
 export interface RegistroContato { user_id: string; resultado: "enviado" | "falhou" }

@@ -363,6 +363,66 @@ Provas:
 PGLITE_DIR=/tmp/pg node scripts/crm-leads/teste-pglite-relatorio.mjs --mutantes   # as duas regras, rollback do mês; 13 dos 48 mutantes são da regra do mês
 ```
 
+## Reativação de ex-assinantes (n8n)
+
+Ação nova `reativacao_contato` da Edge Function `crm-leads` (contrato em
+`docs/crm-leads/CONTRATO.md`, 4.11 e 5.9). Devolve a lista de quem pagou de
+verdade, não renovou e venceu há 3 a 120 dias. O registro de quem recebeu é o
+`contato_registrar` de sempre, na mesma `crm_contato_campanha` da pesquisa de
+feedback: a pausa de 120 dias vale entre as duas.
+
+Migration `supabase/migrations/20261206120000_crm_reativacao_ex_assinantes.sql`
+(**aditiva, só leitura**):
+- cria só a função `crm_reativacao_contato` (SECURITY DEFINER, search_path
+  fixo, só `service_role`);
+- nenhuma tabela nova, nenhuma função ou tabela existente alterada, nenhum
+  dado gravado. Só **usa** `_crm_pagantes`, `_crm_profile_elegivel`,
+  `crm_normalizar_telefone`, `crm_leads`, `crm_lead_mensagens` e
+  `crm_contato_campanha`;
+- **depende da migration da pesquisa de feedback** (20261122130000). Sem
+  ela, a migration para com "Aplique antes…" e não cria nada.
+
+**Primeiro o SQL, depois a Edge Function.** Publicada antes do SQL, a ação nova
+responde 500 (`codigo: PGRST202`), e as outras ações continuam iguais.
+
+| # | Arquivo | Grava? | Depois, conferir |
+|---|---------|--------|------------------|
+| 1 | `scripts/crm-leads/reativacao-0-diagnostico.sql` (SQL Editor) | não | 1 linha. `ok_dependencias`, `ok_feedback_aplicado`, `ok_colunas` e `ok_funcao_ainda_nao_existe` = true. **Se algum der false, pare e me mande.** Anotar e me mandar as contagens e `status_plano_pagaram` (só números) |
+| 2 | `scripts/crm-leads/reativacao-1-aplicar.sql` (= a migration; SQL Editor, um bloco só) | cria 1 função | — |
+| 3 | `scripts/crm-leads/reativacao-2-verificacao.sql` | não | 1 linha, todas as `ok_*` = true. `info_total_elegiveis` igual ou um pouco menor que `elegiveis_telefones` do passo 1 |
+| 4 | publicar a Edge Function `crm-leads` (`supabase functions deploy crm-leads --no-verify-jwt`, nesta branch) | — | teste abaixo, que **não grava nada** |
+| 5 | teste no n8n: o fluxo 5.9 com `"campanha": "reativacao_teste"` e `"user_ids": [<1 ou 2 contas>]` | sim (1–2 linhas) | as mensagens chegaram; `feedback-2-quem-recebeu.sql` mostra `reativacao_teste` |
+| 6 | atualizar a política de privacidade (a seção 10 só cobre pesquisa com assinantes) | — | — |
+| 7 | ligar o workflow diário (sem `user_ids`) | sim | `feedback-2-quem-recebeu.sql` |
+
+Teste do passo 4 (só lê):
+```sh
+read -s CRM_N8N_SECRET   # cole o segredo e Enter
+curl -s -X POST https://<projeto>.supabase.co/functions/v1/crm-leads \
+  -H "x-crm-secret: $CRM_N8N_SECRET" -H 'Content-Type: application/json' \
+  -d '{"acao":"reativacao_contato","campanha":"conferencia","dias_vencido_min":30,"dias_vencido_max":30}' ; echo
+# esperado: {"erro":"dias_vencido_max_invalido"}
+curl -s -X POST https://<projeto>.supabase.co/functions/v1/crm-leads \
+  -H "x-crm-secret: $CRM_N8N_SECRET" -H 'Content-Type: application/json' \
+  -d '{"acao":"reativacao_contato","campanha":"conferencia","limite":1}' | jq '{total_elegiveis, excluidos_por_pausa, itens: (.itens | length)}'
+# esperado: total_elegiveis = info_total_elegiveis do passo 3; itens 1 (ou 0 se o total for 0)
+unset CRM_N8N_SECRET
+```
+(O `jq` mostra só as contagens, sem nome nem telefone na tela.)
+
+Rollback (**NÃO RODE, só em emergência**): desligue antes o workflow de
+reativação do n8n; depois `scripts/crm-leads/rollback-reativacao.sql`. Apaga
+só a função e **não apaga dado** (o registro de envios fica em
+`crm_contato_campanha`). Independe dos rollbacks das outras fases.
+
+Provas:
+```sh
+PGLITE_DIR=/tmp/pg node scripts/crm-leads/teste-pglite-reativacao.mjs --mutantes   # SQL: suíte + 43 mutantes
+deno test --no-check --allow-read scripts/testes-crm-leads/                         # inclui reativacaoContato.test.ts
+deno run --allow-read --allow-write --allow-run --allow-env scripts/testes-crm-leads/mutantes-reativacao.ts   # 32 mutantes (Edge)
+deno check supabase/functions/crm-leads/index.ts
+```
+
 ## Edge Function `crm-leads`: o que o Adriel faz
 
 Não foi publicada. Ordem: **depois** do passo 3 acima.
