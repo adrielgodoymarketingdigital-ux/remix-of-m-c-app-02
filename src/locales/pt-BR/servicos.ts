@@ -245,6 +245,10 @@ const servicos = {
       restaurada: "Sugestões padrão restauradas",
     },
   },
+  // OS simplificada: cartão de peças/produtos abaixo dos serviços.
+  osSimplificada: {
+    produtosPecas: "Produtos e Peças",
+  },
   // Retirada prevista da OS (campo no cadastro da OS e cartão de aviso global).
   retiradaOS: {
     titulo: "Retirada prevista",

@@ -25,7 +25,7 @@ import { SugestoesDefeito } from "./SugestoesDefeito";
 import { Loader2, User, Check } from "lucide-react";
 import { Cliente } from "@/types/cliente";
 import { Servico } from "@/types/servico";
-import { Checklist, AvariasOS } from "@/types/ordem-servico";
+import { Checklist, AvariasOS, ProdutoUtilizado } from "@/types/ordem-servico";
 import { encryptSenhaDesbloqueio } from "@/lib/password-encryption";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useEmpresa } from "@/contexts/EmpresaContext";
@@ -35,10 +35,13 @@ import { useEventTracking } from "@/hooks/useEventTracking";
 import { useEventDispatcher } from "@/hooks/useEventDispatcher";
 import { ChecklistDispositivo } from "./ChecklistDispositivo";
 import { SelecionadorServico } from "./SelecionadorServico";
+import { SelecionadorProduto } from "./SelecionadorProduto";
 import { CampoRetiradaPrevista } from "./retirada/CampoRetiradaPrevista";
 import { ESTADO_RETIRADA_VAZIO, camposRetiradaParaGravar, chavePreferenciaAvisos, retiradaIncompleta, type EstadoRetirada } from "@/lib/ordemServico/avisoRetirada";
 import { useTranslation } from "react-i18next";
-import { custoLinhaServico, lucroLinhaServico, valorLinhaServico, LinhaServicoOS } from "@/lib/ordemServico/totaisPecasOS";
+import { custoLinhaServico, lucroLinhaServico, LinhaServicoOS } from "@/lib/ordemServico/totaisPecasOS";
+import { calcularTotaisOSSimplificada, produtosUtilizadosParaGravar } from "@/lib/ordemServico/totaisOSSimplificada";
+import { baixarEstoqueNovaOS } from "@/lib/ordemServico/estoqueItensOS";
 import { ResumoFinanceiro } from "./ResumoFinanceiro";
 import { ComboboxComTextoLivre } from "./ordem-servico-wizard/ComboboxComTextoLivre";
 import { useCatalogoNaOS } from "./ordem-servico-wizard/useCatalogoNaOS";
@@ -82,6 +85,7 @@ interface FormDataSimplificada {
   observacoesInternas: string;
   checklistEntrada: Checklist;
   servicos: Servico[];
+  produtos: ProdutoUtilizado[];
   formaPagamento: string;
   desconto: number;
   valorEntrada: number;
@@ -110,6 +114,7 @@ const formDataInicial: FormDataSimplificada = {
   observacoesInternas: "",
   checklistEntrada: { entrada: {}, saida: {} },
   servicos: [],
+  produtos: [],
   formaPagamento: "",
   desconto: 0,
   valorEntrada: 0,
@@ -262,9 +267,15 @@ export const DialogOrdemServicoSimplificada = ({
     buscarClientes(valor, "cpf");
   };
 
-  // Serviço com peça repassada entra como mão de obra + custo da peça.
-  const totalServicos = formData.servicos.reduce((sum, s) => sum + valorLinhaServico(s), 0);
-  const total = Math.max(0, totalServicos - formData.desconto);
+  // Serviços (peça repassada = mão de obra + custo da peça) + peças/produtos − desconto,
+  // a mesma conta da OS completa. Sem produto, igual ao que era antes.
+  const { subtotal, total, entrada: entradaPaga, saldo } = calcularTotaisOSSimplificada({
+    servicos: formData.servicos,
+    produtos: formData.produtos,
+    desconto: formData.desconto,
+    mostrarEntrada: formData.mostrarEntrada,
+    valorEntrada: formData.valorEntrada,
+  });
 
   // Cascata Tipo → Marca → Modelo → Cor a partir do mesmo catálogo/lógica usados
   // na versão completa do wizard (EtapaDispositivo). Sem catálogo para o tipo,
@@ -354,17 +365,21 @@ export const DialogOrdemServicoSimplificada = ({
             peca_repassada: pecaRepassada || undefined,
           };
         }),
+        // Mesmo formato da OS completa; OS só com serviço não ganha a chave (igual a antes).
+        produtos_utilizados: formData.produtos.length > 0
+          ? produtosUtilizadosParaGravar(formData.produtos)
+          : undefined,
         observacoes_internas: formData.observacoesInternas || undefined,
       };
 
-      if (totalServicos > 0 || formData.formaPagamento || formData.desconto > 0) {
+      if (subtotal > 0 || formData.formaPagamento || formData.desconto > 0) {
         avariasData.dados_pagamento = {
           forma: (formData.formaPagamento as any) || undefined,
           desconto: formData.desconto,
-          subtotal: totalServicos,
+          subtotal,
           total,
-          entrada: formData.mostrarEntrada ? formData.valorEntrada : 0,
-          saldo: formData.mostrarEntrada ? Math.max(0, total - formData.valorEntrada) : total,
+          entrada: entradaPaga,
+          saldo,
         };
       }
 
@@ -398,8 +413,16 @@ export const DialogOrdemServicoSimplificada = ({
         }])
       );
 
+      // Baixa de estoque + linha "utilizado na OS", igual à criação na OS completa
+      // (estoque lido do banco na hora; estoque zero não bloqueia).
+      if (formData.produtos.length > 0) {
+        await baixarEstoqueNovaOS(
+          { userId: effectiveUserId, numeroOS, clienteId, formaPagamento: formData.formaPagamento },
+          formData.produtos,
+        );
+      }
+
       if (total > 0) {
-        const entradaPaga = formData.mostrarEntrada ? formData.valorEntrada : 0;
         await criarContaAReceberOS({
           numeroOS,
           clienteId,
@@ -843,9 +866,23 @@ export const DialogOrdemServicoSimplificada = ({
             </CardContent>
           </Card>
 
+          {/* Peças e Produtos */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">{t("osSimplificada.produtosPecas")}</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <SelecionadorProduto
+                value={formData.produtos}
+                onChange={(produtos) => setFormData((atual) => ({ ...atual, produtos }))}
+              />
+            </CardContent>
+          </Card>
+
           {/* Resumo Financeiro */}
           <ResumoFinanceiro
             servicos={formData.servicos}
+            produtos={formData.produtos}
             formaPagamento={formData.formaPagamento}
             onFormaPagamentoChange={(forma) => setFormData({ ...formData, formaPagamento: forma })}
             desconto={formData.desconto}

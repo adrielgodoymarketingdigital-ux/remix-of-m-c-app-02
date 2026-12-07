@@ -230,6 +230,10 @@ const servicos: Traducao<typeof servicosPtBR> = {
       restaurada: "Sugerencias predeterminadas restauradas",
     },
   },
+  // OS simplificada: cartão de peças/produtos abaixo dos serviços.
+  osSimplificada: {
+    produtosPecas: "Productos y repuestos",
+  },
   retiradaOS: {
     titulo: "Retiro previsto",
     subtitulo: "Opcional. El sistema avisa cerca de la hora acordada con el cliente.",
