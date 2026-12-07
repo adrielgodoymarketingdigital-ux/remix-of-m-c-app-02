@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,6 +16,14 @@ import { cn } from "@/lib/utils";
 import { DialogCadastroProduto } from "@/components/produtos/DialogCadastroProduto";
 import { FormularioProduto } from "@/types/produto";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { supabase } from "@/integrations/supabase/client";
+import { carregarComRenovacaoDeSessao, deveRecarregarAoAbrir } from "@/lib/produtos/carregamentoItens";
+
+// Mesmo padrão de useAssinatura/useVerificacaoAcesso: renova e confere se voltou sessão.
+const renovarSessao = async (): Promise<boolean> => {
+  const { data, error } = await supabase.auth.refreshSession();
+  return !!data.session && !error;
+};
 
 interface SelecionadorProdutoProps {
   value: ProdutoUtilizado[];
@@ -23,15 +31,37 @@ interface SelecionadorProdutoProps {
 }
 
 export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProps) => {
-  const { items, loading, carregarTodos, criar, criarProdutoComVariacoes } = useProdutos();
+  const { items, loading, erroCarregamento, carregarTodos, criar, criarProdutoComVariacoes } = useProdutos();
   const [open, setOpen] = useState(false);
   const [itemSelecionado, setItemSelecionado] = useState("");
   const [dialogCadastroOpen, setDialogCadastroOpen] = useState(false);
+  // Cobre o intervalo entre a 1ª falha por sessão e a 2ª tentativa (renovando a sessão).
+  const [renovando, setRenovando] = useState(false);
+
+  // Carrega a lista; erro de sessão renova a sessão e tenta mais uma vez.
+  const carregar = useCallback(async () => {
+    setRenovando(true);
+    try {
+      await carregarComRenovacaoDeSessao(carregarTodos, renovarSessao);
+    } finally {
+      setRenovando(false);
+    }
+  }, [carregarTodos]);
 
   // Carregar produtos/peças ao montar o componente
   useEffect(() => {
-    carregarTodos();
-  }, [carregarTodos]);
+    carregar();
+  }, [carregar]);
+
+  const carregandoLista = loading || renovando;
+
+  // Abrir a lista depois de uma carga que falhou (ou que não trouxe nada) busca de novo.
+  const handleOpenChange = (aberto: boolean) => {
+    setOpen(aberto);
+    if (aberto && deveRecarregarAoAbrir({ totalItens: items.length, comErro: !!erroCarregamento, carregando: carregandoLista })) {
+      carregar();
+    }
+  };
 
   const handleCriarProduto = async (dados: FormularioProduto): Promise<boolean> => {
     const result = await criar(dados);
@@ -117,7 +147,7 @@ export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProp
               <TooltipContent>Cadastrar novo produto/peça</TooltipContent>
             </Tooltip>
           </div>
-          <Popover open={open} onOpenChange={setOpen}>
+          <Popover open={open} onOpenChange={handleOpenChange}>
             <PopoverTrigger asChild>
               <Button
                 variant="outline"
@@ -134,7 +164,18 @@ export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProp
               <Command>
                 <CommandInput placeholder="Buscar produto ou peça..." />
                 <CommandList>
-                  <CommandEmpty>Nenhum produto ou peça encontrado.</CommandEmpty>
+                  {erroCarregamento && !carregandoLista ? (
+                    <div className="flex flex-col items-center gap-3 px-4 py-6 text-center text-sm">
+                      <p>Não foi possível carregar os produtos.</p>
+                      <Button type="button" size="sm" variant="outline" className="h-11 sm:h-9" onClick={() => carregar()}>
+                        Tentar de novo
+                      </Button>
+                    </div>
+                  ) : carregandoLista && items.length === 0 ? (
+                    <div className="py-6 text-center text-sm text-muted-foreground">Carregando...</div>
+                  ) : (
+                    <CommandEmpty>Nenhum produto ou peça encontrado.</CommandEmpty>
+                  )}
                   <CommandGroup>
                     {itensDisponiveis.map((item) => (
                       <CommandItem

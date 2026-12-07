@@ -6,6 +6,8 @@ import { useFuncionarioPermissoes } from './useFuncionarioPermissoes';
 import { useAssinatura } from './useAssinatura';
 import { useIdentidade } from './useResolvedUserId';
 import { montarEntradaEstoque, mensagemSucessoEntrada, traduzirErroEntradaEstoque, type CamposEntradaEstoque } from '@/lib/estoque/montarEntradaEstoque';
+import { withRetry } from '@/lib/supabase-retry';
+import { criarControleRequisicao, type ResultadoCarregarTodos } from '@/lib/produtos/carregamentoItens';
 import { executarConversaoTipo, renomearVariacao as renomearVariacaoCore, adicionarVariacaoAoGrupo as adicionarVariacaoAoGrupoCore, removerDoGrupo as removerDoGrupoCore } from '@/lib/produtos/conversaoTipo';
 
 /** Dados opcionais da compra numa reposição (tela Repor Estoque). */
@@ -14,21 +16,30 @@ export type DadosCompraEntrada = Omit<CamposEntradaEstoque, 'tipo' | 'itemId' | 
 export const useProdutos = () => {
   const [items, setItems] = useState<ItemEstoque[]>([]);
   const [loading, setLoading] = useState(false);
+  // Erro da última carga da lista (null = ok). Só o SelecionadorProduto da OS usa;
+  // as outras telas ignoram e seguem com o toast de sempre.
+  const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
+  // Só a chamada mais recente de carregarTodos grava items/loading/erro: uma
+  // resposta antiga que chega por último não sobrescreve a nova.
+  const [controleRequisicao] = useState(criarControleRequisicao);
   const { lojaUserId, podeSincronizarProdutos, isFuncionario } = useFuncionarioPermissoes();
   const { podeCadastrarProduto, limites } = useAssinatura();
   const { userId: resolvedUserId, empresaId: empresaFiltro, carregando: identidadeCarregando, isFilial } = useIdentidade();
 
-  const carregarTodos = useCallback(async () => {
-    if (identidadeCarregando) return;
+  const carregarTodos = useCallback(async (): Promise<ResultadoCarregarTodos> => {
+    if (identidadeCarregando) return { status: 'ignorado' };
+    const ehAtual = controleRequisicao.iniciar();
     setLoading(true);
+    setErroCarregamento(null);
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const user = session?.user;
       if (!user) {
-        setLoading(false);
-        return;
+        if (!ehAtual()) return { status: 'ignorado' };
+        setErroCarregamento('Sessão não encontrada');
+        return { status: 'sem_sessao' };
       }
 
       const userId = resolvedUserId ?? user.id;
@@ -62,17 +73,24 @@ export const useProdutos = () => {
         return linhas;
       };
 
+      // Chamada já substituída por outra mais nova: não consulta nem repete mais (null).
+      const resultado = await withRetry(async () => {
+        if (!ehAtual()) return null;
+        return Promise.all([
+          carregarPaginado('produtos'),
+          carregarPaginado('pecas'),
+          supabase.from('fornecedores').select('id, nome').eq('user_id', userId),
+          supabase.from('categorias_produtos').select('id, nome, cor').eq('user_id', userId)
+        ]);
+      }, 'useProdutos.carregarTodos', 3); // 1 + até 2 novas tentativas (1s, 2s); erro de sessão não repete
+
+      if (!resultado || !ehAtual()) return { status: 'ignorado' };
       const [
         produtos,
         pecas,
         { data: fornecedoresData },
         { data: categoriasData }
-      ] = await Promise.all([
-        carregarPaginado('produtos'),
-        carregarPaginado('pecas'),
-        supabase.from('fornecedores').select('id, nome').eq('user_id', userId),
-        supabase.from('categorias_produtos').select('id, nome, cor').eq('user_id', userId)
-      ]);
+      ] = resultado;
 
       console.log('[useProdutos] produtos retornados:', produtos?.length, '| pecas retornadas:', pecas?.length);
 
@@ -119,17 +137,23 @@ export const useProdutos = () => {
       );
 
       setItems(todosItems);
+      return { status: 'ok', total: todosItems.length };
     } catch (error: any) {
       console.error('Erro ao carregar itens:', error);
-      if (!error?.message?.includes("Auth") && !error?.message?.includes("JWT") && !error?.message?.includes("refresh_token")) {
+      if (!ehAtual()) return { status: 'ignorado' };
+      const erroSessao = !!(error?.message?.includes("Auth") || error?.message?.includes("JWT") || error?.message?.includes("refresh_token"));
+      if (!erroSessao) {
         toast.error('Erro ao carregar itens', {
           description: error.message
         });
       }
+      const mensagem = String(error?.message || 'Erro ao carregar itens');
+      setErroCarregamento(mensagem);
+      return { status: 'erro', erroSessao, mensagem };
     } finally {
-      setLoading(false);
+      if (ehAtual()) setLoading(false);
     }
-  }, [resolvedUserId, empresaFiltro, identidadeCarregando, lojaUserId, podeSincronizarProdutos, isFuncionario]);
+  }, [resolvedUserId, empresaFiltro, identidadeCarregando, lojaUserId, podeSincronizarProdutos, isFuncionario, controleRequisicao]);
 
   const criar = useCallback(async (dados: FormularioProduto) => {
     try {
@@ -1043,6 +1067,7 @@ export const useProdutos = () => {
   return {
     items,
     loading,
+    erroCarregamento,
     carregarTodos,
     criar,
     atualizar,
