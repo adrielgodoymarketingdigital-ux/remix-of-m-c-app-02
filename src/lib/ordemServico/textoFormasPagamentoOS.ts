@@ -1,13 +1,19 @@
 /**
- * Texto da forma de pagamento da OS nas impressões e no detalhe do Extrato
- * (Fase 3 do pagamento em duas formas). Lógica pura, sem React e sem banco.
+ * Texto da forma de pagamento da OS nas impressões e no detalhe do Extrato.
+ * Lógica pura, sem React e sem banco.
  *
- * - OS SEM 2ª forma: as impressões continuam com exatamente o que mostravam antes
- *   (ordens_servico.forma_pagamento cru, byte a byte). Nada muda.
- * - OS COM 2ª forma: "R$ 70,00 em Dinheiro + R$ 50,00 em PIX". Os valores são a
- *   divisão do SALDO (total − entrada) feita por fatiasDoSaldoOS, a mesma regra do
- *   caixa e das contas; a entrada não entra no texto. Os nomes vêm de
- *   nomeFormaPagamento (o mesmo do PDV e do Extrato: "PIX", "Dinheiro"...).
+ * - Nomes sempre amigáveis (nomeFormaPagamento: "PIX", "Dinheiro", "Crédito Parcelado"...),
+ *   com 1 ou 2 formas.
+ * - OS de 1 forma sem entrada: só o nome da forma (ordens_servico.forma_pagamento), como
+ *   antes, mas com o nome amigável no lugar do código.
+ * - OS com 2ª forma: "R$ 70,00 em Dinheiro + R$ 50,00 em PIX" (divisão do SALDO feita por
+ *   fatiasDoSaldoOS, a mesma regra do caixa e das contas).
+ * - OS com entrada (avarias.dados_pagamento.entrada > 0): a entrada vem primeiro, como uma
+ *   parte, para a soma bater com o TOTAL impresso (ordem.total):
+ *   "Entrada R$ 50,00 em PIX + R$ 70,00 em Dinheiro". A forma da entrada é a gravada em
+ *   avarias.dados_pagamento.forma_pagamento_entrada; sem ela (OS Simplificada, OS antiga),
+ *   sai "Entrada R$ 50,00" sem forma. Se a soma das partes não fechar ao centavo com o
+ *   total, volta ao texto sem entrada e registra console.warn.
  */
 import { nomeFormaPagamento } from "@/lib/formaPagamento";
 import {
@@ -17,6 +23,11 @@ import {
   saldoNominalOS,
   type OrdemPagamentoLike,
 } from "@/lib/ordemServico/pagamentoOS";
+
+/** OrdemPagamentoLike + a forma da entrada (avarias.dados_pagamento.forma_pagamento_entrada). */
+export type OrdemTextoPagamentoLike = OrdemPagamentoLike & {
+  avarias?: { dados_pagamento?: { forma_pagamento_entrada?: string | null } | null } | null;
+};
 
 export type FormatarMoeda = (valor: number) => string;
 
@@ -44,18 +55,74 @@ export function fatiasRotuladasOS(ordem: OrdemPagamentoLike | null | undefined):
   }));
 }
 
+export interface EntradaOS {
+  valor: number;
+  /** Código gravado (forma_pagamento_entrada) ou null quando não foi guardado. */
+  forma: string | null;
+  /** Nome amigável da forma, ou null quando a forma não foi guardada. */
+  nome: string | null;
+}
+
+/** Entrada (sinal) da OS, ou null quando não há (zero, negativa, inválida ou ausente). */
+export function entradaDaOS(ordem: OrdemTextoPagamentoLike | null | undefined): EntradaOS | null {
+  const dados = ordem?.avarias?.dados_pagamento;
+  const valor = Number(dados?.entrada ?? 0);
+  if (!Number.isFinite(valor) || !(valor > 0)) return null;
+  const forma = dados?.forma_pagamento_entrada || null;
+  return { valor, forma, nome: forma ? nomeFormaPagamento(forma) : null };
+}
+
+const centavos = (valor: number) => Math.round(valor * 100);
+
+const ROTULO_ENTRADA = "Entrada";
+
 /**
- * Linhas da forma de pagamento para impressão estreita (cupom 80 mm):
- * - sem 2ª forma: [forma_pagamento cru] (ou [] sem forma), como antes;
- * - com 2ª forma: ["R$ 70,00 em Dinheiro", "+ R$ 50,00 em PIX"].
+ * Cupom 80 mm: com 2 formas ou com entrada, o título fica sozinho na linha e cada parte
+ * vai embaixo, na largura toda (ao lado do título não cabe). 1 forma: ao lado do título.
+ */
+export function formasPagamentoEmBlocoOS(linhas: readonly string[]): boolean {
+  return linhas.length > 1 || (linhas[0] ?? "").startsWith(`${ROTULO_ENTRADA} `);
+}
+
+/** Linhas sem a entrada: o nome da forma única, ou a divisão do saldo em duas formas. */
+function linhasSemEntrada(ordem: OrdemTextoPagamentoLike | null | undefined, formatar: FormatarMoeda): string[] {
+  const fatias = fatiasRotuladasOS(ordem);
+  if (!fatias) return ordem?.forma_pagamento ? [nomeFormaPagamento(ordem.forma_pagamento)] : [];
+  return fatias.map((f, i) => `${i > 0 ? "+ " : ""}${formatar(f.valor)} em ${f.nome}`);
+}
+
+/**
+ * Linhas da forma de pagamento, uma parte por linha (cupom 80 mm e PDF térmico):
+ * - 1 forma: ["PIX"] (ou [] sem forma: o bloco continua escondido);
+ * - 2 formas: ["R$ 70,00 em Dinheiro", "+ R$ 50,00 em PIX"];
+ * - com entrada: ["Entrada R$ 50,00 em PIX", "+ R$ 70,00 em Dinheiro"] (as partes somam o total).
  */
 export function linhasFormasPagamentoOS(
-  ordem: OrdemPagamentoLike | null | undefined,
+  ordem: OrdemTextoPagamentoLike | null | undefined,
   formatar: FormatarMoeda = formatarPadrao,
 ): string[] {
-  const fatias = fatiasRotuladasOS(ordem);
-  if (!fatias) return ordem?.forma_pagamento ? [ordem.forma_pagamento] : [];
-  return fatias.map((f, i) => `${i > 0 ? "+ " : ""}${formatar(f.valor)} em ${f.nome}`);
+  const semEntrada = linhasSemEntrada(ordem, formatar);
+  const entrada = entradaDaOS(ordem);
+  if (semEntrada.length === 0 || !entrada) return semEntrada;
+
+  // Saldo = total − entrada, dividido como sempre (fatiasDoSaldoOS). Parte zerada (OS toda
+  // paga na entrada) não aparece: não soma nada e só confundiria.
+  const saldo = fatiasDoSaldoOS(formaDoSaldoOS(ordem), saldoNominalOS(ordem), lerSegundaFormaOS(ordem))
+    .filter((f) => centavos(f.valor) > 0);
+  const totalImpresso = Math.max(0, Number(ordem?.total ?? 0) || 0);
+  const soma = centavos(entrada.valor) + saldo.reduce((s, f) => s + centavos(f.valor), 0);
+  if (soma !== centavos(totalImpresso)) {
+    console.warn("[textoFormasPagamentoOS] entrada + saldo não fecham com o total; texto sem a entrada", {
+      total: totalImpresso,
+      entrada: entrada.valor,
+      partes: saldo.map((f) => f.valor),
+    });
+    return semEntrada;
+  }
+  return [
+    `${ROTULO_ENTRADA} ${formatar(entrada.valor)}${entrada.nome ? ` em ${entrada.nome}` : ""}`,
+    ...saldo.map((f) => `+ ${formatar(f.valor)} em ${nomeFormaPagamento(f.forma)}`),
+  ];
 }
 
 /**
@@ -63,7 +130,7 @@ export function linhasFormasPagamentoOS(
  * null = não há o que mostrar (as impressões escondem o bloco, como antes).
  */
 export function textoFormasPagamentoOS(
-  ordem: OrdemPagamentoLike | null | undefined,
+  ordem: OrdemTextoPagamentoLike | null | undefined,
   formatar: FormatarMoeda = formatarPadrao,
 ): string | null {
   const linhas = linhasFormasPagamentoOS(ordem, formatar);

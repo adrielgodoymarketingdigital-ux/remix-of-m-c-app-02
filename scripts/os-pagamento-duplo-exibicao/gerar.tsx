@@ -1,5 +1,6 @@
 // Gera as impressões da OS com dados FICTÍCIOS (sem banco, sem rede) para a prova
-// da Fase 3 do pagamento em duas formas (texto da forma nas impressões).
+// do texto da forma de pagamento nas impressões (Fase 3 do pagamento em duas formas e
+// fix "nome da forma de pagamento e entrada").
 // Empacotado pelo run.sh (esbuild) duas vezes: com o src da origin/main e com o de agora.
 //
 //   node gerar.mjs <pasta-saida>
@@ -9,11 +10,15 @@
 //        jspdf.json                páginas de cada PDF (ou o erro)
 //
 // OS (pagamento):
-//   uma          1 forma (dinheiro)                         → tem de sair IDÊNTICA
-//   uma-pix      1 forma (pix, cru como sempre)             → tem de sair IDÊNTICA
-//   duas         120 = 70 dinheiro + 50 pix
-//   entrada      total 200, entrada 80; saldo 120 = 70 dinheiro + 50 pix
-//   longa        99.999,99 = 50.000,00 crédito parcelado + 49.999,99 a prazo (pior largura)
+//   uma                1 forma (dinheiro)              → só a linha da forma muda (dinheiro → Dinheiro)
+//   uma-pix            1 forma (pix)                   → só a linha da forma muda (pix → PIX)
+//   duas               120 = 70 dinheiro + 50 pix
+//   entrada            total 200, entrada 80 pix; saldo 120 = 70 dinheiro + 50 pix
+//   entrada-uma        total 120, entrada 50 pix; saldo 70 dinheiro
+//   entrada-sem-forma  total 120, entrada 50 SEM forma gravada (OS Simplificada); saldo 70 pix
+//   longa              99.999,99 = 50.000,00 crédito parcelado + 49.999,99 a prazo
+//   longa-entrada      199.999,98 = entrada 99.999,99 crédito parcelado + 50.000,00 crédito parcelado
+//                      + 49.999,99 a prazo (pior largura)
 // Densidade: n itens (serviços + peças) de 0 a 40, termo longo — atravessa o limite da folha.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -90,14 +95,21 @@ interface Pagamento {
   total: number;
   forma: string;
   entrada?: number;
+  formaEntrada?: string;
   segunda?: { forma: string; valor: number };
 }
 const PAGAMENTOS: Record<string, Pagamento> = {
   uma: { total: 120, forma: "dinheiro" },
   "uma-pix": { total: 120, forma: "pix" },
   duas: { total: 120, forma: "dinheiro", segunda: { forma: "pix", valor: 50 } },
-  entrada: { total: 200, forma: "dinheiro", entrada: 80, segunda: { forma: "pix", valor: 50 } },
+  entrada: { total: 200, forma: "dinheiro", entrada: 80, formaEntrada: "pix", segunda: { forma: "pix", valor: 50 } },
+  "entrada-uma": { total: 120, forma: "dinheiro", entrada: 50, formaEntrada: "pix" },
+  "entrada-sem-forma": { total: 120, forma: "pix", entrada: 50 },
   longa: { total: 99999.99, forma: "credito_parcelado", segunda: { forma: "a_prazo", valor: 49999.99 } },
+  "longa-entrada": {
+    total: 199999.98, forma: "credito_parcelado", entrada: 99999.99, formaEntrada: "credito_parcelado",
+    segunda: { forma: "a_prazo", valor: 49999.99 },
+  },
 };
 
 function ordem(p: Pagamento, itens: number): OrdemServico {
@@ -110,6 +122,7 @@ function ordem(p: Pagamento, itens: number): OrdemServico {
     dados_pagamento: {
       forma: p.forma, desconto: 0, subtotal: p.total, total: p.total,
       ...(p.entrada ? { entrada: p.entrada, saldo: p.total - p.entrada } : {}),
+      ...(p.formaEntrada ? { forma_pagamento_entrada: p.formaEntrada } : {}),
       ...(p.segunda ? { segunda_forma: p.segunda.forma, valor_segunda_forma: p.segunda.valor } : {}),
       ...(p.forma === "credito_parcelado" ? { parcelas: 3 } : {}),
     },

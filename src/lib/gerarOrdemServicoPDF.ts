@@ -1570,7 +1570,7 @@ export async function gerarOrdemServicoCupom80mmPDF(
     }
 
     // ===== FORMA DE PAGAMENTO =====
-    // Sem 2ª forma: [forma_pagamento cru], como antes. Com 2ª forma: uma linha por forma.
+    // 1 forma: [nome da forma]. 2 formas e/ou entrada: uma linha por parte (a entrada primeiro).
     const linhasFormaPagamento = linhasFormasPagamentoOS(ordem, formatarMoeda);
     if (mostrar('mostrar_forma_pagamento', true) && linhasFormaPagamento.length > 0) {
       tituloSecao('Pagamento');

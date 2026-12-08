@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Prova da Fase 3 do pagamento da OS em duas formas (texto da forma nas impressões), dados fictícios,
-# sem banco e sem rede:
+# Prova do texto da forma de pagamento nas impressões da OS (Fase 3 do pagamento em duas formas e
+# fix "nome da forma de pagamento e entrada"), dados fictícios, sem banco e sem rede:
 #   1. gera as impressões (A4 Padrão, Tech, Personalizado n0-n3, cupom 80 mm, OSPrintLayout e os PDFs do jsPDF)
 #      com o src de REF_ANTES e com o src atual;
 #   2. mede no Chrome (mídia de impressão; desktop, Android e cupom 80 mm) e imprime em PDF contando as folhas;
-#   3. compara (comparar.mjs): sai com erro se a OS de uma forma mudar, se alguma impressão ganhar folha
-#      ou se o cupom passar de 1 folha.
+#   3. compara (comparar.mjs): sai com erro se a OS de uma forma mudar além da linha da forma (ou de altura),
+#      se alguma impressão ganhar folha ou se o cupom passar de 1 folha / da largura.
 # Uso: bash scripts/os-pagamento-duplo-exibicao/run.sh [pasta-de-saída]
 #   REF_ANTES=<commit> (padrão origin/main)   PLAYWRIGHT_PATH=<.../node_modules/playwright>   CHROME_PATH=<chrome>
 set -euo pipefail
