@@ -165,15 +165,13 @@ export default function Extrato() {
   useEffect(() => {
     if (identidadeCarregando || !filtro.dataInicio || !filtro.dataFim) return;
     carregarResumo(filtro);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identidadeCarregando, filtro.dataInicio, filtro.dataFim]);
+  }, [identidadeCarregando, carregarResumo, filtro.dataInicio, filtro.dataFim]);
 
   // O filtro "Só PDV" restringe só a lista; os cards continuam com o total do período.
   useEffect(() => {
     if (identidadeCarregando || !filtro.dataInicio || !filtro.dataFim) return;
     carregarLista(filtro, 0, origensLista);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identidadeCarregando, filtro.dataInicio, filtro.dataFim, somentePDV]);
+  }, [identidadeCarregando, carregarLista, filtro.dataInicio, filtro.dataFim, somentePDV]);
 
   return (
     <AppLayout>
