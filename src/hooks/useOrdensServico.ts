@@ -18,7 +18,7 @@ import { filtrarOSPorBusca } from "@/lib/ordemServico/buscaListaOS";
 import { buscarResumoAdicionaisLoja, precarregarDispositivosAdicionaisOS } from "./useOsDispositivosAdicionais";
 import { empresaIdHerdado } from "@/lib/multiempresas/resolverLojaGravacao";
 import { registrarParteAPrazoContaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
-import { lerSegundaFormaOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
+import { fatiasQuitacaoEntregaOS, lerSegundaFormaOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
 import { consultarComSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 
 export interface OrdemServico {
@@ -705,6 +705,8 @@ export const useOrdensServico = (mostrarOsFiliais = false) => {
               modo: "quitar",
               dataRecebimento: dataRecebimentoFinal,
               formaPagamento: formaPagamento ?? null,
+              // Duas formas pagas (nada a prazo): uma linha por forma; uma forma → undefined.
+              fatiasPagamento: fatiasQuitacaoEntregaOS(planoDuasFormas),
               camposConta: { data: dataRecebimentoFinal },
               novaConta: {
                 nome: `OS ${ordem.numero_os} - ${ordem.cliente?.nome || 'Cliente'}`,

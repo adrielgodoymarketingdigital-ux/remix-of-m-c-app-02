@@ -228,6 +228,18 @@ export function planejarRecebimentoEntregaOS(ordem: OrdemPagamentoLike): PlanoRe
   };
 }
 
+/**
+ * Fatias para a quitação da conta na entrega (quitarContaReceberDaOS): só OS em
+ * duas formas sem parte a prazo. Uma forma, ou parte a prazo (essa vai por
+ * registrarParteAPrazoContaOS) → undefined, e a quitação segue com uma forma.
+ */
+export function fatiasQuitacaoEntregaOS(
+  plano: PlanoRecebimentoEntregaOS | null | undefined,
+): FatiaPagamentoOS[] | undefined {
+  if (!plano || plano.modo !== "quitar" || plano.fatias.length < 2) return undefined;
+  return plano.fatias;
+}
+
 // ── Taxa de cartão por fatia (Fase 2 liga na tela) ──────────────────────────
 
 export interface FatiaCartaoEntrada extends FatiaPagamentoOS {

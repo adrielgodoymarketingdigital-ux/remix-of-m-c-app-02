@@ -40,7 +40,7 @@ import {
   validarEstadoPagamentoDuploOS,
   type EstadoPagamentoDuploOS,
 } from "@/lib/ordemServico/pagamentoDuploTelaOS";
-import { lerSegundaFormaOS, montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
+import { fatiasQuitacaoEntregaOS, lerSegundaFormaOS, montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
 import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import type { OrdemParaCaixa } from "@/lib/caixa/servicosCaixa";
 import { aplicarEscolhaFotosDoBanco } from "@/lib/acompanhamento/fotosAcompanhamento";
@@ -341,6 +341,9 @@ export const DialogAssinaturaSaida = ({
             avarias: novasAvarias as unknown as Parameters<typeof planejarRecebimentoEntregaOS>[0]["avarias"],
           })
         : null;
+      // Duas formas pagas na entrega (nada a prazo): uma linha de pagamento por
+      // forma no histórico da conta. Uma forma → undefined (quitação de sempre).
+      const fatiasQuitacao = fatiasQuitacaoEntregaOS(planoDuasFormas);
 
       // Baixa da conta a receber: se ela já foi recebida em Contas, nada muda
       // (antes a busca só via 'pendente' e nascia uma 2ª conta "recebido").
@@ -405,6 +408,7 @@ export const DialogAssinaturaSaida = ({
             modo: "quitar",
             dataRecebimento,
             formaPagamento: formaSelecionadaFinal,
+            fatiasPagamento: fatiasQuitacao,
             camposConta: { data: dataRecebimento, forma_pagamento: formaSelecionadaFinal },
             novaConta: {
               nome: `OS ${ordem.numero_os} - ${ordem.cliente?.nome || ""}`.trim(),
@@ -434,6 +438,7 @@ export const DialogAssinaturaSaida = ({
             modo: "quitar",
             dataRecebimento,
             formaPagamento: formaSelecionada || null,
+            fatiasPagamento: fatiasQuitacao,
             camposConta: { data: dataRecebimento },
             novaConta: {
               nome: `OS ${ordem.numero_os} - ${ordem.cliente?.nome || ""}`.trim(),

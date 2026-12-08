@@ -3,6 +3,8 @@
 // o rateio compartilhado com o PDV e a leitura das colunas antes/depois da migration.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
+  FORMAS_A_PRAZO_OS,
+  fatiasQuitacaoEntregaOS,
   contaTaxaJaLancada,
   distribuirRecebidoNasFatias,
   fatiasDoSaldoOS,
@@ -25,6 +27,7 @@ import {
 import { agruparVendasPorFormaPagamento, ratearDuasFormas, type VendaFormaPagamento } from "../../src/lib/formaPagamento.ts";
 import { agruparVendasPorFormaPagamento as agruparMain } from "./referencia/formaPagamentoOrigemMain.ts";
 import type { TaxaBandeira } from "../../src/lib/ordemServico/taxaCartaoSaida.ts";
+import { fatiasDaQuitacaoOS, FORMAS_A_PRAZO_QUITACAO } from "../../src/lib/ordemServico/quitarContaReceberDaOS.core.ts";
 
 // ── rateio do PDV (extraído para ratearDuasFormas) ────────────────────────────
 Deno.test("PDV: agruparVendasPorFormaPagamento idêntico ao origin/main depois da extração do rateio", () => {
@@ -238,4 +241,34 @@ Deno.test("consultarComSegundaFormaOS: outro erro volta como veio (sem refazer)"
   assertEquals(chamadas.length, 1);
   assert(!ehErroColunaSegundaFormaAusente({ code: "42703", message: "column clientes.tipo does not exist" }));
   assert(ehErroColunaSegundaFormaAusente({ code: "PGRST204", message: "Could not find the 'valor_segunda_forma' column" }));
+});
+
+// ── Quitação da conta na entrega em duas formas ──────────────────────────────
+Deno.test("fatiasQuitacaoEntregaOS: só duas formas sem parte a prazo; uma forma → undefined", () => {
+  // 1 forma: o caminho de sempre não recebe fatias
+  assertEquals(fatiasQuitacaoEntregaOS(planejarRecebimentoEntregaOS({ total: 120, forma_pagamento: "dinheiro" })), undefined);
+  assertEquals(fatiasQuitacaoEntregaOS(null), undefined);
+  // 2 formas pagas, sem entrada
+  const semEntrada = fatiasQuitacaoEntregaOS(planejarRecebimentoEntregaOS({
+    total: 120, forma_pagamento: "dinheiro", segunda_forma_pagamento: "pix", valor_segunda_forma: 50,
+  }));
+  assertEquals(semEntrada?.map((f) => [f.forma, f.valor]), [["dinheiro", 70], ["pix", 50]]);
+  // 2 formas com entrada: as fatias são do restante (total − entrada)
+  const comEntrada = fatiasQuitacaoEntregaOS(planejarRecebimentoEntregaOS({
+    total: 300, forma_pagamento: "dinheiro", segunda_forma_pagamento: "cartao_debito", valor_segunda_forma: 50,
+    avarias: { dados_pagamento: { entrada: 100 } },
+  }));
+  assertEquals(comEntrada?.map((f) => [f.forma, f.valor]), [["dinheiro", 150], ["cartao_debito", 50]]);
+  assertEquals(fatiasDaQuitacaoOS(comEntrada, 200).linhas?.length, 2);
+  // 2ª forma a prazo (ou 1ª): vai por registrarParteAPrazoContaOS, não por aqui
+  assertEquals(fatiasQuitacaoEntregaOS(planejarRecebimentoEntregaOS({
+    total: 120, forma_pagamento: "dinheiro", segunda_forma_pagamento: "a_prazo", valor_segunda_forma: 50,
+  })), undefined);
+  assertEquals(fatiasQuitacaoEntregaOS(planejarRecebimentoEntregaOS({
+    total: 120, forma_pagamento: "a_receber", segunda_forma_pagamento: "pix", valor_segunda_forma: 50,
+  })), undefined);
+});
+
+Deno.test("quitação: lista de formas a prazo do .core espelha FORMAS_A_PRAZO_OS", () => {
+  assertEquals([...FORMAS_A_PRAZO_QUITACAO], [...FORMAS_A_PRAZO_OS]);
 });

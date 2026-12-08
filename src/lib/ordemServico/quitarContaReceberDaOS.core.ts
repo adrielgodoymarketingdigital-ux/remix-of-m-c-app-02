@@ -141,6 +141,32 @@ export function planejarQuitacaoContaOS(
   return { acao: "quitar_direto", contaId: pendente.id };
 }
 
+/** Espelho de FORMAS_A_PRAZO_OS (pagamentoOS.ts); o .core não usa alias. */
+export const FORMAS_A_PRAZO_QUITACAO: readonly string[] = ["a_prazo", "a_receber"];
+const emCentavos = (v: number): number => Math.round(v * 100);
+
+/**
+ * Linhas de pagamentos_contas da quitação em duas formas, ou null = caminho de
+ * uma forma (1 linha com o saldo inteiro). Fatia a prazo ou zerada não vira
+ * linha; a soma tem de fechar ao centavo com o saldo da conta.
+ */
+export function fatiasDaQuitacaoOS(
+  fatias: ParametrosQuitacaoOS["fatiasPagamento"],
+  saldo: number,
+): { linhas: Array<{ forma: string; valor: number }> | null; motivo: string | null } {
+  if (!fatias || fatias.length <= 1) return { linhas: null, motivo: null };
+  const linhas = fatias
+    .filter((f) => !!f.forma && !FORMAS_A_PRAZO_QUITACAO.includes(f.forma))
+    .map((f) => ({ forma: f.forma, valor: emCentavos(toNumber(f.valor)) / 100 }))
+    .filter((f) => f.valor > 0);
+  if (linhas.length <= 1) return { linhas: null, motivo: null };
+  const soma = linhas.reduce((a, f) => a + emCentavos(f.valor), 0);
+  if (soma !== emCentavos(saldo)) {
+    return { linhas: null, motivo: `soma das formas (${soma / 100}) ≠ saldo da conta (${saldo})` };
+  }
+  return { linhas, motivo: null };
+}
+
 export interface ParametrosQuitacaoOS {
   userId: string;
   numeroOS: string;
@@ -149,6 +175,13 @@ export interface ParametrosQuitacaoOS {
   dataRecebimento: string;
   /** Forma do pagamento registrado em pagamentos_contas (modelo novo). */
   formaPagamento?: string | null;
+  /**
+   * OS paga em DUAS formas (nenhuma a prazo): o saldo dividido por forma
+   * (fatiasDoSaldoOS). No modelo novo vira uma linha de pagamentos_contas por
+   * fatia. Ausente, com 1 fatia útil ou soma ≠ saldo da conta → 1 linha na
+   * `formaPagamento`, como sempre. Ignorado no modelo antigo.
+   */
+  fatiasPagamento?: ReadonlyArray<{ forma: string; valor: number }>;
   /**
    * Campos extras gravados na conta pendente encontrada. Em "quitar" vão junto
    * do status (modelo antigo) ou num UPDATE à parte (modelo novo, sem
@@ -215,15 +248,33 @@ export async function quitarContaReceberDaOSCore(
 
     case "registrar_pagamento": {
       const conta = [...porNumero, ...porNome].find((c) => c.id === plano.contaId);
-      const { error } = await cliente.from("pagamentos_contas").insert({
-        conta_id: plano.contaId,
-        user_id: conta?.user_id ?? p.userId,
-        empresa_id: conta?.empresa_id ?? null,
-        valor: plano.valor,
-        data_pagamento: p.dataRecebimento,
-        forma_pagamento: p.formaPagamento || null,
-        observacao: "Quitação",
-      });
+      const divisao = fatiasDaQuitacaoOS(p.fatiasPagamento, plano.valor);
+      if (divisao.motivo) {
+        console.warn(`[OS ${p.numeroOS}] quitação em duas formas (registrar_pagamento): ${divisao.motivo}; gravando 1 linha na 1ª forma`);
+      }
+      // Duas formas: um INSERT só com as N linhas (um comando = atômico; o
+      // trigger soma tudo, então o status só vira 'recebido' com as duas).
+      const { error } = divisao.linhas
+        ? await cliente.from("pagamentos_contas").insert(
+            divisao.linhas.map((f) => ({
+              conta_id: plano.contaId,
+              user_id: conta?.user_id ?? p.userId,
+              empresa_id: conta?.empresa_id ?? null,
+              valor: f.valor,
+              data_pagamento: p.dataRecebimento,
+              forma_pagamento: f.forma,
+              observacao: "Quitação",
+            })),
+          )
+        : await cliente.from("pagamentos_contas").insert({
+            conta_id: plano.contaId,
+            user_id: conta?.user_id ?? p.userId,
+            empresa_id: conta?.empresa_id ?? null,
+            valor: plano.valor,
+            data_pagamento: p.dataRecebimento,
+            forma_pagamento: p.formaPagamento || null,
+            observacao: "Quitação",
+          });
       if (error) return { status: "erro", etapa: "registrar_pagamento", mensagem: mensagemDe(error) };
 
       // status/valor_pago/data_pagamento são do trigger: não sobrescrever.
