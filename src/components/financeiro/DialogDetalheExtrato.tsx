@@ -2,11 +2,12 @@ import { ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { Loader2 } from "lucide-react";
-import { formatDataVenda, formatPhone } from "@/lib/formatters";
+import { formatCurrency, formatDataVenda, formatPhone } from "@/lib/formatters";
 import { nomeFormaPagamento } from "@/lib/formaPagamento";
 import { getNomeItem } from "@/lib/vendas/itensVenda";
 import { valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { chaveLinhaServico } from "@/lib/ordemServico/linhaServicoOS";
+import { composicaoFormasExtratoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
 import { marcaModelo, nomeLinhaServicoComDispositivo, numeroAdicional, tituloDispositivo } from "@/lib/ordemServico/dispositivosAdicionaisOS";
 import { useOsDispositivosAdicionais } from "@/hooks/useOsDispositivosAdicionais";
 import type { Venda } from "@/types/venda";
@@ -144,6 +145,11 @@ function DetalheOrdem({ ordem }: { ordem: OrdemDetalheExtrato }) {
   const pagamento = ordem.avarias?.dados_pagamento;
   const forma = pagamento?.forma ?? ordem.forma_pagamento;
   const entrada = num(pagamento?.entrada);
+  // OS com 2ª forma: "Dinheiro R$ 70,00 + PIX R$ 50,00" (divisão do saldo) no lugar da forma única.
+  const composicao = composicaoFormasExtratoOS(ordem, formatCurrency, {
+    primeira: pagamento?.parcelas,
+    segunda: pagamento?.parcelas_segunda_forma,
+  });
   const temItens = servicos.length + pecas.length + custosRepassados.length > 0;
 
   return (
@@ -189,10 +195,14 @@ function DetalheOrdem({ ordem }: { ordem: OrdemDetalheExtrato }) {
       </Secao>
 
       <Secao titulo="Pagamento">
-        <p className="text-sm">
-          {nomeFormaPagamento(forma)}
-          {pagamento?.parcelas && pagamento.parcelas > 1 && ` em ${pagamento.parcelas}×`}
-        </p>
+        {composicao ? (
+          <p className="text-sm break-words">{composicao}</p>
+        ) : (
+          <p className="text-sm">
+            {nomeFormaPagamento(forma)}
+            {pagamento?.parcelas && pagamento.parcelas > 1 && ` em ${pagamento.parcelas}×`}
+          </p>
+        )}
         {entrada > 0 && (
           <>
             <LinhaValor rotulo="Entrada" valor={entrada} />

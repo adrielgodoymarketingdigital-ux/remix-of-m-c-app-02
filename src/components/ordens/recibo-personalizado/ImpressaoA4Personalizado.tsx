@@ -35,6 +35,7 @@ import {
 } from "@/lib/ordemServico/reciboOSPersonalizadoModelo";
 import { primeiraMaiuscula } from "@/lib/ordemServico/paginasReciboPersonalizado";
 import { textoEnderecoCliente } from "@/lib/ordemServico/enderecoClienteImpressao";
+import { textoFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
 import servicosPtBR from "@/locales/pt-BR/servicos";
 import { SilhuetaComAvarias } from "../SilhuetaComAvarias";
 import { PatternLockVisualizacao } from "../PatternLockVisualizacao";
@@ -93,7 +94,7 @@ export function ImpressaoA4Personalizado({
   const mostrarSenha = !!layoutConfig.mostrar_senha && !!senha;
   const assinaturas = avariasData?.assinaturas;
   const assinaturaLoja = assinaturaLojaAtiva(configuracaoLoja);
-  const formaPagamento = (ordem as OrdemServico & { forma_pagamento?: string | null }).forma_pagamento;
+  const formaPagamento = textoFormasPagamentoOS(ordem as OrdemServico & { forma_pagamento?: string | null }, formatCurrency);
   const endereco = configuracaoLoja ? formatarEndereco(configuracaoLoja) : "";
   const enderecoCliente = textoEnderecoCliente(ordem.cliente);
   const cidadeAssinatura = configuracaoLoja?.endereco?.split(",")[1]?.trim() || "________";

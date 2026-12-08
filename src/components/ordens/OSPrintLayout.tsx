@@ -5,6 +5,7 @@ import { formatCurrency, formatDate, formatPhone, formatCPF } from "@/lib/format
 import { decryptSenhaDesbloqueio } from "@/lib/password-encryption";
 import { valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { chaveLinhaServico, nomeLinhaServico } from "@/lib/ordemServico/linhaServicoOS";
+import { textoFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
 
 interface Props {
   ordem: OrdemServico;
@@ -226,8 +227,8 @@ export function OSPrintLayout({ ordem, configuracaoLoja, layoutConfig, termoGara
         )}
         <div style={s.totalLabel}>TOTAL</div>
         <div style={s.totalValor}>{formatCurrency(ordem.total || 0)}</div>
-        {(ordem as any).forma_pagamento && (
-          <div style={{ fontSize: "7.5px", color: "#555", marginTop: "2px" }}>{(ordem as any).forma_pagamento}</div>
+        {textoFormasPagamentoOS(ordem, formatCurrency) && (
+          <div style={{ fontSize: "7.5px", color: "#555", marginTop: "2px" }}>{textoFormasPagamentoOS(ordem, formatCurrency)}</div>
         )}
       </div>
 

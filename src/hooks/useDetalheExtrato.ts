@@ -6,8 +6,9 @@ import type { Venda } from "@/types/venda";
 import type { AvariasOS } from "@/types/ordem-servico";
 import type { EventoExtrato } from "./useExtratoFinanceiro";
 import { ORIGENS_COM_DETALHE } from "@/lib/financeiro/origensExtrato";
+import { consultarComSegundaFormaOS, type ColunasSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 
-export interface OrdemDetalheExtrato {
+export interface OrdemDetalheExtrato extends ColunasSegundaFormaOS {
   id: string;
   numero_os: string;
   total: number | null;
@@ -113,26 +114,30 @@ function buscarDetalhe(evento: EventoExtrato): Promise<DetalheExtrato | null> {
 }
 
 async function buscarOrdem(id: string): Promise<DetalheExtrato | null> {
-  const { data, error } = await supabase
-    .from("ordens_servico")
-    .select(`
-      id,
-      numero_os,
-      total,
-      data_saida,
-      data_caixa,
-      forma_pagamento,
-      dispositivo_marca,
-      dispositivo_modelo,
-      defeito_relatado,
-      avarias,
-      cliente:clientes!ordens_servico_cliente_fkey(nome, telefone)
-    `)
-    .eq("id", id)
-    .maybeSingle();
+  // Colunas da 2ª forma com o mesmo retry da Fase 2: sem a migration, refaz sem elas (OS de uma forma).
+  const { data, error } = await consultarComSegundaFormaOS<OrdemDetalheExtrato>((colunasExtras) =>
+    supabase
+      .from("ordens_servico")
+      .select(`
+        id,
+        numero_os,
+        total,
+        data_saida,
+        data_caixa,
+        forma_pagamento,
+        dispositivo_marca,
+        dispositivo_modelo,
+        defeito_relatado,
+        avarias,
+        cliente:clientes!ordens_servico_cliente_fkey(nome, telefone)${colunasExtras}
+      `)
+      .eq("id", id)
+      .limit(1),
+  );
   if (error) throw error;
-  if (!data) return null;
-  return { tipo: "os", ordem: data as unknown as OrdemDetalheExtrato };
+  const ordem = data?.[0];
+  if (!ordem) return null;
+  return { tipo: "os", ordem };
 }
 
 /** Dados do popup de detalhes de uma linha do Extrato (venda, OS ou devolução de troca). Só busca com o popup aberto. */

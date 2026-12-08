@@ -15,6 +15,7 @@ import { nomeLinhaServicoComDispositivo, tituloDispositivo, type DispositivoAdic
 import { DispositivosAdicionaisImpressao } from "./DispositivosAdicionaisImpressao";
 import { htmlGradeFotos, type FotoImpressao } from "@/lib/os/fotosImpressaoOS";
 import { textoEnderecoCliente } from "@/lib/ordemServico/enderecoClienteImpressao";
+import { textoFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
 
 interface Props {
   ordem: OrdemServico;
@@ -257,14 +258,14 @@ export function ImpressaoA4Padrao({ ordem, configuracaoLoja, layoutConfig, termo
       )}
 
       {/* Forma de Pagamento */}
-      {(ordem as any).forma_pagamento && (
+      {textoFormasPagamentoOS(ordem, formatCurrency) && (
         <div className="impressao-block">
           <div className="impressao-block-header">
             <DollarSign className="impressao-icon" />
             <h2 className="impressao-block-title">Forma de Pagamento</h2>
           </div>
           <div className="impressao-block-content">
-            <p>{(ordem as any).forma_pagamento}</p>
+            <p>{textoFormasPagamentoOS(ordem, formatCurrency)}</p>
           </div>
         </div>
       )}

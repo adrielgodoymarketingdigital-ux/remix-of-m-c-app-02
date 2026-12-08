@@ -8,6 +8,7 @@ import { obterTermoGarantia, LAYOUT_PADRAO } from './termo-garantia-utils';
 import { adicionarImagemContida, assinaturaLojaAtiva } from "@/lib/assinaturaLoja";
 import { valorLinhaProduto, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { linhasEnderecoCupom, textoEnderecoCliente } from "@/lib/ordemServico/enderecoClienteImpressao";
+import { linhasFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
 import {
   imeiOuSerie,
   juntarDispositivos,
@@ -1569,10 +1570,11 @@ export async function gerarOrdemServicoCupom80mmPDF(
     }
 
     // ===== FORMA DE PAGAMENTO =====
-    const formaPagamento = (ordem as any).forma_pagamento;
-    if (mostrar('mostrar_forma_pagamento', true) && formaPagamento) {
+    // Sem 2ª forma: [forma_pagamento cru], como antes. Com 2ª forma: uma linha por forma.
+    const linhasFormaPagamento = linhasFormasPagamentoOS(ordem, formatarMoeda);
+    if (mostrar('mostrar_forma_pagamento', true) && linhasFormaPagamento.length > 0) {
       tituloSecao('Pagamento');
-      linhaTexto(String(formaPagamento));
+      linhasFormaPagamento.forEach((linha) => linhaTexto(linha));
       y += 2;
     }
 

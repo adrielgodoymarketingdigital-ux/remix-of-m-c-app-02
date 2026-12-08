@@ -13,6 +13,7 @@ import { assinaturaLojaAtiva } from "@/lib/assinaturaLoja";
 import { valorLinhaProduto, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { chaveLinhaServico } from "@/lib/ordemServico/linhaServicoOS";
 import { linhasEnderecoCupom } from "@/lib/ordemServico/enderecoClienteImpressao";
+import { linhasFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
 import {
   imeiOuSerie,
   juntarDispositivos,
@@ -77,6 +78,8 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
   }
   const produtosUtilizados = (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[];
   const custosAdicionais = (avariasData?.custos_adicionais || []) as CustoAdicional[];
+  // Sem 2ª forma: [forma_pagamento cru], como antes. Com 2ª forma: uma linha curta por forma.
+  const linhasFormaPagamento = linhasFormasPagamentoOS(ordem, formatCurrency);
   const desconto = avariasData?.dados_pagamento?.desconto || 0;
   const subtotal = avariasData?.dados_pagamento?.subtotal ?? (desconto > 0 ? (ordem.total || 0) + desconto : undefined);
 
@@ -321,12 +324,23 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
       )}
 
       {/* Forma de Pagamento */}
-      {c.mostrar_forma_pagamento && (ordem as any).forma_pagamento && (
+      {c.mostrar_forma_pagamento && linhasFormaPagamento.length > 0 && (
         <div className="cupom-section cupom-border-bottom">
-          <div className="cupom-line-between">
-            <span className="cupom-section-title" style={{ marginBottom: 0 }}>PAGAMENTO</span>
-            <span>{(ordem as any).forma_pagamento}</span>
-          </div>
+          {linhasFormaPagamento.length > 1 ? (
+            // Duas formas: ao lado do título não cabe ("Crédito Parcelado" estoura a partir de R$ 1.000);
+            // as duas linhas vão embaixo, na largura toda do papel.
+            <>
+              <div className="cupom-section-title" style={{ marginBottom: 0 }}>PAGAMENTO</div>
+              {linhasFormaPagamento.map((linha) => (
+                <div key={linha} style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{linha}</div>
+              ))}
+            </>
+          ) : (
+            <div className="cupom-line-between">
+              <span className="cupom-section-title" style={{ marginBottom: 0 }}>PAGAMENTO</span>
+              <span>{linhasFormaPagamento[0]}</span>
+            </div>
+          )}
         </div>
       )}
 
