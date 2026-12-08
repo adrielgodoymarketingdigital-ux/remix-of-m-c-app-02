@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Prova de "divisórias mais escuras e CNPJ formatado nas impressões", dados fictícios, sem banco e sem rede:
+#   1. gera as impressões (OS A4 Padrão/Tech/Personalizado, cupom 80 mm, PDFs do jsPDF, recibo da OS,
+#      recibo de recebimento, recibo novo de venda, recibo antigo do PDV e da Reimpressão, A4 e 80 mm)
+#      com o src de REF_ANTES (git archive — nunca stash) e com o src atual;
+#   2. mede no Chrome (mídia de impressão) e imprime em PDF contando as folhas;
+#   3. compara (comparar.mjs): sai com erro se alguma altura/folha/corte mudar ou se o CNPJ não sair formatado.
+# Uso: bash scripts/impressao-divisorias-cnpj/run.sh [pasta-de-saída]
+#   REF_ANTES=<commit> (padrão origin/main)   PLAYWRIGHT_PATH=<.../node_modules/playwright>   CHROME_PATH=<chrome>
+set -euo pipefail
+RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
+SAIDA="${1:-$(mktemp -d)}"
+REF_ANTES="${REF_ANTES:-origin/main}"
+CACHE="$RAIZ/prova-cache.local/impressao-divisorias-cnpj"  # *.local está no .gitignore; dentro da raiz p/ achar node_modules
+DIR="$RAIZ/scripts/impressao-divisorias-cnpj"
+export PLAYWRIGHT_PATH="${PLAYWRIGHT_PATH:-$HOME/Downloads/teste-carencia/node_modules/playwright}"
+mkdir -p "$SAIDA" "$CACHE"
+
+empacotar() { # $1 = pasta src usada no alias @, $2 = saída .mjs
+  "$RAIZ/node_modules/.bin/esbuild" "$DIR/gerar.tsx" \
+    --bundle --platform=node --format=esm --jsx=automatic \
+    --alias:jspdf="$RAIZ/node_modules/jspdf/dist/jspdf.es.min.js" --alias:@="$1" \
+    --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
+    --outfile="$2" --log-level=warning
+}
+css() { # $1 = pasta src, $2 = saída .css (index.css compilado como no app)
+  "$RAIZ/node_modules/.bin/tailwindcss" -i "$1/index.css" -c "$RAIZ/tailwind.config.ts" -o "$2" 2>/dev/null
+}
+
+rm -rf "$CACHE/antes-src" && mkdir -p "$CACHE/antes-src"
+git -C "$RAIZ" archive "$REF_ANTES" src | tar -x -C "$CACHE/antes-src"
+
+for lado in antes depois; do
+  if [ "$lado" = antes ]; then SRC="$CACHE/antes-src/src"; else SRC="$RAIZ/src"; fi
+  empacotar "$SRC" "$CACHE/$lado.mjs"
+  css "$SRC" "$CACHE/$lado.css"
+  rm -rf "${SAIDA:?}/$lado"
+  (cd "$RAIZ" && node "$CACHE/$lado.mjs" "$SAIDA/$lado" "$SRC")
+done
+
+node "$DIR/medir.mjs" "$SAIDA/antes" "$CACHE/antes.css" "$CACHE/antes-src/src/components/ordens/ImpressaoOrdemServico.tsx" &
+P1=$!
+node "$DIR/medir.mjs" "$SAIDA/depois" "$CACHE/depois.css" "$RAIZ/src/components/ordens/ImpressaoOrdemServico.tsx" &
+P2=$!
+wait $P1; wait $P2
+
+echo
+node "$DIR/comparar.mjs" "$SAIDA/antes" "$SAIDA/depois"
+echo "Arquivos em: $SAIDA  (antes|depois/os, doc, pdf, pdf-html, png)"

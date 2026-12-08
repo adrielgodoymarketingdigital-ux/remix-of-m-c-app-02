@@ -6,6 +6,7 @@ import { OrdemServico } from '@/hooks/useOrdensServico';
 import { decryptSenhaDesbloqueio } from './password-encryption';
 import { obterTermoGarantia, LAYOUT_PADRAO } from './termo-garantia-utils';
 import { adicionarImagemContida, assinaturaLojaAtiva } from "@/lib/assinaturaLoja";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { valorLinhaProduto, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { linhasEnderecoCupom, textoEnderecoCliente } from "@/lib/ordemServico/enderecoClienteImpressao";
 import { linhasFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
@@ -53,14 +54,7 @@ const formatarTelefone = (tel?: string) => {
 // Formatar CPF/CNPJ
 const formatarCPFCNPJ = (doc?: string) => {
   if (!doc) return 'N/A';
-  const numeros = doc.replace(/\D/g, '');
-  if (numeros.length === 11) {
-    return `${numeros.slice(0, 3)}.${numeros.slice(3, 6)}.${numeros.slice(6, 9)}-${numeros.slice(9)}`;
-  }
-  if (numeros.length === 14) {
-    return `${numeros.slice(0, 2)}.${numeros.slice(2, 5)}.${numeros.slice(5, 8)}/${numeros.slice(8, 12)}-${numeros.slice(12)}`;
-  }
-  return doc;
+  return formatarDocumento(doc);
 };
 
 // Compartilhado entre o desenho de avarias do A4 (gerarOrdemServicoPDF) e do
@@ -224,7 +218,7 @@ export async function gerarOrdemServicoPDF(
   doc.setTextColor(255, 255, 255);
   doc.text(loja?.nome_loja || '', textoX, yPos + 10);
 
-  const infoLojaHeader = [loja?.cnpj ? `CNPJ: ${loja.cnpj}` : '', loja?.telefone ? `Tel: ${loja.telefone}` : '']
+  const infoLojaHeader = [loja?.cnpj ? `CNPJ: ${formatarDocumento(loja.cnpj)}` : '', loja?.telefone ? `Tel: ${loja.telefone}` : '']
     .filter(Boolean)
     .join('   ');
   if (infoLojaHeader) {
@@ -279,7 +273,7 @@ export async function gerarOrdemServicoPDF(
   }
 
   doc.setTextColor(0, 0, 0);
-  doc.setDrawColor(200);
+  doc.setDrawColor(156, 163, 175); // divisória #9ca3af
   doc.setLineWidth(0.3);
   doc.line(margemEsquerda, yPos, margemDireita, yPos);
   yPos += 8;
@@ -485,7 +479,7 @@ export async function gerarOrdemServicoPDF(
     }
 
     yPos += 4;
-    doc.setDrawColor(200);
+    doc.setDrawColor(156, 163, 175); // divisória #9ca3af
     doc.line(margemEsquerda, yPos, margemDireita, yPos);
     yPos += 8;
   }
@@ -567,7 +561,7 @@ export async function gerarOrdemServicoPDF(
     }
 
     yPos += 4;
-    doc.setDrawColor(200);
+    doc.setDrawColor(156, 163, 175); // divisória #9ca3af
     doc.line(margemEsquerda, yPos, margemDireita, yPos);
     yPos += 8;
   }
@@ -685,7 +679,7 @@ export async function gerarOrdemServicoPDF(
 
     yPos = Math.max(yDesenho + alturaSilhueta + 8, yLegenda + 5);
     
-    doc.setDrawColor(200);
+    doc.setDrawColor(156, 163, 175); // divisória #9ca3af
     doc.line(margemEsquerda, yPos, margemDireita, yPos);
     yPos += 8;
   }
@@ -905,7 +899,7 @@ export async function gerarOrdemServicoPDF(
       yT += 4;
     }
     yT += 4;
-    docTermo.setDrawColor(200);
+    docTermo.setDrawColor(156, 163, 175); // divisória #9ca3af
     docTermo.setLineWidth(0.3);
     docTermo.line(mE, yT, mD, yT);
     yT += 8;
@@ -1124,7 +1118,7 @@ export async function gerarOrdemServicoPDF(
       yPos += alturaAssinatura + 10;
     }
 
-    doc.setDrawColor(200);
+    doc.setDrawColor(156, 163, 175); // divisória #9ca3af
     doc.line(margemEsquerda, yPos, margemDireita, yPos);
     yPos += 8;
   } else {
@@ -1261,7 +1255,7 @@ export async function gerarOrdemServicoCupom80mmPDF(
     }
 
     const mostrarDadosLoja = mostrar('mostrar_dados_loja', true) && !!loja;
-    const cnpjLinha = mostrarDadosLoja && loja?.cnpj ? `CNPJ: ${loja.cnpj}` : '';
+    const cnpjLinha = mostrarDadosLoja && loja?.cnpj ? `CNPJ: ${formatarDocumento(loja.cnpj)}` : '';
     const telLinha = mostrarDadosLoja && loja?.telefone ? `Tel: ${loja.telefone}` : '';
     const linhasInfoLoja = [cnpjLinha, telLinha].filter(Boolean);
 
@@ -1321,14 +1315,15 @@ export async function gerarOrdemServicoCupom80mmPDF(
     doc.text(formatarDataHoraBrasil(ordem.created_at), pageWidth / 2, y, { align: 'center' });
     y += 5;
 
-    doc.setDrawColor(...([222, 226, 230] as [number, number, number]));
+    // Térmica: cinza claro some no papel (só preto/branco); o mesmo cinza das linhas do TOTAL.
+    doc.setDrawColor(80, 80, 80);
     doc.setLineWidth(0.2);
     doc.line(margin, y, pageWidth - margin, y);
     y += 4;
 
     // ===== helpers de seção =====
     const tituloSecao = (texto: string) => {
-      doc.setDrawColor(222, 226, 230);
+      doc.setDrawColor(80, 80, 80);
       doc.setLineWidth(0.2);
       doc.setFillColor(248, 249, 250);
       doc.rect(margin, y, larguraUtil, 5.5, 'FD');

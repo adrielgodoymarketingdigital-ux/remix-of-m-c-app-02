@@ -1,5 +1,6 @@
 import { OrdemServico } from "@/hooks/useOrdensServico";
-import { formatCurrency, formatDate, formatPhone, formatCPF, formatarEndereco } from "@/lib/formatters";
+import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { AvariasOS, AvariaVisual, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
 import { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
 import { SilhuetaComAvarias } from "./SilhuetaComAvarias";
@@ -90,7 +91,7 @@ export function ImpressaoA4Tech({ ordem, configuracaoLoja, layoutConfig, termoGa
           <div className="impressao-header-loja">
             <div>
               <strong>{configuracaoLoja.nome_loja}</strong>
-              {configuracaoLoja.cnpj && <span> · CNPJ: {configuracaoLoja.cnpj}</span>}
+              {configuracaoLoja.cnpj && <span> · CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</span>}
             </div>
             <div>
               {formatarEndereco(configuracaoLoja) && <span>{formatarEndereco(configuracaoLoja)}</span>}
@@ -120,7 +121,7 @@ export function ImpressaoA4Tech({ ordem, configuracaoLoja, layoutConfig, termoGa
             <div className="impressao-field">
               <span className="impressao-label">CPF:</span>
               <span className="impressao-value">
-                {ordem.cliente?.cpf ? formatCPF(ordem.cliente.cpf) : "N/A"}
+                {ordem.cliente?.cpf ? formatarDocumento(ordem.cliente.cpf) : "N/A"}
               </span>
             </div>
           </div>

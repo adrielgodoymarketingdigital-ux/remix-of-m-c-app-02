@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { formatCurrency, formatDate } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { toBrasilia } from "@/lib/dataBrasilia";
 import type { AvariasOS, ServicoRealizado, ProdutoUtilizado } from "@/types/ordem-servico";
 import { juntarDispositivos, nomeLinhaServicoComDispositivo, type DispositivoAdicionalOS } from "@/lib/ordemServico/dispositivosAdicionaisOS";
@@ -130,7 +131,7 @@ export function montarCssReciboOS(formato: FormatoReciboOS): string {
 
 export function montarBodyReciboOS(d: DadosReciboOS, logoSrc: string | null): string {
   const linhaLoja = [
-    d.loja.cnpj ? `CNPJ: ${esc(d.loja.cnpj)}` : "",
+    d.loja.cnpj ? `CNPJ: ${esc(formatarDocumento(d.loja.cnpj))}` : "",
     esc(d.loja.endereco),
     d.loja.telefone ? `Tel: ${esc(d.loja.telefone)}` : "",
   ].filter(Boolean).join(" · ");
@@ -265,7 +266,7 @@ function desenharReciboPDF(doc: jsPDF, d: DadosReciboOS, logoBase64: string | nu
   }
   y += fs(4, 3);
   centralizado(d.loja.nome_loja || "", fs(14, 11), true);
-  const infoLoja = [d.loja.cnpj ? `CNPJ: ${d.loja.cnpj}` : "", d.loja.endereco || "", d.loja.telefone ? `Tel: ${d.loja.telefone}` : ""]
+  const infoLoja = [d.loja.cnpj ? `CNPJ: ${formatarDocumento(d.loja.cnpj)}` : "", d.loja.endereco || "", d.loja.telefone ? `Tel: ${d.loja.telefone}` : ""]
     .filter(Boolean);
   if (infoLoja.length > 0) centralizado(infoLoja.join(" · "), fs(9, 7));
   y += passo * 0.3;

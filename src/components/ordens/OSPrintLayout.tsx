@@ -1,7 +1,8 @@
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
 import { AvariasOS, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
-import { formatCurrency, formatDate, formatPhone, formatCPF } from "@/lib/formatters";
+import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { decryptSenhaDesbloqueio } from "@/lib/password-encryption";
 import { valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { chaveLinhaServico, nomeLinhaServico } from "@/lib/ordemServico/linhaServicoOS";
@@ -141,7 +142,7 @@ export function OSPrintLayout({ ordem, configuracaoLoja, layoutConfig, termoGara
             <div style={s.campo}><span style={s.label}>Nome:</span><span style={s.valor}>{ordem.cliente?.nome || "N/A"}</span></div>
             <div style={s.campo}><span style={s.label}>Tel:</span><span style={s.valor}>{ordem.cliente?.telefone ? formatPhone(ordem.cliente.telefone) : "N/A"}</span></div>
             {ordem.cliente?.cpf && (
-              <div style={s.campo}><span style={s.label}>CPF:</span><span style={s.valor}>{formatCPF(ordem.cliente.cpf)}</span></div>
+              <div style={s.campo}><span style={s.label}>CPF:</span><span style={s.valor}>{formatarDocumento(ordem.cliente.cpf)}</span></div>
             )}
           </div>
         </div>

@@ -20,7 +20,8 @@ import {
 import type { OrdemServico } from "@/hooks/useOrdensServico";
 import type { AvariasOS } from "@/types/ordem-servico";
 import type { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
-import { formatCurrency, formatDate, formatPhone, formatCPF, formatarEndereco } from "@/lib/formatters";
+import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { decryptSenhaDesbloqueio } from "@/lib/password-encryption";
 import { assinaturaLojaAtiva } from "@/lib/assinaturaLoja";
 import { checklistIcons } from "@/lib/checklist-icons";
@@ -267,7 +268,7 @@ export function ImpressaoA4Personalizado({
       {configuracaoLoja && (
         <div className="osr-loja">
           {mostrarLogo && <div className="osr-loja-nome">{configuracaoLoja.nome_loja}</div>}
-          {configuracaoLoja.cnpj && <div>CNPJ: {configuracaoLoja.cnpj}</div>}
+          {configuracaoLoja.cnpj && <div>CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</div>}
           {endereco && (
             <div className="osr-loja-linha"><MapPin /><span>{endereco}</span></div>
           )}
@@ -287,7 +288,7 @@ export function ImpressaoA4Personalizado({
         <div className="osr-card-body">
           <Campo rotulo="Nome:" valor={ordem.cliente?.nome || "N/A"} />
           <Campo rotulo="Tel:" valor={ordem.cliente?.telefone ? formatPhone(ordem.cliente.telefone) : "N/A"} />
-          <Campo rotulo="CPF:" valor={ordem.cliente?.cpf ? formatCPF(ordem.cliente.cpf) : "N/A"} />
+          <Campo rotulo="CPF:" valor={ordem.cliente?.cpf ? formatarDocumento(ordem.cliente.cpf) : "N/A"} />
         </div>
       </div>
       <div className="osr-card">

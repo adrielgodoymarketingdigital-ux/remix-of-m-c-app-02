@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Printer, Copy, FileText } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import { useToast } from "@/hooks/use-toast";
 import { useFormatadores } from "@/hooks/useFormatadores";
@@ -297,7 +298,8 @@ export function DialogReciboPDV({
     .recibo-section h3 {
       font-size: ${isThermal ? '11px' : '13px'};
       font-weight: 900;
-      border-bottom: ${isThermal ? '1px dashed #ccc' : '1px solid #ccc'};
+      border-bottom: ${isThermal ? '1px dashed #000' : '1px solid #9ca3af'};
+      border-bottom-color: ${isThermal ? '#000' : '#9ca3af'} !important; /* vence o estilo inline do JSX */
       padding-bottom: 4px;
       margin-bottom: 6px;
     }
@@ -310,7 +312,8 @@ export function DialogReciboPDV({
     /* --- Itens --- */
     .item-venda {
       padding: ${isThermal ? '4px 0' : '7px 0'};
-      border-bottom: 1px dashed #ddd;
+      border-bottom: 1px dashed ${isThermal ? '#000' : '#9ca3af'};
+      border-bottom-color: ${isThermal ? '#000' : '#9ca3af'} !important; /* vence o estilo inline do JSX */
     }
     .item-venda:last-child { border-bottom: none; }
     .item-nome { font-weight: 600; font-size: ${isThermal ? '10px' : '13px'}; }
@@ -360,7 +363,7 @@ export function DialogReciboPDV({
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: #555;
-      border-bottom: 1px solid #ddd;
+      border-bottom: 1px solid ${isThermal ? '#000' : '#9ca3af'};
       padding-bottom: 2px;
       margin-bottom: 4px;
     }
@@ -490,7 +493,7 @@ export function DialogReciboPDV({
 
           {showDadosCliente && dados.cliente && (
             <div className="recibo-section">
-              <h3 style={{ borderBottom: '1px solid #ccc', paddingBottom: '5px', marginBottom: '10px' }}>Dados do Cliente</h3>
+              <h3 style={{ borderBottom: '1px solid #9ca3af', paddingBottom: '5px', marginBottom: '10px' }}>Dados do Cliente</h3>
               <div className="recibo-info" style={{ display: 'flex', justifyContent: 'space-between', margin: '5px 0' }}>
                 <span>Nome:</span>
                 <span>{dados.cliente.nome}</span>
@@ -498,7 +501,7 @@ export function DialogReciboPDV({
               {dados.cliente.cpf && (
                 <div className="recibo-info" style={{ display: 'flex', justifyContent: 'space-between', margin: '5px 0' }}>
                   <span>CPF:</span>
-                  <span>{dados.cliente.cpf}</span>
+                  <span>{formatarDocumento(dados.cliente.cpf)}</span>
                 </div>
               )}
               {dados.cliente.telefone && (
@@ -518,7 +521,7 @@ export function DialogReciboPDV({
 
           {showItens && (
             <div className="recibo-section">
-              <h3 style={{ borderBottom: '1px solid #ccc', paddingBottom: '5px', marginBottom: '10px' }}>
+              <h3 style={{ borderBottom: '1px solid #9ca3af', paddingBottom: '5px', marginBottom: '10px' }}>
                 Itens da Venda ({dados.itens.length} {dados.itens.length === 1 ? 'item' : 'itens'})
               </h3>
               
@@ -526,7 +529,7 @@ export function DialogReciboPDV({
                 <div 
                   key={item.id} 
                   className="item-venda"
-                  style={{ padding: '8px 0', borderBottom: index < dados.itens.length - 1 ? '1px dashed #ddd' : 'none' }}
+                  style={{ padding: '8px 0', borderBottom: index < dados.itens.length - 1 ? '1px dashed #9ca3af' : 'none' }}
                 >
                   <div className="item-nome" style={{ fontWeight: 500 }}>
                     {index + 1}. {item.nome}

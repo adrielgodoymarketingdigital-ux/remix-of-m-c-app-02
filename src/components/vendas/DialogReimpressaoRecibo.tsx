@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Printer, Copy, FileText } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { supabase } from "@/integrations/supabase/client";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import { checklistLabels } from "@/lib/checklist-templates";
@@ -338,7 +339,7 @@ export function DialogReimpressaoRecibo({
     .recibo-section h3 {
       font-size: ${isThermalImpressao ? '11px' : '13px'};
       font-weight: 900;
-      border-bottom: ${isThermalImpressao ? '1px dashed #ccc' : '1px solid #ccc'};
+      border-bottom: ${isThermalImpressao ? '1px dashed #000' : '1px solid #9ca3af'};
       padding-bottom: 2mm;
       margin-bottom: 2mm;
     }
@@ -458,7 +459,7 @@ export function DialogReimpressaoRecibo({
               {clienteCompleto?.cpf && (
                 <div className="recibo-info">
                   <span>CPF:</span>
-                  <span>{clienteCompleto.cpf}</span>
+                  <span>{formatarDocumento(clienteCompleto.cpf)}</span>
                 </div>
               )}
               {(clienteCompleto?.telefone || venda.clientes?.telefone) && (

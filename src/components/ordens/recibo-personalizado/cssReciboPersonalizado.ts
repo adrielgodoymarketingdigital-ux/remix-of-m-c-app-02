@@ -18,7 +18,7 @@ const AZUL_ESCURO_2 = "#0f2a6b";
 const AZUL = "#1d4ed8";
 const AZUL_CLARO = "#60a5fa";
 const FUNDO_TITULO = "#eef4ff";
-const BORDA = "#e2e8f0";
+const BORDA = "#9ca3af"; // divisórias e contornos do corpo (não entra no cabeçalho)
 const TEXTO = "#0f172a";
 const TEXTO_SUAVE = "#475569";
 const VERDE = "#16a34a";
@@ -126,7 +126,7 @@ ${R} .osr-card-header { display: flex; align-items: center; gap: 2.5mm; padding:
 ${R} .osr-card-header svg { width: 4.5mm; height: 4.5mm; flex-shrink: 0; color: ${AZUL}; }
 ${R} .osr-card-titulo { font-size: 9pt; line-height: 1.25; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: ${TEXTO}; }
 ${R} .osr-card-body { padding: 1.8mm 4mm; }
-${R} .osr-campo { display: grid; grid-template-columns: 26mm 1fr; gap: 2mm; padding: 0.7mm 0; border-bottom: 0.2mm solid #eef2f7; }
+${R} .osr-campo { display: grid; grid-template-columns: 26mm 1fr; gap: 2mm; padding: 0.7mm 0; border-bottom: 0.2mm solid ${BORDA}; }
 ${R} .osr-campo:last-child { border-bottom: 0; }
 ${R} .osr-campo-cheio { grid-template-columns: 1fr; }
 /* Endereço do cliente: faixa de largura inteira abaixo de Cliente | Aparelho (só com endereço). Rótulo alinhado aos campos dos cartões; espaçamento mínimo (margin-top negativo deixa 1 mm até o cartão de cima). */
@@ -160,7 +160,7 @@ ${R} .osr-aviso { font-style: italic; margin-bottom: 1.5mm; }
 
 ${R} .osr-itens-titulo { font-size: 8pt; font-weight: 700; text-transform: uppercase; color: ${TEXTO_SUAVE}; margin-bottom: 0.8mm; }
 ${R} .osr-itens + .osr-itens { margin-top: 2mm; }
-${R} .osr-item { display: flex; justify-content: space-between; gap: 3mm; padding: 0.6mm 0; border-bottom: 0.2mm dotted #cbd5e1; }
+${R} .osr-item { display: flex; justify-content: space-between; gap: 3mm; padding: 0.6mm 0; border-bottom: 0.2mm dotted ${BORDA}; }
 ${R} .osr-item:last-child { border-bottom: 0; }
 ${R} .osr-item-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 ${R} .osr-item-valor { font-weight: 700; white-space: nowrap; }
@@ -185,7 +185,7 @@ ${R} .osr-assinaturas {
   break-inside: avoid; page-break-inside: avoid;
 }
 ${R} .osr-assinatura { flex: 1; min-width: 0; padding: 0 4mm; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; }
-${R} .osr-assinatura + .osr-assinatura { border-left: 0.3mm solid #cbd5e1; }
+${R} .osr-assinatura + .osr-assinatura { border-left: 0.3mm solid ${BORDA}; }
 ${R} .osr-assinatura-linha { width: 85%; height: 10mm; border-bottom: 0.3mm solid #334155; margin-bottom: 1.5mm; }
 ${R} .osr-assinatura-imagem { max-width: 40mm; max-height: 14mm; margin-bottom: 1mm; display: block; }
 ${R} .osr-assinatura-rotulo { font-size: 8.5pt; color: #334155; }

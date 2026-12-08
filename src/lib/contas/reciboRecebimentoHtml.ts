@@ -1,4 +1,5 @@
 import { formatCurrency, formatDate } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { resolvePaperSize, getThermalPrintCSS } from "@/lib/paper-size-utils";
 import { scriptAlturaTermica } from "@/lib/impressao/alturaTermica";
 import type { FormatoPapel } from "@/components/recibo/SeletorFormatoPapelDialog";
@@ -53,7 +54,7 @@ export function gerarReciboRecebimentoHtml(d: DadosReciboRecebimento): string {
   const cssTermico = getThermalPrintCSS(paper);
   const quitou = d.saldoRestante <= 0.005;
 
-  const linhaLoja = [d.loja.cnpj ? `CNPJ: ${esc(d.loja.cnpj)}` : "", esc(d.loja.endereco), d.loja.telefone ? `Tel: ${esc(d.loja.telefone)}` : ""]
+  const linhaLoja = [d.loja.cnpj ? `CNPJ: ${esc(formatarDocumento(d.loja.cnpj))}` : "", esc(d.loja.endereco), d.loja.telefone ? `Tel: ${esc(d.loja.telefone)}` : ""]
     .filter(Boolean)
     .join(" · ");
 

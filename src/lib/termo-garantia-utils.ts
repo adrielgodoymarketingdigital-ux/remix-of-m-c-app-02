@@ -1,4 +1,5 @@
 import type { TermoGarantiaConfig, LayoutOSConfig } from "@/types/configuracao-loja";
+import { formatarDocumento } from "./formatarDocumento.ts";
 
 export interface TermoDispositivoVars {
   cliente?: string;
@@ -94,7 +95,7 @@ export const formatarTermoDispositivo = (texto: string, vars: TermoDispositivoVa
 
   return textoBase
     .replace(/\{\{cliente\}\}/g, vars.cliente || 'Cliente')
-    .replace(/\{\{cpf\}\}/g, vars.cpf || '—')
+    .replace(/\{\{cpf\}\}/g, formatarDocumento(vars.cpf) || '—')
     .replace(/\{\{telefone\}\}/g, vars.telefone || '—')
     .replace(/\{\{dispositivo\}\}/g, vars.dispositivo || 'Dispositivo')
     .replace(/\{\{imei\}\}/g, vars.imei && vars.imei.trim() ? vars.imei : '')
@@ -107,7 +108,7 @@ export const formatarTermoDispositivo = (texto: string, vars: TermoDispositivoVa
     .replace(/\{\{data_venda\}\}/g, vars.data_venda || '—')
     .replace(/\{\{loja\}\}/g, vars.loja || 'Loja')
     .replace(/\{\{loja_telefone\}\}/g, vars.loja_telefone || '—')
-    .replace(/\{\{loja_cnpj\}\}/g, vars.loja_cnpj || '—')
+    .replace(/\{\{loja_cnpj\}\}/g, formatarDocumento(vars.loja_cnpj) || '—')
     .replace(/\{\{loja_endereco\}\}/g, vars.loja_endereco || '—');
 };
 

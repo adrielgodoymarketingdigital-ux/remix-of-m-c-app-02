@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import type { ContatoRecibo, FormaRecibo, ReciboVendaModelo, RedeSocial, TipoContato } from "@/lib/vendas/reciboVendaModelo";
 import { IconeFacebook, IconeInstagram, IconeWhatsApp } from "./IconesRedesSociais";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { atributoCorCabecalho, corOndaCabecalho, cssCorCabecalhoReciboVendaNovo } from "./cssReciboVendaNovo";
 
 const ICONE = "rvn-icone";
@@ -210,7 +211,7 @@ export function ReciboVendaNovo({ modelo: m }: ReciboVendaNovoProps) {
             <div className="rvn-pessoa-dados">
               <div className="rvn-rotulo">Cliente</div>
               <div className="rvn-pessoa-nome">{m.cliente.nome}</div>
-              {m.cliente.cpf && <div>CPF: {m.cliente.cpf}</div>}
+              {m.cliente.cpf && <div>CPF: {formatarDocumento(m.cliente.cpf)}</div>}
               {m.cliente.telefone && <div>Telefone: {m.cliente.telefone}</div>}
               {m.cliente.endereco && <div className="rvn-muted">{m.cliente.endereco}</div>}
             </div>
@@ -222,7 +223,7 @@ export function ReciboVendaNovo({ modelo: m }: ReciboVendaNovoProps) {
             <div className="rvn-pessoa-dados">
               <div className="rvn-rotulo">Loja</div>
               <div className="rvn-pessoa-nome">{m.loja.nome}</div>
-              {m.loja.cnpj && <div>CNPJ: {m.loja.cnpj}</div>}
+              {m.loja.cnpj && <div>CNPJ: {formatarDocumento(m.loja.cnpj)}</div>}
               {m.vendedor && <div>Vendedor: {m.vendedor}</div>}
             </div>
           </div>

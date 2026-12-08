@@ -9,6 +9,7 @@
  * largura toda, centralizados, como antes. Logo muito alto ou muito largo é
  * limitado pela altura e pela largura máximas do formato, sem distorcer.
  */
+import { formatarDocumento } from "../formatarDocumento.ts";
 
 export type FormatoRecibo = "a4" | "80mm" | "58mm";
 
@@ -62,7 +63,7 @@ export const TODOS_CAMPOS_LOJA: CampoLoja[] = ["cnpj", "endereco", "telefone", "
 export function linhasDadosLoja(loja: DadosLojaCabecalho | null | undefined, campos: CampoLoja[] = TODOS_CAMPOS_LOJA): string[] {
   if (!loja) return [];
   const valor: Record<CampoLoja, string> = {
-    cnpj: texto(loja.cnpj) && `CNPJ: ${texto(loja.cnpj)}`,
+    cnpj: texto(loja.cnpj) && `CNPJ: ${formatarDocumento(texto(loja.cnpj))}`,
     endereco: texto(loja.endereco),
     telefone: texto(loja.telefone) && `Tel: ${texto(loja.telefone)}`,
     whatsapp: texto(loja.whatsapp) && `WhatsApp: ${texto(loja.whatsapp)}`,

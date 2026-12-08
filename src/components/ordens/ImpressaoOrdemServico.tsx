@@ -638,7 +638,7 @@ export const ImpressaoOrdemServico = ({
     /* ── BLOCKS ── */
     .impressao-block {
       overflow: visible !important;
-      border: 0.5pt solid #e2e8f0;
+      border: 0.5pt solid #9ca3af;
       border-left: 2pt solid var(--accent-color, #2563eb);
       border-radius: 2px;
       padding: 0;
@@ -649,9 +649,9 @@ export const ImpressaoOrdemServico = ({
       display: flex; align-items: center; gap: 1.5mm;
       padding: 1mm 2mm;
       background: #f8fafc;
-      border-bottom: 0.5pt solid #e2e8f0;
+      border-bottom: 0.5pt solid #9ca3af;
     }
-    .impressao-block-header-minimal { display: flex; align-items: center; justify-content: center; padding: 0.8mm; background: #f8fafc; border-bottom: 0.5pt solid #e2e8f0; }
+    .impressao-block-header-minimal { display: flex; align-items: center; justify-content: center; padding: 0.8mm; background: #f8fafc; border-bottom: 0.5pt solid #9ca3af; }
     .impressao-icon { width: 3mm; height: 3mm; color: var(--accent-color, #2563eb); }
     .impressao-block-title { font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin: 0; color: #334155; }
     .impressao-block-content { font-size: 7.5pt; padding: 1.5mm 2mm; }
@@ -674,18 +674,18 @@ export const ImpressaoOrdemServico = ({
     .impressao-grid-adaptativo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm; margin-bottom: 2.5mm; }
     /* ── ITENS ── */
     .impressao-itens-lista { margin-bottom: 1mm; }
-    .impressao-itens-titulo { font-weight: 700; font-size: 6.5pt; color: #64748b; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 0.8mm; padding-bottom: 0.5mm; border-bottom: 0.3pt solid #e2e8f0; }
-    .impressao-item-linha { display: flex; justify-content: space-between; font-size: 7pt; padding: 0.4mm 0; border-bottom: 0.3pt solid #f1f5f9; }
+    .impressao-itens-titulo { font-weight: 700; font-size: 6.5pt; color: #64748b; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 0.8mm; padding-bottom: 0.5mm; border-bottom: 0.3pt solid #9ca3af; }
+    .impressao-item-linha { display: flex; justify-content: space-between; font-size: 7pt; padding: 0.4mm 0; border-bottom: 0.3pt solid #9ca3af; }
     .impressao-item-nome { flex: 1; color: #334155; }
     .impressao-item-valor { font-weight: 700; white-space: nowrap; color: #1e293b; }
     /* ── CHECKLIST ── */
     .impressao-checklist-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1mm; }
     .impressao-checklist-item { display: flex; align-items: center; gap: 0.5mm; font-size: 6.5pt; }
     /* ── TERMO ── */
-    .impressao-termo-garantia { font-size: 6pt; color: #475569; padding: 1.5mm 2mm; border: 0.5pt solid #e2e8f0; border-left: 2pt solid #94a3b8; background: #f8fafc; white-space: pre-line; margin-bottom: 2.5mm; border-radius: 2px; }
+    .impressao-termo-garantia { font-size: 6pt; color: #475569; padding: 1.5mm 2mm; border: 0.5pt solid #9ca3af; border-left: 2pt solid #94a3b8; background: #f8fafc; white-space: pre-line; margin-bottom: 2.5mm; border-radius: 2px; }
     .impressao-termo-title { font-size: 7pt; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 1mm; }
     /* ── FOOTER / ASSINATURAS ── */
-    .impressao-footer { margin-top: auto; padding-top: 2mm; border-top: 0.5pt solid #e2e8f0; }
+    .impressao-footer { margin-top: auto; padding-top: 2mm; border-top: 0.5pt solid #9ca3af; }
     .impressao-assinaturas { display: flex; justify-content: space-around; gap: 4mm; }
     .impressao-assinatura { display: flex; flex-direction: column; align-items: center; min-width: 30mm; }
     .impressao-linha-assinatura { width: 100%; border-bottom: 0.5pt solid #334155; margin-bottom: 1mm; min-height: 8mm; }

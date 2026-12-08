@@ -28,7 +28,7 @@ html, body { margin: 0; padding: 0; background: #ffffff; }
   --rvn-ciano: #18a0e8;
   --rvn-tinta: #101b33;
   --rvn-cinza: #5f6f8c;
-  --rvn-linha: #e0e8f3;
+  --rvn-linha: #9ca3af; /* divisórias e contornos dos quadros */
   --rvn-palido: #f1f6ff;
   --rvn-fundo: #f6f9fd;
   --rvn-laranja: #d97800;
@@ -206,11 +206,11 @@ html, body { margin: 0; padding: 0; background: #ffffff; }
 .rvn-resumo-linha--negativo span:last-child { color: var(--rvn-vermelho); }
 
 /* Troca */
-.rvn-troca { background: var(--rvn-palido); border-color: #d6e3f6; padding: 14px 18px 16px; }
+.rvn-troca { background: var(--rvn-palido); border-color: var(--rvn-linha); padding: 14px 18px 16px; }
 .rvn-troca-titulo { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 800; color: var(--rvn-azul-escuro); margin-bottom: 10px; }
 .rvn-troca-titulo .rvn-icone { width: 24px; height: 24px; }
 .rvn-troca-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-.rvn-troca-grade > div + div { border-left: 1px solid #d6e3f6; padding-left: 20px; }
+.rvn-troca-grade > div + div { border-left: 1px solid var(--rvn-linha); padding-left: 20px; }
 .rvn-troca-aparelho { display: flex; gap: 14px; align-items: center; min-width: 0; }
 .rvn-troca-aparelho .rvn-foto { width: 92px; height: 92px; }
 .rvn-troca-aparelho p { margin: 2px 0; overflow-wrap: anywhere; }

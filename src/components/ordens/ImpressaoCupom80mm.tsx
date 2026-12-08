@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { OrdemServico } from "@/hooks/useOrdensServico";
-import { formatCurrency, formatDate, formatPhone, formatCPF } from "@/lib/formatters";
+import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
+import { formatarDocumento } from "@/lib/formatarDocumento";
 import { AvariasOS, AvariaVisual, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
 import { ConfiguracaoLoja, Layout80mmConfig } from "@/types/configuracao-loja";
 import { SilhuetaComAvarias } from "./SilhuetaComAvarias";
@@ -110,7 +111,7 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
       {c.mostrar_dados_loja && configuracaoLoja && (
         <div className="cupom-section cupom-center cupom-border-bottom">
           <div className="cupom-loja-nome">{configuracaoLoja.nome_loja}</div>
-          {configuracaoLoja.cnpj && <div className="cupom-small">CNPJ: {configuracaoLoja.cnpj}</div>}
+          {configuracaoLoja.cnpj && <div className="cupom-small">CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</div>}
           {configuracaoLoja.endereco && <div className="cupom-small">{configuracaoLoja.endereco}</div>}
           {configuracaoLoja.telefone && <div className="cupom-small">Tel: {formatPhone(configuracaoLoja.telefone)}</div>}
         </div>
@@ -128,7 +129,7 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
           <div className="cupom-section-title">CLIENTE</div>
           <div>Nome: {ordem.cliente?.nome || "N/A"}</div>
           <div>Tel: {ordem.cliente?.telefone ? formatPhone(ordem.cliente.telefone) : "N/A"}</div>
-          {ordem.cliente?.cpf && <div>CPF: {formatCPF(ordem.cliente.cpf)}</div>}
+          {ordem.cliente?.cpf && <div>CPF: {formatarDocumento(ordem.cliente.cpf)}</div>}
           {linhasEndereco.map((linha, i) => (
             <div key={i}>{i === 0 ? `Endereço: ${linha}` : linha}</div>
           ))}
