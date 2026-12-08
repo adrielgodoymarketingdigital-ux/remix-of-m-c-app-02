@@ -24,6 +24,7 @@ import {
 import { TOTAIS_DEVOLUCOES_ZERO, type TotaisDevolucoesTroca } from "@/lib/caixa/devolucoesTroca";
 import { carregarDevolucoesDoCaixa } from "@/lib/caixa/carregarDevolucoesTroca";
 import { mapaStatusContaPorOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
+import { consultarComSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { agregarVendasPorFuncionario, COLUNAS_VENDAS_CAIXA, SEM_FUNCIONARIO, somarVendasNoCaixa } from "@/lib/caixa/vendasDoCaixa";
 import { limiteSuperiorDaSoma } from "@/lib/caixa/janelaFechamento";
 import { AvisoRelogioAparelho } from "@/components/pdv/AvisoRelogioAparelho";
@@ -203,20 +204,22 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
       const janelaFimISO = limiteSoma ?? agoraISO;
       const janelaIniData = String(caixa.data_abertura).slice(0, 10);
       const janelaFimData = janelaFimISO.slice(0, 10);
-      let queryOs = supabase
-        .from("ordens_servico")
-        .select("numero_os, total, forma_pagamento, avarias, created_at, data_caixa, data_saida, status, clientes(nome)")
-        .eq("user_id", userIdVendas)
-        .eq("status", "entregue")
-        .is("deleted_at", null)
-        .gte("data_caixa", janelaIniData)
-        .lte("data_caixa", janelaFimData);
+      // Com a 2ª forma de pagamento da OS (se a migration já existe; sem ela, uma forma só).
+      const { data: osEntregues, error: osEntreguesError } = await consultarComSegundaFormaOS<OrdemParaCaixa>((colunasExtras) => {
+        let queryOs = supabase
+          .from("ordens_servico")
+          .select(`numero_os, total, forma_pagamento, avarias, created_at, data_caixa, data_saida, status${colunasExtras}, clientes(nome)`)
+          .eq("user_id", userIdVendas)
+          .eq("status", "entregue")
+          .is("deleted_at", null)
+          .gte("data_caixa", janelaIniData)
+          .lte("data_caixa", janelaFimData);
 
-      if (caixa.empresa_id) {
-        queryOs = queryOs.eq("empresa_id", caixa.empresa_id);
-      }
-
-      const { data: osEntregues, error: osEntreguesError } = await queryOs;
+        if (caixa.empresa_id) {
+          queryOs = queryOs.eq("empresa_id", caixa.empresa_id);
+        }
+        return queryOs;
+      });
       if (osEntreguesError) console.error("Erro ao buscar OS entregues:", osEntreguesError);
 
       type OSRow = OrdemParaCaixa & { numero_os: string | null };

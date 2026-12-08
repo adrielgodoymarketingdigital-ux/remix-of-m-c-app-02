@@ -10,6 +10,7 @@ import {
 } from "@/lib/vendasFinanceiras";
 import { contarDiasDoPeriodo } from "@/lib/periodoComparacao";
 import { totaisPecasOS } from "@/lib/ordemServico/totaisPecasOS";
+import { consultarComSegundaFormaOS, type LinhaOSComSegundaForma } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 
 export interface PontoSerieDiaria {
   data: string; // yyyy-MM-dd
@@ -86,16 +87,20 @@ export const getSerieHistoricaPeriodo = async (
   const inicioISO = inicio.toISOString();
   const fimISO = fim.toISOString();
 
-  let qOrdens = supabase
-    .from("ordens_servico")
-    .select("total, avarias, numero_os, data_saida, created_at")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .in("status", ["finalizado", "entregue", "garantia"])
-    .or(
-      `and(data_saida.not.is.null,data_saida.gte.${inicioISO},data_saida.lte.${fimISO}),and(data_saida.is.null,created_at.gte.${inicioISO},created_at.lte.${fimISO})`
-    );
-  if (empresaId) qOrdens = qOrdens.or(`empresa_id.eq.${empresaId},empresa_id.is.null`);
+  // Com a 2ª forma de pagamento da OS (se a migration já existe; sem ela, uma forma só).
+  const qOrdens = consultarComSegundaFormaOS<LinhaOSComSegundaForma<"total" | "avarias" | "numero_os" | "data_saida" | "created_at">>((colunasExtras) => {
+    let q = supabase
+      .from("ordens_servico")
+      .select(`total, avarias, numero_os, data_saida, created_at${colunasExtras}`)
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .in("status", ["finalizado", "entregue", "garantia"])
+      .or(
+        `and(data_saida.not.is.null,data_saida.gte.${inicioISO},data_saida.lte.${fimISO}),and(data_saida.is.null,created_at.gte.${inicioISO},created_at.lte.${fimISO})`
+      );
+    if (empresaId) q = q.or(`empresa_id.eq.${empresaId},empresa_id.is.null`);
+    return q;
+  });
 
   let qVendas = supabase
     .from("vendas")

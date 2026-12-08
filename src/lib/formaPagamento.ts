@@ -94,6 +94,15 @@ const CORES_FORMA: Record<string, BreakdownFormaPagamento["cor"]> = {
   a_prazo: "a_receber",
 };
 
+/**
+ * Rateio do pagamento duplo (o mesmo do PDV): a 2ª forma fica com o valor
+ * informado e a 1ª com o restante, nunca negativo. Não limita a 2ª ao total:
+ * quem precisa disso (OS) limita antes de chamar.
+ */
+export function ratearDuasFormas(total: number, valorSegunda: number): { primeira: number; segunda: number } {
+  return { primeira: Math.max(0, total - valorSegunda), segunda: valorSegunda };
+}
+
 // Marcador gravado em `observacoes` do registro auxiliar de pagamento duplo (ver PDV.tsx).
 // Esse registro já é uma cópia do valor da 2ª forma — precisa ser ignorado aqui, senão
 // o valor da 2ª forma seria contado 2x (uma vez rateado do principal, outra vez neste registro).
@@ -139,8 +148,9 @@ export function agruparVendasPorFormaPagamento(
     if (venda.segunda_forma_pagamento && valorSegunda > 0) {
       // Pagamento duplo: rateia entre a 1ª forma (restante) e a 2ª forma
       const formaBanco = venda.forma_pagamento ?? "outro";
-      adicionar(mapa, formaBanco, venda.observacoes, Math.max(0, totalVenda - valorSegunda), nomes);
-      adicionar(mapa, venda.segunda_forma_pagamento, null, valorSegunda, nomes);
+      const { primeira, segunda } = ratearDuasFormas(totalVenda, valorSegunda);
+      adicionar(mapa, formaBanco, venda.observacoes, primeira, nomes);
+      adicionar(mapa, venda.segunda_forma_pagamento, null, segunda, nomes);
     } else {
       const formaBanco = venda.forma_pagamento ?? "outro";
       adicionar(mapa, formaBanco, venda.observacoes, totalVenda, nomes);

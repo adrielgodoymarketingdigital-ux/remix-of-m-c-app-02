@@ -387,6 +387,9 @@ export interface OrdemFaturavelLike {
   numero_os?: string | null;
   total?: number | string | null;
   forma_pagamento?: string | null;
+  /** Pagamento em duas formas (migration os_pagamento_duplo_base). Ausente = uma forma. */
+  segunda_forma_pagamento?: string | null;
+  valor_segunda_forma?: number | string | null;
   avarias?: {
     dados_pagamento?: {
       entrada?: number | string | null;
@@ -416,6 +419,26 @@ export const getValorFaturavelOS = (
   const dadosPagamento = ordem.avarias?.dados_pagamento;
   const entrada = toNumber(dadosPagamento?.entrada);
   const formaPagamento = dadosPagamento?.forma || (ordem as any).forma_pagamento || "";
+
+  // Pagamento em duas formas com uma fatia do saldo a prazo: enquanto a conta a
+  // receber da OS não for quitada (pendente ou sem conta), só essa fatia fica de
+  // fora. Sem 2ª forma, ou sem fatia a prazo, segue a regra de sempre (abaixo).
+  // Réplica em SQL: 1º WHEN do bloco 4 de fn_extrato_eventos_raw
+  // (migration 20261208120000_os_pagamento_duplo_base.sql).
+  const valorSegunda = toNumber(ordem.valor_segunda_forma);
+  const formaSegunda = ordem.segunda_forma_pagamento || "";
+  if (formaSegunda && valorSegunda > 0 && dadosPagamento?.saldo_cancelado !== true) {
+    const primeiraAPrazo = formaPagamento === 'a_prazo' || formaPagamento === 'a_receber';
+    const segundaAPrazo = formaSegunda === 'a_prazo' || formaSegunda === 'a_receber';
+    if (primeiraAPrazo || segundaAPrazo) {
+      if (statusContaVinculada != null && statusContaVinculada !== "pendente") return total;
+      const totalPositivo = Math.max(0, total);
+      const saldo = Math.max(0, totalPositivo - Math.min(Math.max(0, entrada), totalPositivo));
+      const fatiaSegunda = Math.min(valorSegunda, saldo);
+      const fatiaAPrazo = segundaAPrazo ? fatiaSegunda : saldo - fatiaSegunda;
+      return total - fatiaAPrazo;
+    }
+  }
 
   // OS com forma a_prazo/a_receber sem entrada: só contabilizar quando conta estiver recebida
   if ((formaPagamento === 'a_prazo' || formaPagamento === 'a_receber') && entrada <= 0) {

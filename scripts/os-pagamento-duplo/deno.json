@@ -1,0 +1,8 @@
+{
+  "lock": false,
+  "imports": {
+    "@/integrations/supabase/client": "./mock/supabaseClient.ts",
+    "@/": "../../src/"
+  },
+  "unstable": ["sloppy-imports"]
+}

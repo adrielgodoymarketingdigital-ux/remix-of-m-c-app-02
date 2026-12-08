@@ -7,12 +7,19 @@
 // existe, é um evento à parte com sua própria forma de pagamento e data
 // (a data de abertura da OS — não há campo dedicado para a data do sinal).
 //
-// Cada OS entregue vira 1–2 "eventos de recebimento". O valor faturável total
-// vem de getValorFaturavelOS (NÃO reimplementar essa regra aqui) e é dividido
-// entre entrada e saldo, cada parte com a sua forma de pagamento.
+// Cada OS entregue vira 1–2 "eventos de recebimento" (até 3 quando o saldo foi
+// pago em duas formas). O valor faturável total vem de getValorFaturavelOS (NÃO
+// reimplementar essa regra aqui) e é dividido entre entrada e saldo, cada parte
+// com a sua forma de pagamento.
 // ============================================================================
 
 import { getValorFaturavelOS, type OrdemFaturavelLike } from "@/lib/vendasFinanceiras";
+import {
+  distribuirRecebidoNasFatias,
+  fatiasDoSaldoOS,
+  lerSegundaFormaOS,
+  saldoNominalOS,
+} from "@/lib/ordemServico/pagamentoOS";
 
 export type ColunaFormaCaixa =
   | "total_dinheiro"
@@ -88,6 +95,28 @@ export function derivarEventosRecebimentoOS(
 
   const dataSaldo = soData(ordem.data_caixa) ?? soData(ordem.data_saida);
   const dataEntrada = soData(ordem.created_at);
+
+  // Pagamento em duas formas: o saldo recebido vira um evento por forma (mesma
+  // data). Rateio de lib/ordemServico/pagamentoOS.ts; a soma é sempre o saldo
+  // contado (nunca o saldo inteiro na 1ª forma E a 2ª de novo). Sem 2ª forma,
+  // tudo abaixo é exatamente o de antes.
+  const segunda = lerSegundaFormaOS(ordem);
+  if (segunda) {
+    const parteSaldo: EventoRecebimentoOS["parte"] = entradaContada > 0 ? "saldo" : "total";
+    const fatias = distribuirRecebidoNasFatias(
+      entradaContada > 0 ? saldoContado : faturavel,
+      fatiasDoSaldoOS(formaSaldo, saldoNominalOS(ordem), segunda),
+    );
+    const eventos: EventoRecebimentoOS[] = entradaContada > 0
+      ? [{ numeroOs, clienteNome, parte: "entrada", valor: entradaContada, forma: formaEntrada, data: dataEntrada }]
+      : [];
+    for (const f of fatias) {
+      if (f.valor > 0) {
+        eventos.push({ numeroOs, clienteNome, parte: parteSaldo, valor: f.valor, forma: f.forma, data: dataSaldo });
+      }
+    }
+    return eventos;
+  }
 
   // Sem entrada: evento único ("total") na Data no caixa.
   if (entradaContada <= 0) {

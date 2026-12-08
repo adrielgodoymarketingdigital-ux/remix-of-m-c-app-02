@@ -32,6 +32,7 @@ import { TutorialAutoStart } from "@/components/tutorial/TutorialAutoStart";
 import { CardPrimeirosPassos } from "@/components/onboarding/CardPrimeirosPassos";
 import { useRelatorios } from "@/hooks/useRelatorios";
 import { distribuirCustoParcelasGrupo, getFinancialQueryDateBounds, getVendaCustoTotal, getVendaReceitaLiquida, isVendaInFinancialPeriod, getValorFaturavelOS, isPagamentoDuploSecundario, deveContarSecundarioNoLucro, filtrarVendasDoHoje } from "@/lib/vendasFinanceiras";
+import { consultarComSegundaFormaOS, type LinhaOSComSegundaForma } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { dataBrasiliaISO, limitesDiaBrasilia } from "@/lib/dataBrasilia";
 import { faturamentoPersonalizado, useCoresPersonalizadas } from "@/hooks/useCoresPersonalizadas";
 import { useIsDesktop } from "@/hooks/use-mobile";
@@ -301,17 +302,20 @@ const Dashboard = () => {
     // data_saida é timestamptz salvo em UTC via toISOString(); usar inicioISO/fimISO
     // (limites do dia local convertidos para UTC) evita excluir OS do fim do mês
     // entregues à noite no fuso do Brasil (UTC-3).
-    let qVendasServicos = supabase
-      .from("ordens_servico")
-      .select("total, servico_id, avarias, numero_os")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .in("status", ["finalizado", "entregue", "garantia"])
-      .or(
-        `and(data_saida.not.is.null,data_saida.gte.${inicioISO},data_saida.lte.${fimISO}),and(data_saida.is.null,created_at.gte.${inicioISO},created_at.lte.${fimISO})`
-      );
-    if (ef) qVendasServicos = isFilialRef.current ? qVendasServicos.eq("empresa_id", ef) : qVendasServicos.or(`empresa_id.eq.${ef},empresa_id.is.null`);
-    const { data: vendasServicos } = await qVendasServicos;
+    // Com a 2ª forma de pagamento da OS (se a migration já existe; sem ela, uma forma só).
+    const { data: vendasServicos } = await consultarComSegundaFormaOS<LinhaOSComSegundaForma<"total" | "servico_id" | "avarias" | "numero_os">>((colunasExtras) => {
+      let qVendasServicos = supabase
+        .from("ordens_servico")
+        .select(`total, servico_id, avarias, numero_os${colunasExtras}`)
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .in("status", ["finalizado", "entregue", "garantia"])
+        .or(
+          `and(data_saida.not.is.null,data_saida.gte.${inicioISO},data_saida.lte.${fimISO}),and(data_saida.is.null,created_at.gte.${inicioISO},created_at.lte.${fimISO})`
+        );
+      if (ef) qVendasServicos = isFilialRef.current ? qVendasServicos.eq("empresa_id", ef) : qVendasServicos.or(`empresa_id.eq.${ef},empresa_id.is.null`);
+      return qVendasServicos;
+    });
 
     // Buscar status das contas a receber vinculadas às OS (para não contar saldo pendente/cancelado como faturado)
     const numerosOsServicos = Array.from(
@@ -645,15 +649,19 @@ const Dashboard = () => {
 
     const ef = empresaFiltroRef.current;
 
-    let qOrdensHoje = supabase
-      .from("ordens_servico")
-      .select("total, avarias, numero_os")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .in("status", ["finalizado", "entregue", "garantia"])
-      .gte("data_saida", inicioDiaISO)
-      .lte("data_saida", fimDiaISO);
-    if (ef) qOrdensHoje = qOrdensHoje.or(`empresa_id.eq.${ef},empresa_id.is.null`);
+    // Com a 2ª forma de pagamento da OS (se a migration já existe; sem ela, uma forma só).
+    const qOrdensHoje = consultarComSegundaFormaOS<LinhaOSComSegundaForma<"total" | "avarias" | "numero_os">>((colunasExtras) => {
+      let q = supabase
+        .from("ordens_servico")
+        .select(`total, avarias, numero_os${colunasExtras}`)
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .in("status", ["finalizado", "entregue", "garantia"])
+        .gte("data_saida", inicioDiaISO)
+        .lte("data_saida", fimDiaISO);
+      if (ef) q = q.or(`empresa_id.eq.${ef},empresa_id.is.null`);
+      return q;
+    });
 
     let qVendasHoje = supabase
       .from("vendas")
