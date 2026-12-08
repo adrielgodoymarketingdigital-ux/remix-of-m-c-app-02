@@ -590,18 +590,22 @@ export const ImpressaoOrdemServico = ({
       display: flex; align-items: center; gap: 3mm;
       padding: 3mm 4mm;
       background: var(--accent-color, #1e293b);
-      color: white;
+      box-shadow: inset 0 0 0 100vmax var(--accent-color, #1e293b);
+      color: #ffffff;
     }
-    .impressao-logo { width: 14mm; height: 14mm; object-fit: contain; border-radius: 1px; background: rgba(255,255,255,0.12); }
+    .impressao-header-top .impressao-titulo, .impressao-header-top .impressao-numero-os, .impressao-header-top .impressao-data-status {
+      -webkit-text-stroke: 0.4mm var(--accent-color, #1e293b); paint-order: stroke fill;
+    }
+    .impressao-logo { width: 20mm; height: 20mm; object-fit: contain; border-radius: 1px; background: transparent; }
     .impressao-header-info { flex: 1; }
-    .impressao-titulo { font-size: 13pt; font-weight: 800; margin: 0; letter-spacing: 0.5px; color: white; }
-    .impressao-numero-os { font-size: 9pt; font-weight: 600; margin-top: 0.5mm; color: rgba(255,255,255,0.8); }
-    .impressao-data-status { display: flex; align-items: center; gap: 2mm; margin-top: 0.8mm; font-size: 7pt; color: rgba(255,255,255,0.65); }
+    .impressao-titulo { font-size: 13pt; font-weight: 800; margin: 0; letter-spacing: 0.5px; color: #ffffff; }
+    .impressao-numero-os { font-size: 9pt; font-weight: 600; margin-top: 0.5mm; color: #e2e8f0; }
+    .impressao-data-status { display: flex; align-items: center; gap: 2mm; margin-top: 0.8mm; font-size: 7pt; color: #cbd5e1; }
     .impressao-badge {
       display: inline-block; padding: 0.4mm 2mm; font-size: 5.5pt; font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.6px;
-      background: rgba(255,255,255,0.18); color: white; border-radius: 20px;
-      border: 0.5pt solid rgba(255,255,255,0.25);
+      background: transparent; color: #ffffff; border-radius: 20px;
+      border: 0.5pt solid #cbd5e1;
     }
     .impressao-header-loja {
       padding: 1.5mm 4mm;
@@ -614,7 +618,8 @@ export const ImpressaoOrdemServico = ({
     /* ── HEADER LAYOUT PADRÃO ── */
     .impressao-a4-padrao .impressao-header { margin-bottom: 3mm; padding-bottom: 2mm; border-bottom: 1.5pt solid #000; border-radius: 0; overflow: visible; }
     .impressao-a4-padrao .impressao-header-content { display: flex; align-items: center; gap: 3mm; margin-bottom: 1.5mm; }
-    .impressao-a4-padrao .impressao-logo { width: 14mm; height: 14mm; object-fit: contain; background: none; border-radius: 0; }
+    .impressao-a4-padrao .impressao-logo { width: 20mm; height: 20mm; object-fit: contain; background: none; border-radius: 0; }
+    .impressao-duas-os-slot .impressao-logo { width: 14mm; height: 14mm; }
     .impressao-a4-padrao .impressao-titulo { font-size: 14pt; font-weight: 900; letter-spacing: 0.03em; margin: 0; color: #000; }
     .impressao-a4-padrao .impressao-numero-os { font-size: 10pt; font-weight: 800; margin-top: 0.5mm; color: #000; }
     .impressao-a4-padrao .impressao-data-status { display: flex; align-items: center; gap: 2mm; margin-top: 0.5mm; font-size: 8pt; font-weight: 600; color: #000; }
@@ -719,7 +724,9 @@ export const ImpressaoOrdemServico = ({
       ? `@page { size: A4 landscape; margin: ${DUAS_OS_MARGEM_MM}mm; }`
       : `@page { size: A4 portrait; margin: ${DUAS_OS_MARGEM_MM}mm; }`}
     @media print {
-      * { box-sizing: border-box; box-shadow: none !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      /* Sem sombras na impressão, menos no cabeçalho: lá a sombra interna é o reforço do fundo. */
+      *:not(.osr-header):not(.impressao-header-top):not(.osr-status-ponto) { box-shadow: none !important; }
       html, body { margin: 0 !important; padding: 0 !important; overflow: visible !important; width: 100% !important; height: auto !important; -webkit-text-size-adjust: none !important; }
       .impressao-duas-os-wrapper { page-break-inside: avoid !important; break-inside: avoid !important; }
       .impressao-duas-os-slot { overflow: hidden !important; position: relative !important; }

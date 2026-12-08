@@ -9,7 +9,7 @@
  * (Arial/Helvetica); nada externo.
  */
 
-import { normalizarCorHex, paletaCabecalhoRecibo } from "../../../lib/recibo/corCabecalhoRecibo.ts";
+import { misturar, normalizarCorHex, paletaCabecalhoRecibo } from "../../../lib/recibo/corCabecalhoRecibo.ts";
 
 const R = ".impressao-ordem-container.os-recibo-personalizado";
 
@@ -23,6 +23,41 @@ const TEXTO = "#0f172a";
 const TEXTO_SUAVE = "#475569";
 const VERDE = "#16a34a";
 const VERMELHO = "#dc2626";
+
+/*
+ * Cabeçalho: cor SÓLIDA (sem degradê) e cores de texto/borda sem transparência
+ * — degradê e cor translúcida saem em faixas ou falhados em várias impressoras.
+ * As cores "suaves" são a mistura do branco com o fundo na mesma proporção do
+ * rgba() de antes, então na tela fica praticamente igual.
+ */
+const CAB_FUNDO = AZUL_ESCURO;
+const CAB_TEXTO_SUAVE = misturar(CAB_FUNDO, "#ffffff", 0.92);
+const CAB_CONTORNO_SELO = misturar(CAB_FUNDO, "#ffffff", 0.85);
+/**
+ * Dados da loja: faixa clara com texto escuro, legível mesmo se o fundo do
+ * cabeçalho não sair no papel. O padding vertical da faixa é compensado por
+ * margem negativa (avança sobre o padding do cabeçalho): a altura do cabeçalho
+ * não muda por causa dela, e a compactação de uma folha segue igual.
+ */
+const LOJA_FUNDO = "#ffffff";
+const LOJA_TEXTO = "#334155";
+
+/**
+ * Reforço do fundo do cabeçalho: sombra interna da mesma cor (alguns
+ * navegadores pulam o background quando "gráficos de segundo plano" está
+ * desligado) e contorno da mesma cor (contorno não é fundo: sai sempre; outline
+ * e não border, para não mudar a altura do cabeçalho).
+ */
+const reforcoFundo = (cor: string) =>
+  `background: ${cor}; box-shadow: inset 0 0 0 100vmax ${cor}; outline: 0.3mm solid ${cor}; outline-offset: -0.3mm;`;
+/**
+ * Contorno do texto claro, da cor do fundo: some sobre o fundo, mas se o fundo
+ * não sair no papel o texto branco continua legível (letra contornada).
+ * paint-order: o traço fica por baixo do preenchimento, então só a metade de
+ * fora aparece (contorno visível = metade da espessura) e a letra não afina.
+ * Traço e não text-shadow: a sombra vira cópias do texto no PDF.
+ */
+const contornoTexto = (cor: string, mm = 0.4) => `-webkit-text-stroke: ${mm}mm ${cor}; paint-order: stroke fill;`;
 
 const CSS_BASE = `
 ${R} {
@@ -46,36 +81,41 @@ ${R} h1, ${R} h2, ${R} p, ${R} figure { margin: 0; padding: 0; }
 ${R} h1, ${R} h2 { line-height: 1.2; }
 
 ${R} .osr-header {
-  display: flex; align-items: stretch; gap: 5mm;
-  padding: 3mm 5mm; border-radius: 2.5mm;
-  background: linear-gradient(135deg, ${AZUL_ESCURO} 0%, ${AZUL_ESCURO_2} 100%);
-  color: #fff;
+  display: flex; align-items: stretch; gap: 4mm;
+  padding: 3mm 4mm; border-radius: 2.5mm;
+  ${reforcoFundo(CAB_FUNDO)}
+  color: #ffffff;
 }
 ${R} .osr-logo-box {
-  width: 34mm; min-height: 19mm; flex-shrink: 0; padding: 2mm;
-  border: 0.3mm solid rgba(255,255,255,0.28); border-radius: 2mm; background: rgba(255,255,255,0.06);
+  width: 42mm; min-height: 24mm; flex-shrink: 0; padding: 1mm;
+  border: 0; border-radius: 2mm; background: transparent;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
-${R} .osr-logo-box img { max-width: 100%; max-height: 17mm; object-fit: contain; display: block; }
-${R} .osr-logo-nome { font-size: 11pt; font-weight: 800; text-align: center; line-height: 1.15; color: #fff; overflow-wrap: anywhere; }
+${R} .osr-logo-box img { max-width: 100%; max-height: 22mm; width: auto; height: auto; object-fit: contain; display: block; }
+/* Duas OS por folha: a OS é reduzida para caber na metade da folha (corte no fim
+   do slot); lá a caixa do logo fica no tamanho antigo para não empurrar o conteúdo. */
+${R}:is(.impressao-duas-os-slot *) .osr-logo-box { width: 34mm; min-height: 19mm; padding: 2mm; }
+${R}:is(.impressao-duas-os-slot *) .osr-logo-box img { max-height: 17mm; }
+${R} .osr-logo-nome { font-size: 11pt; font-weight: 800; text-align: center; line-height: 1.15; color: #ffffff; overflow-wrap: anywhere; ${contornoTexto(CAB_FUNDO)} }
 ${R} .osr-titulo-area { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1mm; }
-${R} .osr-titulo { font-size: 17pt; font-weight: 800; letter-spacing: 0.3px; line-height: 1.1; color: #fff; }
-${R} .osr-numero { font-size: 13pt; font-weight: 800; color: ${AZUL_CLARO}; overflow-wrap: anywhere; }
-${R} .osr-data-status { display: flex; align-items: center; flex-wrap: wrap; gap: 3mm; font-size: 9pt; color: rgba(255,255,255,0.92); }
+${R} .osr-titulo { font-size: 17pt; font-weight: 800; letter-spacing: 0.3px; line-height: 1.1; color: #ffffff; ${contornoTexto(CAB_FUNDO, 0.5)} }
+${R} .osr-numero { font-size: 13pt; font-weight: 800; color: ${AZUL_CLARO}; overflow-wrap: anywhere; ${contornoTexto(CAB_FUNDO, 0.5)} }
+${R} .osr-data-status { display: flex; align-items: center; flex-wrap: wrap; gap: 3mm; font-size: 9pt; color: ${CAB_TEXTO_SUAVE}; ${contornoTexto(CAB_FUNDO, 0.3)} }
 ${R} .osr-status {
   display: inline-flex; align-items: center; gap: 1.5mm; padding: 0.8mm 3mm;
-  border: 0.3mm solid rgba(255,255,255,0.85); border-radius: 10mm;
-  font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; color: #fff;
+  border: 0.3mm solid ${CAB_CONTORNO_SELO}; border-radius: 10mm;
+  font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; color: #ffffff;
 }
-${R} .osr-status-ponto { width: 2mm; height: 2mm; border-radius: 50%; background: #f59e0b; display: inline-block; flex-shrink: 0; }
+${R} .osr-status-ponto { width: 2mm; height: 2mm; border-radius: 50%; background: #f59e0b; box-shadow: inset 0 0 0 2mm #f59e0b; display: inline-block; flex-shrink: 0; }
 ${R} .osr-loja {
-  width: 64mm; flex-shrink: 0; padding-left: 5mm; border-left: 0.3mm solid rgba(255,255,255,0.28);
-  display: flex; flex-direction: column; justify-content: center; gap: 1.2mm;
-  font-size: 8.5pt; color: rgba(255,255,255,0.92);
+  width: 64mm; flex-shrink: 0; padding: 1.2mm 3mm; margin: -1.2mm 0; border-radius: 1.8mm;
+  background: ${LOJA_FUNDO}; box-shadow: inset 0 0 0 100vmax ${LOJA_FUNDO};
+  display: flex; flex-direction: column; justify-content: center; gap: 1mm;
+  font-size: 8.5pt; color: ${LOJA_TEXTO};
 }
-${R} .osr-loja-nome { font-size: 9.5pt; font-weight: 800; color: #fff; overflow-wrap: anywhere; }
+${R} .osr-loja-nome { font-size: 9.5pt; font-weight: 800; color: ${TEXTO}; overflow-wrap: anywhere; }
 ${R} .osr-loja-linha { display: flex; align-items: flex-start; gap: 2mm; overflow-wrap: anywhere; }
-${R} .osr-loja-linha svg { width: 3.5mm; height: 3.5mm; flex-shrink: 0; margin-top: 0.2mm; color: #fff; }
+${R} .osr-loja-linha svg { width: 3.5mm; height: 3.5mm; flex-shrink: 0; margin-top: 0.2mm; color: ${CAB_FUNDO}; }
 
 ${R} .osr-linha-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; }
 ${R} .osr-linha-defeito { display: grid; grid-template-columns: 7fr 3fr; gap: 2.5mm; }
@@ -215,14 +255,22 @@ export function cssCorCabecalhoReciboPersonalizado(cor: string | null | undefine
   const hex = normalizarCorHex(cor);
   if (!hex) return "";
   const p = paletaCabecalhoRecibo(hex);
+  // Mesmas proporções da paleta (texto suave 92%/85%, contorno do selo 85%/70%), mas
+  // como cor sólida sobre o fundo escolhido: nada translúcido no cabeçalho.
+  const suave = misturar(p.fundo, p.texto, p.textoClaro ? 0.92 : 0.85);
+  const contornoSelo = misturar(p.fundo, p.texto, p.textoClaro ? 0.85 : 0.7);
+  // Contorno de texto só faz sentido com texto claro (texto escuro já sai no papel branco).
+  const contorno = (mm?: number) => (p.textoClaro ? contornoTexto(p.fundo, mm) : "-webkit-text-stroke: 0 transparent;");
+  // Ícones da faixa clara da loja: o tom escuro entre a cor e o destaque.
+  const iconeLoja = p.textoClaro ? p.fundo : p.acento;
   return comImportant(`
-${R} .osr-header { background: linear-gradient(135deg, ${p.fundo} 0%, ${p.fundo2} 100%); color: ${p.texto}; }
-${R} .osr-logo-box { border-color: ${p.borda}; background: ${p.superficie}; }
-${R} .osr-logo-nome, ${R} .osr-titulo, ${R} .osr-loja-nome, ${R} .osr-loja-linha svg { color: ${p.texto}; }
-${R} .osr-numero { color: ${p.acento}; }
-${R} .osr-data-status { color: ${p.textoSuave}; }
-${R} .osr-status { border-color: ${p.contornoSelo}; color: ${p.texto}; }
-${R} .osr-loja { border-left-color: ${p.borda}; color: ${p.textoSuave}; }
+${R} .osr-header { ${reforcoFundo(p.fundo)} color: ${p.texto}; }
+${R} .osr-logo-nome { color: ${p.texto}; ${contorno()} }
+${R} .osr-titulo { color: ${p.texto}; ${contorno(0.5)} }
+${R} .osr-numero { color: ${p.acento}; ${contorno(0.5)} }
+${R} .osr-data-status { color: ${suave}; ${contorno(0.3)} }
+${R} .osr-status { border-color: ${contornoSelo}; color: ${p.texto}; }
+${R} .osr-loja-linha svg { color: ${iconeLoja}; }
 `);
 }
 

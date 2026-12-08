@@ -30,7 +30,9 @@ test("OS: sem cor válida, nenhum CSS a mais", () => {
 
 test("OS: com cor, só regras do cabeçalho, no escopo do recibo e com !important", () => {
   const css = os.cssCorCabecalhoReciboPersonalizado("#7F1D1D");
-  assert.match(css, /\.osr-header \{ background: linear-gradient\(135deg, #7f1d1d 0%, #6c1919 100%\) !important; color: #ffffff !important; \}/);
+  // Cor sólida (sem degradê) + reforço do fundo para a impressão (sombra interna e contorno da mesma cor).
+  assert.match(css, /\.osr-header \{ background: #7f1d1d !important; box-shadow: inset 0 0 0 100vmax #7f1d1d !important; outline: 0\.3mm solid #7f1d1d !important; outline-offset: -0\.3mm !important; color: #ffffff !important; \}/);
+  assert.doesNotMatch(css, /gradient|rgba\(/);
   const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
   assert.ok(regras.length >= 6);
   for (const [, sel, corpo] of regras) {
@@ -38,7 +40,7 @@ test("OS: com cor, só regras do cabeçalho, no escopo do recibo e com !importan
     for (const decl of corpo.split(";").map((d) => d.trim()).filter(Boolean)) assert.match(decl, /!important$/, decl);
   }
   // Cor clara: texto escuro.
-  assert.match(os.cssCorCabecalhoReciboPersonalizado("#fde68a"), /\.osr-titulo[^{]*\{ color: #0f172a !important; \}/);
+  assert.match(os.cssCorCabecalhoReciboPersonalizado("#fde68a"), /\.osr-titulo[^{]*\{ color: #0f172a !important; -webkit-text-stroke: 0 transparent !important; \}/);
 });
 
 test("venda: CSS do recibo idêntico ao da main (tela e impressão)", async () => {

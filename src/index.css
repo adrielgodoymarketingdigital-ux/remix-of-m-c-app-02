@@ -539,6 +539,12 @@ All colors MUST be HSL.
   }
 
   .impressao-ordem-container .impressao-logo {
+    width: 20mm !important;
+    height: 20mm !important;
+  }
+
+  /* Duas OS por folha: logo no tamanho antigo (a OS reduzida é cortada no fim do slot). */
+  .impressao-duas-os-slot .impressao-ordem-container .impressao-logo {
     width: 11mm !important;
     height: 11mm !important;
   }
@@ -1004,9 +1010,14 @@ All colors MUST be HSL.
 }
 
 .impressao-a4-padrao .impressao-logo {
+  width: 20mm;
+  height: 20mm;
+  object-fit: contain;
+}
+
+.impressao-duas-os-slot .impressao-logo {
   width: 14mm;
   height: 14mm;
-  object-fit: contain;
 }
 
 .impressao-a4-padrao .impressao-titulo {
@@ -1183,23 +1194,35 @@ All colors MUST be HSL.
   overflow: hidden;
 }
 
+/* Fundo sólido + sombra interna da mesma cor (reforço para quando o navegador
+   pula o background) + contorno de texto da cor do fundo (se o fundo não sair no
+   papel, o texto branco continua legível; traço e não text-shadow, que vira cópias
+   do texto no PDF). Cores de texto sem transparência. */
 .impressao-header-top {
   display: flex;
   align-items: center;
   gap: 3mm;
   padding: 3mm 4mm;
   background: var(--accent-color, #1e293b);
-  color: white;
+  box-shadow: inset 0 0 0 100vmax var(--accent-color, #1e293b);
+  color: #ffffff;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 
+.impressao-header-top .impressao-titulo,
+.impressao-header-top .impressao-numero-os,
+.impressao-header-top .impressao-data-status {
+  -webkit-text-stroke: 0.4mm var(--accent-color, #1e293b);
+  paint-order: stroke fill;
+}
+
 .impressao-logo {
-  width: 14mm;
-  height: 14mm;
+  width: 20mm;
+  height: 20mm;
   object-fit: contain;
   border-radius: 1px;
-  background: rgba(255,255,255,0.12);
+  background: transparent;
 }
 
 .impressao-header-info {
@@ -1211,14 +1234,14 @@ All colors MUST be HSL.
   font-weight: 800;
   letter-spacing: 0.5px;
   margin: 0;
-  color: white;
+  color: #ffffff;
 }
 
 .impressao-numero-os {
   font-size: 9pt;
   font-weight: 600;
   margin-top: 0.5mm;
-  color: rgba(255,255,255,0.8);
+  color: #e2e8f0;
 }
 
 .impressao-data-status {
@@ -1227,7 +1250,7 @@ All colors MUST be HSL.
   gap: 2mm;
   margin-top: 0.8mm;
   font-size: 7pt;
-  color: rgba(255,255,255,0.65);
+  color: #cbd5e1;
 }
 
 .impressao-badge {
@@ -1237,10 +1260,10 @@ All colors MUST be HSL.
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  background: rgba(255,255,255,0.18);
-  color: white;
+  background: transparent;
+  color: #ffffff;
   border-radius: 20px;
-  border: 0.5pt solid rgba(255,255,255,0.25);
+  border: 0.5pt solid #cbd5e1;
 }
 
 .impressao-header-loja {
