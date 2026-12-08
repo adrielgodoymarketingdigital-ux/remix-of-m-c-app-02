@@ -3,6 +3,8 @@
  * Returns the CSS @page size string and the body width.
  */
 
+import { cssTermicaSemQuebra } from "@/lib/impressao/alturaTermica";
+
 export interface PaperSizeResult {
   isThermal: boolean;
   pageSize: string;      // e.g. "80mm auto"
@@ -275,5 +277,6 @@ export function getThermalPrintCSS(paper: PaperSizeResult): string {
     .dados-loja { font-size: 9pt !important; }
     .termos-garantia { font-size: 7pt !important; }
     .resumo-linha.total { font-size: 13pt !important; }
+    ${cssTermicaSemQuebra(paper)}
   `;
 }

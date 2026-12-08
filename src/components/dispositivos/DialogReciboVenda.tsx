@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { resolvePaperSize, getThermalPrintCSS } from "@/lib/paper-size-utils";
+import { scriptAlturaTermica } from "@/lib/impressao/alturaTermica";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -503,7 +504,7 @@ export function DialogReciboVenda({
                 .assinaturas-container { page-break-inside: avoid; break-inside: avoid; }
               }
               ${estilos80mm}
-            </style>
+            </style>${scriptAlturaTermica(paper)}
           </head>
           <body>
             ${cabecalho}

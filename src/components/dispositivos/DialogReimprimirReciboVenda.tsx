@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { resolvePaperSize, getThermalPrintCSS } from "@/lib/paper-size-utils";
+import { cssTermicaSemQuebra, scriptAlturaTermica } from "@/lib/impressao/alturaTermica";
 import {
   Dialog,
   DialogContent,
@@ -493,6 +494,7 @@ export function DialogReimprimirReciboVenda({
     .recibo-print-grid-2col { grid-template-columns: 1fr !important; }
     .recibo-print-assinaturas { grid-template-columns: 1fr !important; gap: 10px; }
     .recibo-print-faixa-data { flex-direction: column; align-items: flex-start; gap: 2px; border-radius: 0; }
+    ${cssTermicaSemQuebra(paper)}
     ` : '';
 
     const textoTermoAtual = obterTextoTermo();
@@ -870,7 +872,7 @@ export function DialogReimprimirReciboVenda({
   <meta charset="utf-8">
   <link rel="icon" type="image/png" href="/pwa-192x192.png">
   <title>Termo de Garantia - ${venda.dispositivo_marca} ${venda.dispositivo_modelo}</title>
-  <style>${reciboA4.css}</style>
+  <style>${reciboA4.css}</style>${scriptAlturaTermica(paper)}
 </head>
 <body>
 ${reciboA4.body}

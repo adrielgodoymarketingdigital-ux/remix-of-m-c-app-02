@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { resolvePaperSize, getThermalPrintCSS } from "@/lib/paper-size-utils";
+import { scriptAlturaTermica } from "@/lib/impressao/alturaTermica";
 import { FormatoPapel, salvarUltimoFormatoPapel } from "@/components/recibo/SeletorFormatoPapelDialog";
 import { abrirDestinoImpressaoRecibo, caminhoImpressaoRecibo } from "@/lib/impressao/destinoImpressaoRecibo";
 import {
@@ -371,7 +372,7 @@ export function DialogReciboPDV({
     }
     /* Sobrescreve @page e body para térmica (deve vir por último) */
     ${cssTermico}
-  </style>
+  </style>${scriptAlturaTermica(paper)}
 </head>
 <body>
   ${conteudo}

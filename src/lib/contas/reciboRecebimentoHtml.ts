@@ -1,5 +1,6 @@
 import { formatCurrency, formatDate } from "@/lib/formatters";
 import { resolvePaperSize, getThermalPrintCSS } from "@/lib/paper-size-utils";
+import { scriptAlturaTermica } from "@/lib/impressao/alturaTermica";
 import type { FormatoPapel } from "@/components/recibo/SeletorFormatoPapelDialog";
 
 interface DadosLojaRecibo {
@@ -90,7 +91,7 @@ export function gerarReciboRecebimentoHtml(d: DadosReciboRecebimento): string {
     .assinatura .rasp { border-top: 1px solid #000; width: 70%; margin: 0 auto 3px; }
     .assinatura .cap { font-size: ${isThermal ? "10px" : "11px"}; }
     ${cssTermico}
-  </style>
+  </style>${scriptAlturaTermica(paper)}
 </head>
 <body>
   <div class="cab">
