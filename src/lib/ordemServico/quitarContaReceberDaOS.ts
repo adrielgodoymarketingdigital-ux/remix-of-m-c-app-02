@@ -5,6 +5,11 @@ import {
   type ParametrosQuitacaoOS,
   type ResultadoQuitacaoOS,
 } from "./quitarContaReceberDaOS.core";
+import {
+  registrarParteAPrazoContaOSCore,
+  type ParametrosParteAPrazoOS,
+  type ResultadoParteAPrazoOS,
+} from "./contaParteAPrazoOS.core";
 
 export {
   escolherContaDaOS,
@@ -31,4 +36,16 @@ export async function quitarContaReceberDaOS(p: ParametrosQuitacaoOS): Promise<R
 /** Conta da OS para leituras pontuais (quitada mais antiga, senão a mais antiga). */
 export function lerContaDaOS(userId: string, numeroOS: string) {
   return lerContaDaOSCore(supabase, userId, numeroOS);
+}
+
+/**
+ * OS paga em duas formas com uma parte a prazo: registra na conta o que já foi
+ * recebido e deixa só a parte a prazo pendente. Regras em contaParteAPrazoOS.core.ts.
+ */
+export async function registrarParteAPrazoContaOS(p: ParametrosParteAPrazoOS): Promise<ResultadoParteAPrazoOS> {
+  const resultado = await registrarParteAPrazoContaOSCore(supabase, p);
+  if (resultado.status === "erro") {
+    console.error(`[OS ${p.numeroOS}] conta da parte a prazo falhou (${resultado.etapa}):`, resultado.mensagem);
+  }
+  return resultado;
 }

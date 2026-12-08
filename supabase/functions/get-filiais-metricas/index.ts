@@ -16,6 +16,7 @@ import {
   type VendaAvulsaMetrica,
   type VendaMetrica,
 } from "./calculoMetricas.ts";
+import { buscarOSComSegundaForma } from "./segundaFormaOS.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -61,7 +62,6 @@ const SELECT_VENDAS =
 const SELECT_OS =
   "id, empresa_id, numero_os, total, status, is_teste, created_at, data_saida, deleted_at, forma_pagamento, " +
   "dados_pagamento:avarias->dados_pagamento";
-
 async function buscarMetricasEmpresa(
   supabase: any,
   userId: string,
@@ -86,21 +86,25 @@ async function buscarMetricasEmpresa(
         ),
       "vendas",
     ),
-    buscarTodas<OSComPagamento>(
-      () =>
-        daLoja(supabase.from("ordens_servico").select(SELECT_OS).eq("user_id", userId).is("deleted_at", null))
-          .gte("created_at", consulta.criacaoDeISO)
-          .lte("created_at", consulta.criacaoAteISO),
-      "ordens de serviço",
+    buscarOSComSegundaForma(SELECT_OS, (select) =>
+      buscarTodas<OSComPagamento>(
+        () =>
+          daLoja(supabase.from("ordens_servico").select(select).eq("user_id", userId).is("deleted_at", null))
+            .gte("created_at", consulta.criacaoDeISO)
+            .lte("created_at", consulta.criacaoAteISO),
+        "ordens de serviço",
+      ),
     ),
-    buscarTodas<OSComPagamento>(
-      () =>
-        daLoja(supabase.from("ordens_servico").select(SELECT_OS).eq("user_id", userId).is("deleted_at", null))
-          .in("status", [...STATUS_OS_FATURAVEL_METRICAS])
-          .not("data_saida", "is", null)
-          .gte("data_saida", janela.inicioISO)
-          .lte("data_saida", janela.fimISO),
-      "ordens de serviço entregues",
+    buscarOSComSegundaForma(SELECT_OS, (select) =>
+      buscarTodas<OSComPagamento>(
+        () =>
+          daLoja(supabase.from("ordens_servico").select(select).eq("user_id", userId).is("deleted_at", null))
+            .in("status", [...STATUS_OS_FATURAVEL_METRICAS])
+            .not("data_saida", "is", null)
+            .gte("data_saida", janela.inicioISO)
+            .lte("data_saida", janela.fimISO),
+        "ordens de serviço entregues",
+      ),
     ),
     buscarTodas<ServicoAvulsoMetrica>(
       () =>

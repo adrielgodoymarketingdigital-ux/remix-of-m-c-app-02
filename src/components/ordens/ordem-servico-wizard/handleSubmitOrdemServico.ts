@@ -10,7 +10,17 @@ import { empresaIdHerdado } from "@/lib/multiempresas/resolverLojaGravacao";
 import { criarOuAtualizarCliente } from "@/lib/ordemServico/criarOuAtualizarCliente";
 import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
 import { criarContaAReceberOS } from "@/lib/ordemServico/criarContaAReceberOS";
-import { lerContaDaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
+import { lerContaDaOS, registrarParteAPrazoContaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
+import {
+  colunasSegundaFormaParaGravar,
+  contasTaxaParaLancarOS,
+  segundaFormaDoEstadoOS,
+  taxasDoPagamentoDuploOS,
+  validarEstadoPagamentoDuploOS,
+} from "@/lib/ordemServico/pagamentoDuploTelaOS";
+import { montarDadosPagamentoWizardOS } from "@/lib/ordemServico/dadosPagamentoOS";
+import { montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
+import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { baixarEstoqueNovaOS, sincronizarEstoqueEdicaoOS, ItemOSEstoque } from "@/lib/ordemServico/estoqueItensOS";
 import { lucroLinhaServico, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { ajustarCaixasFechadosOS } from "@/lib/caixa/ajustarCaixasFechadosOS";
@@ -649,6 +659,25 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
     }
   }
 
+  // Saldo em duas formas: valida antes de gravar qualquer coisa (desligado = nada a validar).
+  if (formData.pagamentoDuplo?.ativo) {
+    const subtotalDuplo =
+      formData.servicos.reduce((sum, s) => sum + valorLinhaServico(s), 0) +
+      formData.produtos.reduce((sum, p) => sum + p.preco_total, 0) +
+      formData.custosAdicionais.filter(c => c.repassar_cliente).reduce((sum, c) => sum + c.valor, 0);
+    const totalDuplo = Math.max(0, subtotalDuplo - formData.desconto);
+    const saldoDuplo = Math.max(0, totalDuplo - (formData.mostrarEntrada ? formData.valorEntrada : 0));
+    const errosDuplo = validarEstadoPagamentoDuploOS(formData.pagamentoDuplo, formData.formaPagamento, saldoDuplo);
+    if (errosDuplo.length > 0) {
+      toast({
+        title: "Pagamento em duas formas",
+        description: errosDuplo[0],
+        variant: "destructive",
+      });
+      return undefined;
+    }
+  }
+
   // Serviço ligado a aparelho que não existe mais volta para a OS/aparelho principal.
   // Sem dispositivosAdicionais as linhas seguem intactas (inclusive as ligações).
   const servicosParaGravar = dispositivosAdicionais
@@ -773,25 +802,14 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
     const subtotal = totalServicos + totalProdutos + totalCustosRepassados;
     const total = Math.max(0, subtotal - formData.desconto);
 
-    // Adicionar dados de pagamento ao avarias
-    if (subtotal > 0 || formData.formaPagamento || formData.desconto > 0) {
-      avariasData.dados_pagamento = {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        forma: (formData.formaPagamento as any) || undefined,
-        parcelas: formData.numeroParcelas,
-        desconto: formData.desconto,
-        subtotal,
-        total,
-        entrada: formData.mostrarEntrada ? formData.valorEntrada : 0,
-        forma_pagamento_entrada: formData.mostrarEntrada && formData.valorEntrada > 0 ? formData.formaPagamentoEntrada : undefined,
-        saldo: formData.mostrarEntrada ? Math.max(0, total - formData.valorEntrada) : total,
-        data_vencimento_prazo: formData.formaPagamento === 'a_prazo'
-          ? (formData.semDataDefinida ? 'sem_prazo' : (formData.dataVencimentoPrazo ? formData.dataVencimentoPrazo.toISOString().split('T')[0] : undefined))
-          : undefined,
-      };
-    } else {
-      avariasData.dados_pagamento = undefined;
-    }
+    // Adicionar dados de pagamento ao avarias (+ espelho da 2ª forma, só com a
+    // divisão ligada; desligada o objeto é exatamente o de sempre).
+    avariasData.dados_pagamento = montarDadosPagamentoWizardOS(formData, subtotal, total);
+
+    // Colunas da 2ª forma: {} quando a divisão está desligada e a OS não tinha
+    // 2ª forma (payload igual ao de antes, inclusive sem a migration); nulas ao
+    // voltar de 2 formas para 1.
+    const colunasSegundaForma = colunasSegundaFormaParaGravar(formData.pagamentoDuplo, ordem);
 
     // Sanea servico_id contra o catálogo ATUAL: um serviço pode ter sido
     // excluído fisicamente do catálogo (tela Serviços) depois que a OS foi
@@ -1060,6 +1078,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           total: total > 0 ? total : null,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           forma_pagamento: (formData.formaPagamento as any) || null,
+          ...colunasSegundaForma,
           servico_id: primeiroServicoId,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           servico_fornecedor_id: (primeiroServico as any)?.fornecedor_id || null,
@@ -1084,7 +1103,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
         .eq("id", ordem.id)
         .eq("user_id", effectiveUserId);
 
-      if (error) throw error;
+      if (error) throw traduzirErroGravacaoSegundaFormaOS(error);
       osIdSalva = ordem.id;
       numeroOSSalva = ordem.numero_os ?? null;
 
@@ -1132,7 +1151,49 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           // recebida mais antiga — o .maybeSingle() devolvia null e criava outra)
           const contaExistente = await lerContaDaOS(effectiveUserId, ordem.numero_os);
 
-          if (contaExistente) {
+          // OS já entregue/garantia com o saldo em duas formas e UMA parte a prazo:
+          // a conta registra entrada + parte paga e só a parte a prazo fica
+          // pendente (contaParteAPrazoOS.core). Sem 2ª forma, ou sem parte a
+          // prazo, segue exatamente o caminho de sempre (abaixo).
+          const segundaFormaDepois = segundaFormaDoEstadoOS(formData.pagamentoDuplo);
+          const planoDuasFormas =
+            segundaFormaDepois && (formData.status === "entregue" || formData.status === "garantia")
+              ? planejarRecebimentoEntregaOS({
+                  total,
+                  forma_pagamento: formData.formaPagamento || null,
+                  segunda_forma_pagamento: segundaFormaDepois.forma,
+                  valor_segunda_forma: segundaFormaDepois.valor,
+                  avarias: avariasData as unknown as Parameters<typeof planejarRecebimentoEntregaOS>[0]["avarias"],
+                })
+              : null;
+
+          if (planoDuasFormas?.modo === "manter_pendente") {
+            if (contaExistente) {
+              await supabase.from("contas").update({
+                descricao: descricaoConta,
+                nome: `OS ${ordem.numero_os} - ${formData.clienteNome}`,
+              }).eq("id", contaExistente.id);
+            }
+            const fatiaPaga = planoDuasFormas.fatias.find((f) => f.forma !== planoDuasFormas.formaAPrazo);
+            await registrarParteAPrazoContaOS({
+              userId: effectiveUserId,
+              numeroOS: ordem.numero_os,
+              total,
+              valorAPrazo: planoDuasFormas.valorAPrazo,
+              recebidoAteAgora: planoDuasFormas.recebidoAteAgora,
+              formaRecebida: fatiaPaga?.forma ?? null,
+              dataRecebimento: (ordem as { data_caixa?: string | null }).data_caixa ?? dataHoje(),
+              dataVencimento: dataVencConta,
+              novaConta: {
+                nome: `OS ${ordem.numero_os} - ${formData.clienteNome}`,
+                recorrente: false,
+                categoria: "Serviços",
+                descricao: descricaoConta,
+                user_id: effectiveUserId,
+                empresa_id: empresaIdDaOS,
+              },
+            });
+          } else if (contaExistente) {
             // Se a OS já está entregue/garantia e a forma de pagamento não é mais "a prazo",
             // a conta deve refletir como recebida (evita ficar presa em "pendente" após editar o pagamento)
             const jaEntregueOuGarantia = formData.status === "entregue" || formData.status === "garantia";
@@ -1264,6 +1325,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
             ...ordemBaseCaixa,
             status: formData.status,
             forma_pagamento: formData.formaPagamento || null,
+            ...colunasSegundaForma,
             avarias: avariasData as unknown as OrdemParaCaixa["avarias"],
             total: total > 0 ? total : null,
             created_at: formData.dataEntrada.toISOString(),
@@ -1294,7 +1356,8 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
       window.dispatchEvent(new Event("os-salva"));
     } else {
       // Criar nova ordem
-      const numeroOS = await gerarNumeroOSComRetry(effectiveUserId, (numero) =>
+      const numeroOS = await gerarNumeroOSComRetry(effectiveUserId, async (numero) => {
+        const resultadoInsert = await
         supabase.from("ordens_servico").insert([{
           numero_os: numero,
           cliente_id: clienteId!,
@@ -1315,6 +1378,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           total: total > 0 ? total : null,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           forma_pagamento: (formData.formaPagamento as any) || null,
+          ...colunasSegundaForma,
           servico_id: primeiroServicoId,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           servico_fornecedor_id: (primeiroServico as any)?.fornecedor_id || null,
@@ -1338,8 +1402,12 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           empresa_id: empresaId,
           origem_cliente: formData.origemCliente || null,
           tipo_midia: formData.tipoMidia || null,
-        }])
-      );
+        }]);
+        // Banco sem as colunas da 2ª forma: mensagem clara em vez do erro do PostgREST.
+        return resultadoInsert.error
+          ? { ...resultadoInsert, error: traduzirErroGravacaoSegundaFormaOS(resultadoInsert.error) }
+          : resultadoInsert;
+      });
 
       // === SALVAR TÉCNICOS DA OS (INSERT) ===
       // Buscar o ID da OS recém-criada
@@ -1420,7 +1488,29 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
       }
 
       // === REGISTRAR TAXA DE CARTÃO NO FINANCEIRO ===
-      if (bandeiraSelecionada && bandeiraSelecionada !== "nenhuma" && total > 0) {
+      // Saldo em duas formas: uma conta "Taxa de Cartão" por parte de cartão,
+      // sobre o valor da parte (mesma regra da entrega). Uma forma: como sempre.
+      const segundaFormaCriacao = segundaFormaDoEstadoOS(formData.pagamentoDuplo);
+      if (segundaFormaCriacao && total > 0) {
+        const entradaCriacao = formData.mostrarEntrada ? formData.valorEntrada : 0;
+        const contasTaxa = montarContasTaxaCartaoOS(
+          taxasDoPagamentoDuploOS({
+            formaPrimeira: formData.formaPagamento,
+            saldo: Math.max(0, total - entradaCriacao),
+            estado: formData.pagamentoDuplo,
+            bandeiraPrimeira: bandeiraSelecionada,
+            parcelasPrimeira: formData.numeroParcelas,
+            taxasAtivas,
+            calcularTaxa,
+          }),
+          { numeroOS, dataCaixa: dataHoje(), userId: effectiveUserId, empresaId, formatar: formatCurrency },
+        );
+        const novasTaxas = contasTaxaParaLancarOS([], contasTaxa);
+        if (novasTaxas.length > 0) {
+          const { error: taxaError } = await supabase.from("contas").insert(novasTaxas);
+          if (taxaError) console.error("[OS] Erro ao registrar taxa de cartão:", taxaError);
+        }
+      } else if (bandeiraSelecionada && bandeiraSelecionada !== "nenhuma" && total > 0) {
         const taxaSel = taxasAtivas.find(t => t.id === bandeiraSelecionada);
         console.log("[OS] Taxa cartão - bandeira:", bandeiraSelecionada, "taxaSel:", taxaSel, "formaPagamento:", formData.formaPagamento);
         if (taxaSel) {

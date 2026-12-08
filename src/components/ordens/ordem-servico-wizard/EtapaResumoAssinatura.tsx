@@ -5,6 +5,11 @@ import { TaxaCartao } from "@/hooks/useTaxasCartao";
 import { EtapaCabecalho } from "./EtapaCabecalho";
 import { FormData } from "./tipos";
 import { valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
+import {
+  PAGAMENTO_DUPLO_DESLIGADO,
+  segundaFormaDoEstadoOS,
+  taxasDoPagamentoDuploOS,
+} from "@/lib/ordemServico/pagamentoDuploTelaOS";
 
 interface EtapaResumoAssinaturaProps {
   formData: FormData;
@@ -31,6 +36,25 @@ export function EtapaResumoAssinatura({
   calcularTaxa,
   temAssinaturaSaida,
 }: EtapaResumoAssinaturaProps) {
+  const pagamentoDuplo = formData.pagamentoDuplo ?? PAGAMENTO_DUPLO_DESLIGADO;
+  // Com o saldo dividido em duas formas, a taxa de cada forma é sobre a parte dela.
+  const taxasDivisao = (() => {
+    if (!segundaFormaDoEstadoOS(pagamentoDuplo)) return null;
+    const totalServicos = formData.servicos.reduce((sum, s) => sum + valorLinhaServico(s), 0);
+    const totalProdutos = formData.produtos.reduce((sum, p) => sum + p.preco_total, 0);
+    const totalCustosRep = formData.custosAdicionais.filter(c => c.repassar_cliente).reduce((sum, c) => sum + c.valor, 0);
+    const total = Math.max(0, totalServicos + totalProdutos + totalCustosRep - formData.desconto);
+    const entrada = formData.mostrarEntrada ? formData.valorEntrada : 0;
+    return taxasDoPagamentoDuploOS({
+      formaPrimeira: formData.formaPagamento,
+      saldo: Math.max(0, total - entrada),
+      estado: pagamentoDuplo,
+      bandeiraPrimeira: bandeiraSelecionada,
+      parcelasPrimeira: formData.numeroParcelas,
+      taxasAtivas,
+      calcularTaxa,
+    });
+  })();
   return (
     <div>
       <EtapaCabecalho
@@ -64,7 +88,11 @@ export function EtapaResumoAssinatura({
         taxasAtivas={taxasAtivas}
         bandeiraSelecionada={bandeiraSelecionada}
         onBandeiraChange={setBandeiraSelecionada}
+        pagamentoDuplo={pagamentoDuplo}
+        onPagamentoDuploChange={(estado) => setFormData({ ...formData, pagamentoDuplo: estado })}
+        taxaCalculadaSegunda={taxasDivisao ? taxasDivisao[1] ?? { percentual: 0, valor: 0 } : undefined}
         taxaCalculada={(() => {
+          if (taxasDivisao) return taxasDivisao[0];
           const taxaSel = taxasAtivas.find(t => t.id === bandeiraSelecionada);
           if (!taxaSel) return { percentual: 0, valor: 0 };
           const totalServicos = formData.servicos.reduce((sum, s) => sum + valorLinhaServico(s), 0);

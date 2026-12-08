@@ -20,6 +20,14 @@ import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { chaveLinhaForm, nomeLinhaForm } from "@/lib/ordemServico/linhaServicoOS";
+import { PagamentoDuploOS } from "./PagamentoDuploOS";
+import {
+  restanteNaPrimeiraFormaOS,
+  segundaFormaDoEstadoOS,
+  temAPrazoNoPagamentoOS,
+  type EstadoPagamentoDuploOS,
+} from "@/lib/ordemServico/pagamentoDuploTelaOS";
+import { ehFormaCartao } from "@/lib/ordemServico/taxaCartaoSaida";
 
 interface Servico {
   id: string;
@@ -56,6 +64,14 @@ interface ResumoFinanceiroProps {
   bandeiraSelecionada?: string;
   onBandeiraChange?: (id: string) => void;
   taxaCalculada?: { percentual: number; valor: number };
+  /**
+   * Pagamento do saldo em duas formas. Sem onPagamentoDuploChange a tela é a de
+   * sempre (o interruptor nem aparece).
+   */
+  pagamentoDuplo?: EstadoPagamentoDuploOS;
+  onPagamentoDuploChange?: (estado: EstadoPagamentoDuploOS) => void;
+  /** Taxa da 2ª forma quando ela é cartão (mesma conta do taxaCalculada). */
+  taxaCalculadaSegunda?: { percentual: number; valor: number };
 }
 
 const tiposCusto = [
@@ -89,6 +105,9 @@ export const ResumoFinanceiro = ({
   bandeiraSelecionada = "",
   onBandeiraChange,
   taxaCalculada = { percentual: 0, valor: 0 },
+  pagamentoDuplo,
+  onPagamentoDuploChange,
+  taxaCalculadaSegunda = { percentual: 0, valor: 0 },
 }: ResumoFinanceiroProps) => {
   // Serviço com peça repassada entra como mão de obra + custo da peça.
   const totalServicos = servicos.reduce((sum, servico) => sum + valorLinhaServico(servico), 0);
@@ -115,6 +134,14 @@ export const ResumoFinanceiro = ({
   ];
 
   const FormaPagamentoIcon = formasPagamento.find(f => f.value === formaPagamento)?.icon || DollarSign;
+
+  // Duas formas: a divisão vale para o saldo (total − entrada, como é gravado);
+  // parcelas e bandeira da 1ª forma passam a valer sobre a parte dela. Desligada,
+  // a base continua o total, como sempre.
+  const saldoDivisao = mostrarEntrada ? saldo : total;
+  const divisaoAtiva = !!onPagamentoDuploChange && !!segundaFormaDoEstadoOS(pagamentoDuplo);
+  const basePrimeiraForma = divisaoAtiva ? restanteNaPrimeiraFormaOS(saldoDivisao, pagamentoDuplo) : total;
+  const segundaForma = divisaoAtiva ? segundaFormaDoEstadoOS(pagamentoDuplo) : null;
 
   const adicionarCusto = () => {
     const novoCusto: CustoAdicional = {
@@ -355,7 +382,7 @@ export const ResumoFinanceiro = ({
               <SelectContent>
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((num) => (
                   <SelectItem key={num} value={num.toString()}>
-                    {num}x de {formatCurrency(total / num)}
+                    {num}x de {formatCurrency(basePrimeiraForma / num)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -371,13 +398,60 @@ export const ResumoFinanceiro = ({
             onBandeiraChange={onBandeiraChange}
             formaPagamento={formaPagamento}
             numeroParcelas={numeroParcelas}
-            valorTotal={total}
+            valorTotal={basePrimeiraForma}
             taxaCalculada={taxaCalculada}
           />
         )}
 
-        {/* Data de Vencimento - A Prazo */}
-        {formaPagamento === 'a_prazo' && (
+        {/* Dividir o saldo em duas formas */}
+        {onPagamentoDuploChange && pagamentoDuplo && (
+          <PagamentoDuploOS
+            idBase="os-resumo"
+            saldo={saldoDivisao}
+            formaPrimeira={formaPagamento}
+            formas={formasPagamento}
+            estado={pagamentoDuplo}
+            onChange={onPagamentoDuploChange}
+            cartaoSegunda={
+              segundaForma && ehFormaCartao(segundaForma.forma) && onBandeiraChange ? (
+                <div className="space-y-2">
+                  {segundaForma.forma === 'credito_parcelado' && (
+                    <div className="space-y-1">
+                      <Label htmlFor="parcelas-segunda" className="text-xs text-muted-foreground">Parcelas da 2ª forma</Label>
+                      <Select
+                        value={String(pagamentoDuplo.parcelasSegunda)}
+                        onValueChange={(v) => onPagamentoDuploChange({ ...pagamentoDuplo, parcelasSegunda: Number(v) })}
+                      >
+                        <SelectTrigger id="parcelas-segunda" className="h-8">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Array.from({ length: 12 }, (_, i) => i + 1).map((num) => (
+                            <SelectItem key={num} value={num.toString()}>
+                              {num}x de {formatCurrency(segundaForma.valor / num)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  <SeletorBandeiraCartao
+                    taxasAtivas={taxasAtivas}
+                    bandeiraSelecionada={pagamentoDuplo.bandeiraSegunda}
+                    onBandeiraChange={(id) => onPagamentoDuploChange({ ...pagamentoDuplo, bandeiraSegunda: id })}
+                    formaPagamento={segundaForma.forma}
+                    numeroParcelas={segundaForma.forma === 'credito_parcelado' ? pagamentoDuplo.parcelasSegunda : undefined}
+                    valorTotal={segundaForma.valor}
+                    taxaCalculada={taxaCalculadaSegunda}
+                  />
+                </div>
+              ) : undefined
+            }
+          />
+        )}
+
+        {/* Data de Vencimento - A Prazo (1ª forma ou parte a prazo da divisão) */}
+        {temAPrazoNoPagamentoOS(formaPagamento, onPagamentoDuploChange ? pagamentoDuplo : undefined) && (
           <div className="space-y-2">
             <Label className="text-sm flex items-center gap-2">
               <CalendarIcon className="w-4 h-4" />

@@ -52,6 +52,19 @@ import { criarOuAtualizarCliente } from "@/lib/ordemServico/criarOuAtualizarClie
 import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
 import { criarContaAReceberOS } from "@/lib/ordemServico/criarContaAReceberOS";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
+import {
+  PAGAMENTO_DUPLO_DESLIGADO,
+  colunasSegundaFormaParaGravar,
+  contasTaxaParaLancarOS,
+  segundaFormaDoEstadoOS,
+  taxasDoPagamentoDuploOS,
+  validarEstadoPagamentoDuploOS,
+  type EstadoPagamentoDuploOS,
+} from "@/lib/ordemServico/pagamentoDuploTelaOS";
+import { montarContasTaxaCartaoOS } from "@/lib/ordemServico/pagamentoOS";
+import { montarDadosPagamentoSimplificadaOS } from "@/lib/ordemServico/dadosPagamentoOS";
+import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
+import { formatCurrency } from "@/lib/formatters";
 
 interface DialogOrdemServicoSimplificadaProps {
   open: boolean;
@@ -91,6 +104,8 @@ interface FormDataSimplificada {
   valorEntrada: number;
   mostrarEntrada: boolean;
   retirada: EstadoRetirada;
+  /** Saldo dividido em duas formas (desligado = uma forma só, como sempre). */
+  pagamentoDuplo: EstadoPagamentoDuploOS;
 }
 
 const formDataInicial: FormDataSimplificada = {
@@ -120,6 +135,7 @@ const formDataInicial: FormDataSimplificada = {
   valorEntrada: 0,
   mostrarEntrada: false,
   retirada: ESTADO_RETIRADA_VAZIO,
+  pagamentoDuplo: PAGAMENTO_DUPLO_DESLIGADO,
 };
 
 export const DialogOrdemServicoSimplificada = ({
@@ -294,6 +310,19 @@ export const DialogOrdemServicoSimplificada = ({
   const coresDisponiveis = opcoes.cores;
   const coresCustom = opcoes.coresCustom;
 
+  // Taxa de cada parte quando o saldo está dividido em duas formas (base = parte).
+  const taxasDivisao = segundaFormaDoEstadoOS(formData.pagamentoDuplo)
+    ? taxasDoPagamentoDuploOS({
+        formaPrimeira: formData.formaPagamento,
+        saldo,
+        estado: formData.pagamentoDuplo,
+        bandeiraPrimeira: bandeiraSelecionada,
+        parcelasPrimeira: 2,
+        taxasAtivas,
+        calcularTaxa,
+      })
+    : null;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -311,6 +340,12 @@ export const DialogOrdemServicoSimplificada = ({
     if (retiradaIncompleta(formData.retirada)) {
       toast({ title: t("retiradaOS.titulo"), description: t("retiradaOS.salvarIncompleto"), variant: "destructive" });
       document.querySelector("[data-campo-retirada]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    const errosDuplo = validarEstadoPagamentoDuploOS(formData.pagamentoDuplo, formData.formaPagamento, saldo);
+    if (errosDuplo.length > 0) {
+      toast({ title: "Pagamento em duas formas", description: errosDuplo[0], variant: "destructive" });
       return;
     }
 
@@ -372,22 +407,15 @@ export const DialogOrdemServicoSimplificada = ({
         observacoes_internas: formData.observacoesInternas || undefined,
       };
 
-      if (subtotal > 0 || formData.formaPagamento || formData.desconto > 0) {
-        avariasData.dados_pagamento = {
-          forma: (formData.formaPagamento as any) || undefined,
-          desconto: formData.desconto,
-          subtotal,
-          total,
-          entrada: entradaPaga,
-          saldo,
-        };
-      }
+      // Espelho da 2ª forma só com a divisão ligada (desligada: o objeto de sempre).
+      const dadosPagamento = montarDadosPagamentoSimplificadaOS(formData, { subtotal, total, entrada: entradaPaga, saldo });
+      if (dadosPagamento) avariasData.dados_pagamento = dadosPagamento;
 
       const primeiroServicoCatalogo = formData.servicos.find((s) => !s.id.startsWith("manual_"));
       const primeiroServicoId = primeiroServicoCatalogo?.id || null;
 
-      const numeroOS = await gerarNumeroOSComRetry(effectiveUserId, (numero) =>
-        supabase.from("ordens_servico").insert([{
+      const numeroOS = await gerarNumeroOSComRetry(effectiveUserId, async (numero) => {
+        const resultadoInsert = await supabase.from("ordens_servico").insert([{
           numero_os: numero,
           cliente_id: clienteId,
           user_id: effectiveUserId,
@@ -402,6 +430,8 @@ export const DialogOrdemServicoSimplificada = ({
           avarias: avariasData as any,
           total: total > 0 ? total : null,
           forma_pagamento: (formData.formaPagamento as any) || null,
+          // {} com a divisão desligada: o insert de sempre (funciona sem a migration).
+          ...colunasSegundaFormaParaGravar(formData.pagamentoDuplo, null),
           servico_id: primeiroServicoId,
           status: "aguardando_aprovacao",
           nao_conta_limite: primeiraOsOnboarding === true,
@@ -410,8 +440,11 @@ export const DialogOrdemServicoSimplificada = ({
           tipo_midia: formData.tipoMidia || null,
           // Retirada prevista: sem horário não envia as colunas novas (funciona sem a migration).
           ...camposRetiradaParaGravar(formData.retirada, null, Date.now()),
-        }])
-      );
+        }]);
+        return resultadoInsert.error
+          ? { ...resultadoInsert, error: traduzirErroGravacaoSegundaFormaOS(resultadoInsert.error) }
+          : resultadoInsert;
+      });
 
       // Baixa de estoque + linha "utilizado na OS", igual à criação na OS completa
       // (estoque lido do banco na hora; estoque zero não bloqueia).
@@ -436,7 +469,23 @@ export const DialogOrdemServicoSimplificada = ({
         });
       }
 
-      if (bandeiraSelecionada && bandeiraSelecionada !== "nenhuma" && total > 0) {
+      if (segundaFormaDoEstadoOS(formData.pagamentoDuplo) && total > 0) {
+        // Duas formas: uma conta "Taxa de Cartão" por parte de cartão (base = parte).
+        const contasTaxa = montarContasTaxaCartaoOS(
+          taxasDoPagamentoDuploOS({
+            formaPrimeira: formData.formaPagamento,
+            saldo,
+            estado: formData.pagamentoDuplo,
+            bandeiraPrimeira: bandeiraSelecionada,
+            parcelasPrimeira: 2,
+            taxasAtivas,
+            calcularTaxa,
+          }),
+          { numeroOS, dataCaixa: dataBrasiliaISO(), userId: effectiveUserId, empresaId, formatar: formatCurrency },
+        );
+        const novasTaxas = contasTaxaParaLancarOS([], contasTaxa);
+        if (novasTaxas.length > 0) await supabase.from("contas").insert(novasTaxas);
+      } else if (bandeiraSelecionada && bandeiraSelecionada !== "nenhuma" && total > 0) {
         const taxaSel = taxasAtivas.find((t) => t.id === bandeiraSelecionada);
         if (taxaSel) {
           const { percentual, valor: valorTaxa } = calcularTaxa(taxaSel, formData.formaPagamento, undefined, total);
@@ -894,7 +943,11 @@ export const DialogOrdemServicoSimplificada = ({
             taxasAtivas={taxasAtivas}
             bandeiraSelecionada={bandeiraSelecionada}
             onBandeiraChange={setBandeiraSelecionada}
+            pagamentoDuplo={formData.pagamentoDuplo}
+            onPagamentoDuploChange={(pagamentoDuplo) => setFormData((atual) => ({ ...atual, pagamentoDuplo }))}
+            taxaCalculadaSegunda={taxasDivisao?.[1]}
             taxaCalculada={(() => {
+              if (taxasDivisao) return taxasDivisao[0];
               const taxaSel = taxasAtivas.find((t) => t.id === bandeiraSelecionada);
               if (!taxaSel) return { percentual: 0, valor: 0 };
               return calcularTaxa(taxaSel, formData.formaPagamento, undefined, total);

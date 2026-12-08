@@ -17,6 +17,9 @@ import { type AdicionaisPorOS } from "@/lib/ordemServico/dispositivosAdicionaisO
 import { filtrarOSPorBusca } from "@/lib/ordemServico/buscaListaOS";
 import { buscarResumoAdicionaisLoja, precarregarDispositivosAdicionaisOS } from "./useOsDispositivosAdicionais";
 import { empresaIdHerdado } from "@/lib/multiempresas/resolverLojaGravacao";
+import { registrarParteAPrazoContaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
+import { lerSegundaFormaOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
+import { consultarComSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 
 export interface OrdemServico {
   id: string;
@@ -53,6 +56,10 @@ export interface OrdemServico {
   /** Horário combinado para retirar (só no select "*" dos detalhes; ausente antes da migration). */
   retirada_prevista_em?: string | null;
   retirada_avisos_min?: number[] | null;
+  /** Saldo pago em duas formas (ausentes antes da migration 20261208120000 = uma forma). */
+  forma_pagamento?: string | null;
+  segunda_forma_pagamento?: string | null;
+  valor_segunda_forma?: number | null;
   cliente?: {
     id: string;
     nome: string;
@@ -238,87 +245,90 @@ export const useOrdensServico = (mostrarOsFiliais = false) => {
       const resumoAdicionais = buscarResumoAdicionaisLoja(userId);
 
       const resultado = await withRetry(async () => {
-        let query = supabase
-          .from("ordens_servico")
-          .select(`
-            id,
-            numero_os,
-            created_at,
-            data_saida,
-            defeito_relatado,
-            total,
-            status,
-            dispositivo_modelo,
-            dispositivo_imei,
-            dispositivo_tipo,
-            dispositivo_marca,
-            dispositivo_cor,
-            dispositivo_numero_serie,
-            cliente_id,
-            funcionario_id,
-            tipo_servico_id,
-            tempo_garantia,
-            is_teste,
-            origem_cliente,
-            tipo_midia,
-            tipo_os,
-            empresa_id,
-            origem_remessa_corporativa,
-            tempo_gasto_horas,
-            cliente:clientes!ordens_servico_cliente_fkey(id, nome, telefone, cpf)
-          `)
-          .eq("user_id", userId)
-          .eq("is_teste", false)
-          .is("deleted_at", null);
+        // Colunas da 2ª forma com o plano B: sem a migration, refaz sem elas.
+        const { data, error } = await consultarComSegundaFormaOS<OrdemServico>((colunasSegundaForma) => {
+          let query = supabase
+            .from("ordens_servico")
+            .select(`
+              id,
+              numero_os,
+              created_at,
+              data_saida,
+              defeito_relatado,
+              total,
+              status,
+              dispositivo_modelo,
+              dispositivo_imei,
+              dispositivo_tipo,
+              dispositivo_marca,
+              dispositivo_cor,
+              dispositivo_numero_serie,
+              cliente_id,
+              funcionario_id,
+              tipo_servico_id,
+              tempo_garantia,
+              is_teste,
+              origem_cliente,
+              tipo_midia,
+              tipo_os,
+              empresa_id,
+              origem_remessa_corporativa,
+              tempo_gasto_horas${colunasSegundaForma},
+              cliente:clientes!ordens_servico_cliente_fkey(id, nome, telefone, cpf)
+            `)
+            .eq("user_id", userId)
+            .eq("is_teste", false)
+            .is("deleted_at", null);
 
-        // Dono/gerente: filtro abaixo. Funcionário: a loja dele (filtroLeituraLoja) —
-        // de filial = só a filial; da matriz = matriz + sem loja; matriz ilegível =
-        // sem filtro de loja (como antes).
-        if (!isFuncionario) {
-          if (empresaFiltro) {
-            if (isFilial) {
-              query = query.eq("empresa_id", empresaFiltro);
-            } else {
-              query = query.or(`empresa_id.eq.${empresaFiltro},empresa_id.is.null`);
+          // Dono/gerente: filtro abaixo. Funcionário: a loja dele (filtroLeituraLoja) —
+          // de filial = só a filial; da matriz = matriz + sem loja; matriz ilegível =
+          // sem filtro de loja (como antes).
+          if (!isFuncionario) {
+            if (empresaFiltro) {
+              if (isFilial) {
+                query = query.eq("empresa_id", empresaFiltro);
+              } else {
+                query = query.or(`empresa_id.eq.${empresaFiltro},empresa_id.is.null`);
+              }
+            } else if (isProprietario && !isFilial) {
+              // Proprietário com multiempresas mas sem filial selecionada:
+              // mostrar só OS sem empresa_id (matriz) ou todas se mostrarOsFiliais
+              if (!mostrarOsFiliais) {
+                query = query.is("empresa_id", null);
+              }
             }
-          } else if (isProprietario && !isFilial) {
-            // Proprietário com multiempresas mas sem filial selecionada:
-            // mostrar só OS sem empresa_id (matriz) ou todas se mostrarOsFiliais
-            if (!mostrarOsFiliais) {
-              query = query.is("empresa_id", null);
-            }
+            // Usuário sem multiempresas (isProprietario=false): sem filtro por empresa_id
+          } else if (isFuncionario && empresaFiltro) {
+            query = isFilial
+              ? query.eq("empresa_id", empresaFiltro)
+              : query.or(`empresa_id.eq.${empresaFiltro},empresa_id.is.null`);
           }
-          // Usuário sem multiempresas (isProprietario=false): sem filtro por empresa_id
-        } else if (isFuncionario && empresaFiltro) {
-          query = isFilial
-            ? query.eq("empresa_id", empresaFiltro)
-            : query.or(`empresa_id.eq.${empresaFiltro},empresa_id.is.null`);
-        }
 
-        // Se é funcionário e NÃO tem permissão de ver todas as OS, filtrar apenas as dele
-        if (isFuncionario && !permissoes?.recursos?.ver_todas_os && funcionarioId) {
-          query = query.eq("funcionario_id", funcionarioId);
-        }
+          // Se é funcionário e NÃO tem permissão de ver todas as OS, filtrar apenas as dele
+          if (isFuncionario && !permissoes?.recursos?.ver_todas_os && funcionarioId) {
+            query = query.eq("funcionario_id", funcionarioId);
+          }
 
-        // Ordenar por numero_os (sequencial e imutável) em vez de created_at,
-        // que pode ser retroativo via "data de entrada" no formulário.
-        query = query.order("numero_os", { ascending: false });
+          // Ordenar por numero_os (sequencial e imutável) em vez de created_at,
+          // que pode ser retroativo via "data de entrada" no formulário.
+          query = query.order("numero_os", { ascending: false });
 
-        if (statusFiltro !== "todos") {
-          query = query.eq("status", statusFiltro as any);
-        }
+          if (statusFiltro !== "todos") {
+            query = query.eq("status", statusFiltro as any);
+          }
 
-        if (dataInicio) {
-          const inicioDia = new Date(dataInicio.getFullYear(), dataInicio.getMonth(), dataInicio.getDate(), 0, 0, 0, 0);
-          query = query.gte("created_at", inicioDia.toISOString());
-        }
+          if (dataInicio) {
+            const inicioDia = new Date(dataInicio.getFullYear(), dataInicio.getMonth(), dataInicio.getDate(), 0, 0, 0, 0);
+            query = query.gte("created_at", inicioDia.toISOString());
+          }
 
-        if (dataFim) {
-          const fimDia = new Date(dataFim.getFullYear(), dataFim.getMonth(), dataFim.getDate(), 23, 59, 59, 999);
-          query = query.lte("created_at", fimDia.toISOString());
-        }
+          if (dataFim) {
+            const fimDia = new Date(dataFim.getFullYear(), dataFim.getMonth(), dataFim.getDate(), 23, 59, 59, 999);
+            query = query.lte("created_at", fimDia.toISOString());
+          }
 
-        const { data, error } = await query;
+          return query;
+        });
         if (error) throw error;
         return data || [];
       }, 'useOrdensServico.carregarOrdens');
@@ -647,7 +657,37 @@ export const useOrdensServico = (mostrarOsFiliais = false) => {
         }
 
         // 4.2 Se mudou para "entregue" → criar/atualizar conta como recebida
-        if (novoStatus === "entregue" && statusAnterior !== "entregue") {
+        // Saldo em duas formas com uma parte a prazo: só essa parte fica pendente
+        // (a conta registra entrada + parte paga). Sem 2ª forma o bloco abaixo é
+        // o de sempre; com 2ª forma e nada a prazo, ele também (quita).
+        const planoDuasFormas = novoStatus === "entregue" && statusAnterior !== "entregue" && lerSegundaFormaOS(ordem)
+          ? planejarRecebimentoEntregaOS(ordem)
+          : null;
+        if (planoDuasFormas?.modo === "manter_pendente" && ordem.numero_os) {
+          const dadosPagParcial = (ordem.avarias as { dados_pagamento?: { data_vencimento_prazo?: string | null } } | null)?.dados_pagamento;
+          const vencimentoParcial = dadosPagParcial?.data_vencimento_prazo && dadosPagParcial.data_vencimento_prazo !== "sem_prazo"
+            ? dadosPagParcial.data_vencimento_prazo
+            : null;
+          const resultadoParcial = await registrarParteAPrazoContaOS({
+            userId,
+            numeroOS: ordem.numero_os,
+            total: valorOrdem,
+            valorAPrazo: planoDuasFormas.valorAPrazo,
+            recebidoAteAgora: planoDuasFormas.recebidoAteAgora,
+            formaRecebida: planoDuasFormas.fatias.find((f) => f.forma !== planoDuasFormas.formaAPrazo)?.forma ?? null,
+            dataRecebimento: dataRecebimento || dataHoje(),
+            dataVencimento: vencimentoParcial,
+            novaConta: {
+              nome: `OS ${ordem.numero_os} - ${ordem.cliente?.nome || 'Cliente'}`,
+              recorrente: false,
+              categoria: "Serviços",
+              descricao: `Ordem de Serviço ${ordem.numero_os} - ${ordem.defeito_relatado}`,
+              user_id: userId,
+              empresa_id: empresaIdHerdado(ordem),
+            },
+          });
+          if (resultadoParcial.status === "erro") throw new Error(resultadoParcial.mensagem);
+        } else if (novoStatus === "entregue" && statusAnterior !== "entregue") {
           const avariasData = ordem.avarias as any;
           const formaPagamento = avariasData?.dados_pagamento?.forma;
           const deveMarcarRecebido = formaPagamento !== 'a_prazo';

@@ -37,6 +37,33 @@ export function ehErroColunaSegundaFormaAusente(erro: ErroBanco | null | undefin
 
 let colunasAusentes = false;
 
+/**
+ * true quando uma leitura (ou gravação) já mostrou que as colunas não existem:
+ * a tela esconde o "Dividir em duas formas" até a página recarregar.
+ */
+export function colunasSegundaFormaConhecidasAusentes(): boolean {
+  return colunasAusentes;
+}
+
+/** Uma gravação recebeu o erro de coluna ausente: lembra disso como a leitura faz. */
+export function marcarColunasSegundaFormaAusentes(): void {
+  colunasAusentes = true;
+}
+
+export const MENSAGEM_SEGUNDA_FORMA_INDISPONIVEL =
+  "A divisão em duas formas ainda não está disponível. Desligue \"Dividir em duas formas\" e salve de novo.";
+
+/**
+ * Gravação que mandou as colunas da 2ª forma num banco sem elas: devolve um
+ * Error com a mensagem acima (e esconde a opção até recarregar). Qualquer outro
+ * erro volta exatamente como veio.
+ */
+export function traduzirErroGravacaoSegundaFormaOS<E>(erro: E): E | Error {
+  if (!ehErroColunaSegundaFormaAusente(erro as ErroBanco | null)) return erro;
+  colunasAusentes = true;
+  return new Error(MENSAGEM_SEGUNDA_FORMA_INDISPONIVEL);
+}
+
 /** Só para testes: volta ao estado inicial (colunas presumidas presentes). */
 export function reiniciarDeteccaoColunasSegundaFormaOS(): void {
   colunasAusentes = false;

@@ -25,7 +25,23 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { ajustarCaixasFechadosOS } from "@/lib/caixa/ajustarCaixasFechadosOS";
-import { quitarContaReceberDaOS, lerContaDaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
+import { quitarContaReceberDaOS, lerContaDaOS, registrarParteAPrazoContaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
+import { PagamentoDuploOS } from "./PagamentoDuploOS";
+import {
+  PAGAMENTO_DUPLO_DESLIGADO,
+  colunasSegundaFormaParaGravar,
+  contasTaxaParaLancarOS,
+  dadosPagamentoComSegundaForma,
+  divisaoTemParteAPrazoOS,
+  estadoPagamentoDuploDaOS,
+  restanteNaPrimeiraFormaOS,
+  segundaFormaDoEstadoOS,
+  taxasDoPagamentoDuploOS,
+  validarEstadoPagamentoDuploOS,
+  type EstadoPagamentoDuploOS,
+} from "@/lib/ordemServico/pagamentoDuploTelaOS";
+import { lerSegundaFormaOS, montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
+import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import type { OrdemParaCaixa } from "@/lib/caixa/servicosCaixa";
 import { aplicarEscolhaFotosDoBanco } from "@/lib/acompanhamento/fotosAcompanhamento";
 import { useOsDispositivosAdicionais } from "@/hooks/useOsDispositivosAdicionais";
@@ -94,6 +110,8 @@ export const DialogAssinaturaSaida = ({
   // null = o usuário ainda não escolheu: vale o padrão da forma (parcelasPadraoDaForma).
   const [parcelasEscolhidas, setParcelasEscolhidas] = useState<number | null>(null);
   const [taxasCartao, setTaxasCartao] = useState<{ ativas: TaxaCartao[]; calcular: CalcularTaxa<TaxaCartao> } | null>(null);
+  // Saldo em duas formas: abre com o que estiver gravado na OS (desligado = como sempre).
+  const [pagamentoDuplo, setPagamentoDuplo] = useState<EstadoPagamentoDuploOS>(PAGAMENTO_DUPLO_DESLIGADO);
 
   // O componente pode ficar montado de um dia para o outro (lista de OS aberta):
   // recalcula as datas padrão a cada abertura, no dia de Brasília.
@@ -110,6 +128,17 @@ export const DialogAssinaturaSaida = ({
     setBandeiraId("");
     setParcelasEscolhidas(null);
   }, [open, ordem?.id, parcelasGravadas]);
+
+  // Divisão em duas formas pré-preenchida a cada abertura. Só a OS que já tem
+  // 2ª forma mexe no vencimento padrão (usa o gravado, se houver).
+  useEffect(() => {
+    if (!open) return;
+    const estado = estadoPagamentoDuploDaOS(ordem as Parameters<typeof estadoPagamentoDuploDaOS>[0]);
+    setPagamentoDuplo(estado);
+    const vencGravado = (ordem?.avarias as AvariasOS | null | undefined)?.dados_pagamento?.data_vencimento_prazo;
+    if (estado.ativo && vencGravado && vencGravado !== "sem_prazo") setDataVencimentoSaldo(vencGravado);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, ordem?.id]);
 
   // Tempo gasto é sempre persistido em horas decimais (tempo_gasto_horas), mas o
   // usuário pode digitar em minutos ou horas — a unidade é só facilidade de entrada.
@@ -152,6 +181,11 @@ export const DialogAssinaturaSaida = ({
   const baseTaxaCartao = valorRecebidoAgora(ordem.total, entradaPaga);
   const formaEscolhidaAgora = formaPagamento || formaPagamentoAtual;
   const parcelas = parcelasEscolhidas ?? parcelasPadraoDaForma(formaEscolhidaAgora, parcelasGravadas);
+  // Duas formas: cada forma de cartão paga taxa sobre a sua parte; o "saldo a
+  // prazo" de sempre dá lugar à parte a prazo da divisão. Desligada: tudo igual.
+  const segundaAgora = segundaFormaDoEstadoOS(pagamentoDuplo);
+  const saldoAPrazoEfetivo = saldoAPrazo && !pagamentoDuplo.ativo;
+  const basePrimeiraForma = segundaAgora ? restanteNaPrimeiraFormaOS(saldoRestante, pagamentoDuplo) : baseTaxaCartao;
 
   const handleSalvarAssinatura = async () => {
     // Se for digital, precisa ter assinatura
@@ -165,6 +199,16 @@ export const DialogAssinaturaSaida = ({
     }
 
     const formaSelecionada = formaPagamento || formaPagamentoAtual;
+
+    const errosDuplo = validarEstadoPagamentoDuploOS(pagamentoDuplo, formaSelecionada, saldoRestante);
+    if (errosDuplo.length > 0) {
+      toast({
+        title: "Pagamento em duas formas",
+        description: errosDuplo[0],
+        variant: "destructive",
+      });
+      return;
+    }
 
     if (salvandoRef.current) return;
     salvandoRef.current = true;
@@ -215,12 +259,18 @@ export const DialogAssinaturaSaida = ({
           tipo_assinatura_saida: tipoAssinaturaSaida,
         },
         // Parcelas só mudam no crédito parcelado; nas outras formas fica como estava.
-        dados_pagamento: dadosPagamentoDaSaida(
-          avariasData?.dados_pagamento,
-          formaSelecionada,
-          parcelas,
+        // 2ª forma espelhada (desligada: o objeto de sempre).
+        dados_pagamento: dadosPagamentoComSegundaForma(
+          dadosPagamentoDaSaida(avariasData?.dados_pagamento, formaSelecionada, parcelas),
+          pagamentoDuplo,
         ) as AvariasOS["dados_pagamento"],
       };
+      // Parte a prazo da divisão: o vencimento escolhido aqui fica gravado na OS.
+      if (divisaoTemParteAPrazoOS(formaSelecionada, pagamentoDuplo) && novasAvarias.dados_pagamento) {
+        novasAvarias.dados_pagamento = { ...novasAvarias.dados_pagamento, data_vencimento_prazo: dataVencimentoSaldo };
+      }
+      // Colunas da 2ª forma: {} quando desligada e a OS não tinha (update de sempre).
+      const colunasSegundaForma = colunasSegundaFormaParaGravar(pagamentoDuplo, ordem as Parameters<typeof colunasSegundaFormaParaGravar>[1]);
 
       // "Incluir fotos neste link" pode ter mudado depois que esta OS foi carregada:
       // vale a escolha que está no banco (se a leitura falhar, fica a do objeto da tela).
@@ -258,6 +308,7 @@ export const DialogAssinaturaSaida = ({
       if (formaSelecionada) {
         updateData.forma_pagamento = formaSelecionada;
       }
+      Object.assign(updateData, colunasSegundaForma);
 
       let qUpdate = supabase
         .from("ordens_servico")
@@ -267,7 +318,7 @@ export const DialogAssinaturaSaida = ({
       if (empresaIdParaUpdate) qUpdate = (qUpdate as any).eq("empresa_id", empresaIdParaUpdate);
       const { error, data: updatedRows } = await (qUpdate as any).select("id");
 
-      if (error) throw error;
+      if (error) throw traduzirErroGravacaoSegundaFormaOS(error);
       if (!updatedRows || updatedRows.length === 0) throw new Error("Nenhuma OS atualizada — verifique RLS ou empresa_id");
 
       if (houveChecklistSaidaPreenchido) {
@@ -279,10 +330,43 @@ export const DialogAssinaturaSaida = ({
         } as any);
       }
 
+      // Duas formas com uma parte a prazo: a conta registra entrada + parte paga
+      // agora e só a parte a prazo fica pendente (planejarRecebimentoEntregaOS).
+      // Duas formas sem parte a prazo quitam pelo caminho de sempre (abaixo).
+      const planoDuasFormas = segundaAgora
+        ? planejarRecebimentoEntregaOS({
+            ...(ordem as unknown as Parameters<typeof planejarRecebimentoEntregaOS>[0]),
+            forma_pagamento: formaSelecionada || null,
+            ...colunasSegundaForma,
+            avarias: novasAvarias as unknown as Parameters<typeof planejarRecebimentoEntregaOS>[0]["avarias"],
+          })
+        : null;
+
       // Baixa da conta a receber: se ela já foi recebida em Contas, nada muda
       // (antes a busca só via 'pendente' e nascia uma 2ª conta "recebido").
-      if (temEntrada && saldoRestante > 0) {
-        if (saldoAPrazo) {
+      if (planoDuasFormas?.modo === "manter_pendente") {
+        const resultadoParcial = await registrarParteAPrazoContaOS({
+          userId: effectiveUserId,
+          numeroOS: ordem.numero_os,
+          total: ordem.total || 0,
+          valorAPrazo: planoDuasFormas.valorAPrazo,
+          recebidoAteAgora: planoDuasFormas.recebidoAteAgora,
+          formaRecebida: planoDuasFormas.fatias.find((f) => f.forma !== planoDuasFormas.formaAPrazo)?.forma ?? null,
+          dataRecebimento,
+          dataVencimento: dataVencimentoSaldo || null,
+          novaConta: {
+            nome: `OS ${ordem.numero_os} - ${ordem.cliente?.nome || ""}`.trim(),
+            recorrente: false,
+            categoria: "Serviços",
+            user_id: effectiveUserId,
+            empresa_id: empresaIdDaOS,
+          },
+        });
+        if (resultadoParcial.status === "erro") {
+          console.error("[DialogAssinaturaSaida] conta da parte a prazo:", resultadoParcial.etapa);
+        }
+      } else if (temEntrada && saldoRestante > 0) {
+        if (saldoAPrazoEfetivo) {
           // Cenário 2: saldo fica como conta a receber pendente
           await quitarContaReceberDaOS({
             userId: effectiveUserId,
@@ -383,6 +467,7 @@ export const DialogAssinaturaSaida = ({
             status: "entregue",
             avarias: novasAvarias as unknown as OrdemParaCaixa["avarias"],
             forma_pagamento: formaSelecionada || ordemBase.forma_pagamento || null,
+            ...colunasSegundaForma,
             data_caixa: dataRecebimento,
             data_saida: updateData.data_saida,
           },
@@ -398,7 +483,43 @@ export const DialogAssinaturaSaida = ({
       // Taxa de cartão: mesma conta "Taxa de Cartão" da criação da OS, sobre o valor
       // recebido agora, na Data no caixa. Nunca derruba a entrega (já gravada acima).
       let taxaNaoLancada = false;
-      const saldoFicouAPrazo = temEntrada && saldoRestante > 0 && saldoAPrazo;
+      const saldoFicouAPrazo = temEntrada && saldoRestante > 0 && saldoAPrazoEfetivo;
+      // Duas formas: uma conta "Taxa de Cartão" por parte de cartão, sobre o valor
+      // da parte, sem duplicar (contasTaxaParaLancarOS). Uma forma: o bloco de sempre.
+      if (segundaAgora) {
+        const contasTaxa = montarContasTaxaCartaoOS(
+          taxasDoPagamentoDuploOS({
+            formaPrimeira: formaSelecionada,
+            saldo: saldoRestante,
+            estado: pagamentoDuplo,
+            bandeiraPrimeira: bandeiraId,
+            parcelasPrimeira: parcelas,
+            taxasAtivas: taxasCartao?.ativas ?? [],
+            calcularTaxa: taxasCartao?.calcular ?? (() => SEM_TAXA),
+          }),
+          { numeroOS: ordem.numero_os, dataCaixa: dataRecebimento, userId: effectiveUserId, empresaId: empresaIdDaOS, formatar: formatCurrency },
+        );
+        if (contasTaxa.length > 0) {
+          try {
+            const { data: existentes, error: erroConsulta } = await supabase
+              .from("contas")
+              .select("id, categoria, os_numero, descricao")
+              .eq("user_id", effectiveUserId)
+              .eq("os_numero", ordem.numero_os)
+              .eq("categoria", CATEGORIA_TAXA_CARTAO);
+            if (erroConsulta) throw erroConsulta;
+            const novas = contasTaxaParaLancarOS(existentes, contasTaxa);
+            if (novas.length > 0) {
+              const { error: erroTaxa } = await supabase.from("contas").insert(novas);
+              if (erroTaxa) throw erroTaxa;
+            }
+          } catch (e) {
+            taxaNaoLancada = true;
+            const erro = e as { code?: string; message?: string } | null;
+            console.error("[DialogAssinaturaSaida] taxa de cartão não lançada:", erro?.code ?? "", erro?.message ?? "");
+          }
+        }
+      }
       const { taxa: taxaBandeira, percentual: percentualTaxa, valor: valorTaxa } = taxaDaSaida({
         forma: formaSelecionada,
         taxasAtivas: taxasCartao?.ativas ?? [],
@@ -408,7 +529,7 @@ export const DialogAssinaturaSaida = ({
         saldoAPrazo: saldoFicouAPrazo,
         calcularTaxa: taxasCartao?.calcular ?? (() => SEM_TAXA),
       });
-      if (taxaBandeira && motivoSemTaxaAntesDaConsulta(formaSelecionada, taxaBandeira, saldoFicouAPrazo, valorTaxa) === null) {
+      if (!segundaAgora && taxaBandeira && motivoSemTaxaAntesDaConsulta(formaSelecionada, taxaBandeira, saldoFicouAPrazo, valorTaxa) === null) {
         try {
           // Reentrega ou taxa já lançada na criação: não duplica.
           const { data: existentes, error: erroConsulta } = await supabase
@@ -471,7 +592,10 @@ export const DialogAssinaturaSaida = ({
     }
   };
 
-  const formaAtualLabel = FORMAS_PAGAMENTO.find(f => f.value === formaPagamentoAtual)?.label || formaPagamentoAtual;
+  const rotuloForma = (forma: string) => FORMAS_PAGAMENTO.find(f => f.value === forma)?.label || forma;
+  const segundaGravada = lerSegundaFormaOS(ordem as Parameters<typeof lerSegundaFormaOS>[0]);
+  const formaAtualLabel = rotuloForma(formaPagamentoAtual)
+    + (segundaGravada ? ` + ${rotuloForma(segundaGravada.forma)} (${formatCurrency(segundaGravada.valor)})` : "");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -622,8 +746,8 @@ export const DialogAssinaturaSaida = ({
               {ehFormaCartao(formaEscolhidaAgora) && (
                 <CartaoNaSaidaOS
                   forma={formaEscolhidaAgora}
-                  base={baseTaxaCartao}
-                  saldoAPrazo={temEntrada && saldoRestante > 0 && saldoAPrazo}
+                  base={basePrimeiraForma}
+                  saldoAPrazo={temEntrada && saldoRestante > 0 && saldoAPrazoEfetivo}
                   parcelas={parcelas}
                   onParcelasChange={setParcelasEscolhidas}
                   bandeiraId={bandeiraId}
@@ -631,10 +755,50 @@ export const DialogAssinaturaSaida = ({
                   onTaxas={(ativas, calcular) => setTaxasCartao({ ativas, calcular })}
                 />
               )}
+              <div className="mt-3">
+                <PagamentoDuploOS
+                  idBase="entrega"
+                  saldo={saldoRestante}
+                  formaPrimeira={formaEscolhidaAgora}
+                  formas={FORMAS_PAGAMENTO}
+                  estado={pagamentoDuplo}
+                  onChange={setPagamentoDuplo}
+                  cartaoSegunda={
+                    segundaAgora && ehFormaCartao(segundaAgora.forma) ? (
+                      <CartaoNaSaidaOS
+                        idParcelas="parcelas-saida-segunda"
+                        forma={segundaAgora.forma}
+                        base={segundaAgora.valor}
+                        saldoAPrazo={false}
+                        parcelas={pagamentoDuplo.parcelasSegunda}
+                        onParcelasChange={(n) => setPagamentoDuplo({ ...pagamentoDuplo, parcelasSegunda: n })}
+                        bandeiraId={pagamentoDuplo.bandeiraSegunda}
+                        onBandeiraChange={(id) => setPagamentoDuplo({ ...pagamentoDuplo, bandeiraSegunda: id })}
+                        onTaxas={(ativas, calcular) => setTaxasCartao({ ativas, calcular })}
+                      />
+                    ) : undefined
+                  }
+                  extraAPrazo={
+                    divisaoTemParteAPrazoOS(formaEscolhidaAgora, pagamentoDuplo) ? (
+                      <div className="space-y-1">
+                        <Label htmlFor="vencimento-parte-prazo" className="text-xs text-muted-foreground">
+                          Vencimento da parte a prazo
+                        </Label>
+                        <Input
+                          id="vencimento-parte-prazo"
+                          type="date"
+                          value={dataVencimentoSaldo}
+                          onChange={(e) => setDataVencimentoSaldo(e.target.value)}
+                        />
+                      </div>
+                    ) : undefined
+                  }
+                />
+              </div>
             </CardContent>
           </Card>
 
-          {temEntrada && saldoRestante > 0 && (
+          {temEntrada && saldoRestante > 0 && !pagamentoDuplo.ativo && (
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <input

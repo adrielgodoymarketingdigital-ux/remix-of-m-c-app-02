@@ -23,6 +23,7 @@ import { TEMPO_GARANTIA_OS_PADRAO, tempoGarantiaCarregadoDaOS } from "@/lib/orde
 import { ESTADO_RETIRADA_VAZIO, estadoRetiradaDaOS } from "@/lib/ordemServico/avisoRetirada";
 import { FormData, TecnicoOS, EtapaWizard } from "./tipos";
 import type { CargaTecnicosAdicionais } from "./BlocoTecnicosAdicionais";
+import { estadoPagamentoDuploDaOS } from "@/lib/ordemServico/pagamentoDuploTelaOS";
 
 const formDataVazio: FormData = {
   clienteNome: "",
@@ -374,6 +375,8 @@ export function useOrdemServicoWizardState({
         assinaturaSaida: avariasData.assinaturas?.cliente_saida || "",
         tipoAssinaturaSaida: avariasData.assinaturas?.tipo_assinatura_saida || "digital",
         semDataDefinida: avariasData.dados_pagamento?.data_vencimento_prazo === 'sem_prazo',
+        // 2ª forma gravada (colunas; sem elas — ou antes da migration — fica desligado).
+        pagamentoDuplo: estadoPagamentoDuploDaOS(ordem as unknown as Parameters<typeof estadoPagamentoDuploDaOS>[0]),
         dataEntrada: ordem.created_at ? new Date(ordem.created_at) : new Date(),
         dataSaida: ordem.data_saida ? new Date(ordem.data_saida) : undefined,
         retirada: estadoRetiradaDaOS(ordem),

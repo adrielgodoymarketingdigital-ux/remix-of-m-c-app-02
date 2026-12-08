@@ -75,6 +75,9 @@ export interface OSMetrica {
   data_saida: string | null;
   deleted_at: string | null;
   forma_pagamento?: string | null;
+  /** Saldo em duas formas (ausentes antes da migration 20261208120000 = uma forma). */
+  segunda_forma_pagamento?: string | null;
+  valor_segunda_forma?: number | string | null;
   avarias?: { dados_pagamento?: { entrada?: number | string | null; saldo_cancelado?: boolean; forma?: string | null } | null } | null;
 }
 

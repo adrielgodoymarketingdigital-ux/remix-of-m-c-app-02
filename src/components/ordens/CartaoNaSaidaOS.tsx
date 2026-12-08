@@ -18,6 +18,8 @@ interface CartaoNaSaidaOSProps {
   onBandeiraChange: (id: string) => void;
   /** Entrega ao diálogo as bandeiras da loja e a conta do hook, para a gravação. */
   onTaxas: (taxasAtivas: TaxaCartao[], calcularTaxa: CalcularTaxa<TaxaCartao>) => void;
+  /** id do seletor de parcelas (mais de um na mesma tela). */
+  idParcelas?: string;
 }
 
 /**
@@ -34,6 +36,7 @@ export function CartaoNaSaidaOS({
   bandeiraId,
   onBandeiraChange,
   onTaxas,
+  idParcelas = "parcelas-saida",
 }: CartaoNaSaidaOSProps) {
   const { taxasAtivas, calcularTaxa } = useTaxasCartao();
 
@@ -55,9 +58,9 @@ export function CartaoNaSaidaOS({
       {/* Crédito e crédito parcelado; no crédito a taxa continua a de crédito à vista. */}
       {mostraParcelas(forma) && (
         <div className="space-y-2">
-          <Label htmlFor="parcelas-saida" className="text-sm">Número de Parcelas</Label>
+          <Label htmlFor={idParcelas} className="text-sm">Número de Parcelas</Label>
           <Select value={String(parcelas)} onValueChange={(v) => onParcelasChange(Number(v))}>
-            <SelectTrigger id="parcelas-saida" className="h-8">
+            <SelectTrigger id={idParcelas} className="h-8">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

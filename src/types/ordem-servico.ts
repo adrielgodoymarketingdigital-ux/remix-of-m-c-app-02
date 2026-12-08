@@ -130,4 +130,12 @@ export interface DadosPagamento {
   data_vencimento_prazo?: string;
   saldo_cancelado?: boolean;
   saldo_cancelado_em?: string;
+  /**
+   * Espelho das colunas ordens_servico.segunda_forma_pagamento / valor_segunda_forma
+   * (pagamento do saldo em duas formas). Ausentes = uma forma só; quem decide é a coluna.
+   */
+  segunda_forma?: string;
+  valor_segunda_forma?: number;
+  /** Parcelas da 2ª forma (só crédito / crédito parcelado). */
+  parcelas_segunda_forma?: number;
 }
