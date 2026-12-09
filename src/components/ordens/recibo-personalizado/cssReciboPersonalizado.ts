@@ -87,15 +87,27 @@ ${R} .osr-header {
   color: #ffffff;
 }
 ${R} .osr-logo-box {
+  position: relative;
   width: 42mm; min-height: 24mm; flex-shrink: 0; padding: 1mm;
   border: 0; border-radius: 2mm; background: transparent;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
-${R} .osr-logo-box img { max-width: 100%; max-height: 22mm; width: auto; height: auto; object-fit: contain; display: block; }
+/* Logo até 40×32 mm, mas só na altura que a faixa já tem: o título e o cartão da
+   loja decidem a altura (a caixa ainda garante o mínimo de 24 mm). O logo fica
+   fora do fluxo (absolute) e nunca aumenta a faixa nem empurra o título ou o
+   cartão. Centralizado na caixa, sem distorcer nem cortar (contain). */
+${R} .osr-logo-box img {
+  position: absolute; top: 1mm; right: 1mm; bottom: 1mm; left: 1mm; margin: auto;
+  width: calc(100% - 2mm); height: calc(100% - 2mm); max-height: 32mm;
+  object-fit: contain; display: block;
+}
 /* Duas OS por folha: a OS é reduzida para caber na metade da folha (corte no fim
    do slot); lá a caixa do logo fica no tamanho antigo para não empurrar o conteúdo. */
 ${R}:is(.impressao-duas-os-slot *) .osr-logo-box { width: 34mm; min-height: 19mm; padding: 2mm; }
-${R}:is(.impressao-duas-os-slot *) .osr-logo-box img { max-height: 17mm; }
+${R}:is(.impressao-duas-os-slot *) .osr-logo-box img {
+  top: 2mm; right: 2mm; bottom: 2mm; left: 2mm;
+  width: calc(100% - 4mm); height: calc(100% - 4mm); max-height: 17mm;
+}
 ${R} .osr-logo-nome { font-size: 11pt; font-weight: 800; text-align: center; line-height: 1.15; color: #ffffff; overflow-wrap: anywhere; ${contornoTexto(CAB_FUNDO)} }
 ${R} .osr-titulo-area { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1mm; }
 ${R} .osr-titulo { font-size: 17pt; font-weight: 800; letter-spacing: 0.3px; line-height: 1.1; color: #ffffff; ${contornoTexto(CAB_FUNDO, 0.5)} }
@@ -296,7 +308,7 @@ const CSS_NIVEL_1 = `
 ${C} { gap: 1.5mm; }
 ${C} .osr-header { padding: 2mm 4mm; }
 ${C} .osr-logo-box { min-height: 14mm; }
-${C} .osr-logo-box img { max-height: 12mm; }
+/* O logo não ocupa espaço na faixa (absolute): ele acompanha a altura que sobrar, até 32 mm. */
 ${C} .osr-linha-2, ${C} .osr-linha-defeito, ${C} .osr-linha-senha { gap: 1.5mm; }
 ${C} .osr-card-header { padding: 1mm 3mm; }
 ${C} .osr-card-body { padding: 1mm 3mm; }
