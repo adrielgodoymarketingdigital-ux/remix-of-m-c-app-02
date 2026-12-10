@@ -70,7 +70,8 @@ gradlew
 gradlew.bat
 gradle/
 app/src/
-assetlinks.json
+# Só o da raiz (gerado pelo Bubblewrap); o servido pelo site é public/.well-known/assetlinks.json.
+/assetlinks.json
 # Pacotes, assinaturas e chaves (nunca versionar)
 *.apk
 *.aab

@@ -164,7 +164,8 @@ export default defineConfig(({ mode }) => ({
         id: "/",
         name: "Méc - Sistema de Gestão para Assistência Técnica",
         short_name: "Méc",
-        description: "Sistema completo de gestão para assistências técnicas. PDV, ordem de serviço, controle de estoque, relatórios financeiros.",
+        description: "Gestão para assistência técnica: ordem de serviço, PDV, estoque e financeiro.",
+        lang: "pt-BR",
         theme_color: "#01040e",
         background_color: "#01040e",
         display: "standalone",
@@ -197,15 +198,6 @@ export default defineConfig(({ mode }) => ({
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable"
-          }
-        ],
-        screenshots: [
-          {
-            src: "/screenshots/dashboard.png",
-            sizes: "1280x720",
-            type: "image/png",
-            form_factor: "wide",
-            label: "Dashboard do Méc"
           }
         ]
       },
