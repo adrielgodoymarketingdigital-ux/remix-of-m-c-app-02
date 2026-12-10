@@ -129,11 +129,17 @@ serve(async (req) => {
       .eq("user_id", userData.user.id)
       .maybeSingle();
 
-    // Atualizar assinatura para conceder acesso
+    // Atualizar assinatura para conceder acesso.
+    // concedido_admin_em = data_inicio marca o ciclo como cortesia (programa
+    // de indicação: indicacao_indicado_ativo não conta). Um pagamento depois
+    // reescreve data_inicio e o ciclo volta a ser pago. Coluna criada pela
+    // migration 20261210120000 — aplicar a migration ANTES deste deploy.
+    const concedidoEm = new Date().toISOString();
     const updateData: Record<string, unknown> = {
       plano_tipo,
       status: plano_tipo === "trial" ? "trialing" : "active",
-      data_inicio: new Date().toISOString(),
+      data_inicio: concedidoEm,
+      concedido_admin_em: concedidoEm,
       data_fim: dataFim.toISOString(),
       data_proxima_cobranca: dataFim.toISOString(),
       bloqueado_admin: false,
