@@ -18,6 +18,17 @@ export const MEGAPIXELS_MAXIMOS_POR_PAGINA = 4;
 export const TEMPO_MAXIMO_PDF_PERSONALIZADO_MS = 20000;
 /** Tempo máximo de espera por cada imagem do recibo (logo, fotos, assinaturas). */
 export const TEMPO_MAXIMO_IMAGEM_MS = 8000;
+/**
+ * Folga da medição além da espera das imagens: desenhar e medir as cópias
+ * (até 3 medidas + a conferência do zoom, ~40 pares de quadros num celular lento).
+ */
+export const FOLGA_MEDICAO_MS = 4000;
+/**
+ * Tempo máximo da medição do recibo personalizado (MedicaoReciboPersonalizado):
+ * passou disso sem decidir, vale o recibo de sempre (nível 0). Sempre MAIOR que a
+ * espera das imagens, senão a medição estoura antes de as fotos carregarem.
+ */
+export const TEMPO_MAXIMO_MEDICAO_MS = TEMPO_MAXIMO_IMAGEM_MS + FOLGA_MEDICAO_MS;
 
 /**
  * Páginas [início, fim] em mm. Só quebra num dos `cortes` (o começo de cada

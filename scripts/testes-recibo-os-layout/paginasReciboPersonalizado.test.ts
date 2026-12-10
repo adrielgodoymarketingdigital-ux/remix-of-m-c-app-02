@@ -3,7 +3,10 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   ALTURA_UTIL_MM,
+  FOLGA_MEDICAO_MS,
   LARGURA_UTIL_MM,
+  TEMPO_MAXIMO_IMAGEM_MS,
+  TEMPO_MAXIMO_MEDICAO_MS,
   escalaDaCaptura,
   posicaoReduzida,
   primeiraMaiuscula,
@@ -119,4 +122,41 @@ Deno.test("nível 5: a escala da captura da página reduzida deixa o texto níti
     const dpiNoPapel = (96 * escala) / f;
     assert(dpiNoPapel >= 192, `${h} mm × ${f}: escala ${escala.toFixed(2)} → ${dpiNoPapel.toFixed(0)} dpi`);
   }
+});
+
+// ── Tempo máximo da medição × espera das imagens ──
+const MEDICAO_TSX = new URL("../../src/components/ordens/recibo-personalizado/MedicaoReciboPersonalizado.tsx", import.meta.url);
+const PAGINAS_TS = new URL("../../src/lib/ordemServico/paginasReciboPersonalizado.ts", import.meta.url);
+
+Deno.test("tempo da medição é maior que a espera das imagens, com folga", () => {
+  assertEquals(TEMPO_MAXIMO_IMAGEM_MS, 8000);
+  assert(FOLGA_MEDICAO_MS >= 2000, `folga de ${FOLGA_MEDICAO_MS} ms é pouca para desenhar e medir as cópias`);
+  assert(TEMPO_MAXIMO_MEDICAO_MS > TEMPO_MAXIMO_IMAGEM_MS, `${TEMPO_MAXIMO_MEDICAO_MS} ≤ ${TEMPO_MAXIMO_IMAGEM_MS}`);
+  assertEquals(TEMPO_MAXIMO_MEDICAO_MS, TEMPO_MAXIMO_IMAGEM_MS + FOLGA_MEDICAO_MS);
+});
+
+Deno.test("tempo da medição derivado da espera das imagens, sem número solto", async () => {
+  const paginas = await Deno.readTextFile(PAGINAS_TS);
+  assert(/export const TEMPO_MAXIMO_MEDICAO_MS = TEMPO_MAXIMO_IMAGEM_MS \+ FOLGA_MEDICAO_MS;/.test(paginas), "não derivado da espera das imagens");
+  const medicao = await Deno.readTextFile(MEDICAO_TSX);
+  assert(/import \{[^}]*\bTEMPO_MAXIMO_MEDICAO_MS\b[^}]*\} from "@\/lib\/ordemServico\/paginasReciboPersonalizado";/.test(medicao), "a medição não usa a constante de paginasReciboPersonalizado");
+  assert(!/TEMPO_MAXIMO_MEDICAO_MS\s*=/.test(medicao), "a medição redefine o tempo com outro valor");
+  assert(!/setTimeout\([^;]*\b\d{3,}\s*\)/.test(medicao), "setTimeout com número solto na medição");
+});
+
+Deno.test("estouro do tempo, erro ou medida instável = recibo de sempre (nível 0)", async () => {
+  const medicao = await Deno.readTextFile(MEDICAO_TSX);
+  // estouro do tempo
+  assertEquals((medicao.match(/setTimeout\(\(\) => concluir\(SEM_COMPACTACAO\), TEMPO_MAXIMO_MEDICAO_MS\)/g) ?? []).length, 1);
+  // imagens que não estabilizam, medida que não estabiliza, erro
+  assert(medicao.includes("if (!(await esperarImagensEstaveis(area))) return concluir(SEM_COMPACTACAO);"));
+  assert(medicao.includes("concluir(SEM_COMPACTACAO); // não estabilizou"));
+  assert(/catch \(erro\) \{[^}]*concluir\(SEM_COMPACTACAO\);/.test(medicao));
+  // todo concluir(...) que não vem da regra é o SEM_COMPACTACAO
+  const outros = [...medicao.matchAll(/concluir\(([^)]*\)?)\)/g)].map((m) => m[1])
+    .filter((a) => a !== "SEM_COMPACTACAO" && a !== "decisao" && !a.startsWith("confirmarZoom("));
+  assertEquals(outros, []);
+  // e o SEM_COMPACTACAO é o nível 0, sem agrupamento
+  const { SEM_COMPACTACAO, decisaoMudaRecibo } = await import("../../src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
+  assertEquals([SEM_COMPACTACAO.nivel, SEM_COMPACTACAO.agrupamento, decisaoMudaRecibo(SEM_COMPACTACAO)], [0, "nenhum", false]);
 });

@@ -130,6 +130,21 @@ mutar "medição sem a fonte da impressão" "$CSS" "overflow: visible; padding: 
 mutar "medição sem a silhueta de 28 mm do index.css" "$CSS" '${M} .impressao-silhueta { max-width: 28mm; }' ''
 mutar "medição mais forte que a compactação" "$CSS" 'const M = `html ${R}.osr-medicao`;' 'const M = `html body ${R}.osr-medicao.osr-medicao`;'
 
+# ── tempo máximo da medição × espera das imagens ──
+mutar "tempo da medição menor que a espera das imagens (6 s)" "$PAGINAS" "export const TEMPO_MAXIMO_MEDICAO_MS = TEMPO_MAXIMO_IMAGEM_MS + FOLGA_MEDICAO_MS;" "export const TEMPO_MAXIMO_MEDICAO_MS = 6000;"
+mutar "tempo da medição = espera das imagens (folga 0)" "$PAGINAS" "export const FOLGA_MEDICAO_MS = 4000;" "export const FOLGA_MEDICAO_MS = 0;"
+mutar "folga negativa" "$PAGINAS" "export const FOLGA_MEDICAO_MS = 4000;" "export const FOLGA_MEDICAO_MS = -2000;"
+mutar "medição com 6 s próprios" "$MEDICAO" 'import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS, TEMPO_MAXIMO_MEDICAO_MS } from "@/lib/ordemServico/paginasReciboPersonalizado";' 'import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS } from "@/lib/ordemServico/paginasReciboPersonalizado";
+const TEMPO_MAXIMO_MEDICAO_MS = 6000;'
+mutar "limite da medição usa a espera das imagens" "$MEDICAO" "concluir(SEM_COMPACTACAO), TEMPO_MAXIMO_MEDICAO_MS);" "concluir(SEM_COMPACTACAO), TEMPO_MAXIMO_IMAGEM_MS);"
+mutar "limite da medição com número solto" "$MEDICAO" "concluir(SEM_COMPACTACAO), TEMPO_MAXIMO_MEDICAO_MS);" "concluir(SEM_COMPACTACAO), 6000);"
+mutar "estouro do tempo não vira nível 0" "$MEDICAO" "setTimeout(() => concluir(SEM_COMPACTACAO), TEMPO_MAXIMO_MEDICAO_MS);" "setTimeout(() => concluir({ ...SEM_COMPACTACAO, nivel: 3 }), TEMPO_MAXIMO_MEDICAO_MS);"
+mutar "estouro do tempo sem decidir" "$MEDICAO" "setTimeout(() => concluir(SEM_COMPACTACAO), TEMPO_MAXIMO_MEDICAO_MS);" "setTimeout(() => undefined, TEMPO_MAXIMO_MEDICAO_MS);"
+mutar "medida instável não vira nível 0" "$MEDICAO" "concluir(SEM_COMPACTACAO); // não estabilizou" "concluir(decidirCompactacao(anterior)); // não estabilizou"
+mutar "erro na medição não vira nível 0" "$MEDICAO" "        concluir(SEM_COMPACTACAO);
+      }" "        concluir({ ...SEM_COMPACTACAO, nivel: 1 });
+      }"
+
 [ "$(cat "$REGRA" "$CSS" "$MEDICAO" "$PAGINAS" "$PDF" "$IMPRESSAO" | shasum)" = "$antes" ] || { echo "ARQUIVO NÃO RESTAURADO"; exit 2; }
 rm -f deno.lock
 echo "sobreviventes: $sobreviventes"

@@ -14,7 +14,7 @@ import {
   type MedidasCompactacao,
   type NivelCompactacao,
 } from "@/lib/ordemServico/compactacaoReciboPersonalizado";
-import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS } from "@/lib/ordemServico/paginasReciboPersonalizado";
+import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS, TEMPO_MAXIMO_MEDICAO_MS } from "@/lib/ordemServico/paginasReciboPersonalizado";
 
 /**
  * Mede o recibo PERSONALIZADO para decidir se ele precisa compactar para caber
@@ -30,8 +30,9 @@ import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS } from "@/lib/ordemServico/pagi
  * Qualquer erro, tempo esgotado ou medida instável = recibo de sempre (nível 0).
  */
 
-/** Passou disso sem decidir: recibo de sempre (o botão "Imprimir Agora" não fica preso). */
-export const TEMPO_MAXIMO_MEDICAO_MS = 6000;
+// Passou de TEMPO_MAXIMO_MEDICAO_MS sem decidir: recibo de sempre (o botão "Imprimir Agora"
+// não fica preso). Fica em paginasReciboPersonalizado, derivado da espera das imagens.
+export { TEMPO_MAXIMO_MEDICAO_MS };
 /** Duas medidas seguidas podem diferir no máximo isto (mm); senão mede outra vez. */
 const TOLERANCIA_MEDIDA_MM = 0.5;
 const TENTATIVAS_MEDIDA = 3;
