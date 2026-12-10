@@ -10,6 +10,7 @@
  */
 
 import { misturar, normalizarCorHex, paletaCabecalhoRecibo } from "../../../lib/recibo/corCabecalhoRecibo.ts";
+import { fatorValido } from "../../../lib/ordemServico/compactacaoReciboPersonalizado.ts";
 
 const R = ".impressao-ordem-container.os-recibo-personalizado";
 
@@ -418,12 +419,25 @@ ${C} .impressao-silhueta .bg-blue-500 { background-color: rgb(59 130 246); }
 const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3, CSS_NIVEL_4];
 
 /**
- * CSS dos ajustes de uma folha. "" = recibo de sempre (nível 0 sem agrupamento):
- * nesse caso o recibo não ganha <style> nem classe nova.
+ * Nível 5 (só quando nem o nível 4 cabe): o recibo do nível 4 reduzido por
+ * inteiro pelo fator (zoom: a página quebra pela altura JÁ reduzida, e nada é
+ * cortado nem escondido) e centralizado na largura da folha. Fora da cópia do
+ * PDF do iPhone (.osr-captura): o html2canvas não entende zoom; lá a cópia fica
+ * no nível 4 e a imagem é reduzida no jsPDF (pdfReciboPersonalizado).
+ * Fator fora de PISO_ZOOM..1 = sem zoom.
  */
-export function cssAjustesReciboPersonalizado(nivel: number, agrupado: boolean): string {
-  const n = Number.isInteger(nivel) ? Math.max(0, Math.min(CSS_POR_NIVEL.length, nivel)) : 0;
+const cssZoom = (fator: number) => `
+${C}:not(.osr-captura) { zoom: ${fator}; margin-left: auto; margin-right: auto; }
+`;
+
+/**
+ * CSS dos ajustes de uma folha. "" = recibo de sempre (nível 0 sem agrupamento):
+ * nesse caso o recibo não ganha <style> nem classe nova. `fator` só vale no nível 5.
+ */
+export function cssAjustesReciboPersonalizado(nivel: number, agrupado: boolean, fator?: number): string {
+  const n = Number.isInteger(nivel) ? Math.max(0, Math.min(CSS_POR_NIVEL.length + 1, nivel)) : 0;
   const partes = CSS_POR_NIVEL.slice(0, n);
+  if (n > CSS_POR_NIVEL.length && fatorValido(fator)) partes.push(cssZoom(fator));
   if (agrupado) partes.push(CSS_AGRUPAMENTO);
   if (!partes.length) return "";
   partes.unshift(CSS_DESENHO_AVARIAS);

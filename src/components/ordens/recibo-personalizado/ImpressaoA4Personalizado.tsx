@@ -66,7 +66,7 @@ interface Props {
    * compactação e agrupamento do fim. Ausente ou nível 0 sem agrupamento =
    * recibo de sempre (mesmo HTML).
    */
-  compactacao?: { nivel: NivelCompactacao; agrupamento: AgrupamentoFinal };
+  compactacao?: { nivel: NivelCompactacao; agrupamento: AgrupamentoFinal; fator?: number };
   /** Cópia escondida medida com as medidas da impressão (MedicaoReciboPersonalizado). */
   medicao?: boolean;
 }
@@ -487,7 +487,7 @@ export function ImpressaoA4Personalizado({
 
   const nivel = compactacao?.nivel ?? 0;
   const agrupamento = compactacao?.agrupamento ?? "nenhum";
-  const cssAjustes = cssAjustesReciboPersonalizado(nivel, agrupamento !== "nenhum");
+  const cssAjustes = cssAjustesReciboPersonalizado(nivel, agrupamento !== "nenhum", compactacao?.fator);
   // Só quando há ajuste: no nível 0 sem agrupamento a classe e o HTML são os de sempre.
   const classeAjustes = cssAjustes ? ` osr-compacto osr-nivel-${nivel}` : "";
   // Cor do cabeçalho da loja: só com cor válida entra um <style> a mais; sem ela, o HTML é o de sempre.

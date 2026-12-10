@@ -10,7 +10,7 @@ import {
   CSS_RECIBO_PERSONALIZADO,
   cssAjustesReciboPersonalizado as ajustes,
 } from "../../src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts";
-import { importarDaMain } from "./daMain.ts";
+import { COMMIT_NIVEL_4, importarDaMain, importarDe } from "./daMain.ts";
 
 const RECIBO = ".impressao-ordem-container.os-recibo-personalizado";
 
@@ -76,7 +76,7 @@ Deno.test("cada nível só alcança o recibo do próprio nível e é cumulativo"
   }
   const qtd = (n: number) => regras(ajustes(n, false)).length;
   assert(qtd(1) < qtd(2) && qtd(2) < qtd(3) && qtd(3) < qtd(4), "níveis cumulativos");
-  assertEquals(ajustes(9, false), ajustes(4, false)); // acima do máximo = máximo
+  assertEquals(ajustes(9, false), ajustes(5, false)); // acima do máximo = máximo (5, sem fator = sem zoom)
 });
 
 Deno.test("nível 1 só mexe em espaçamento (fonte igual)", () => {
@@ -219,4 +219,52 @@ Deno.test("nível 4: nível 3 inteiro + fotos numa linha, caixas de 28 a 34 mm, 
   assertEquals(valor(n4, ".osr-foto-caixa img", "object-fit"), undefined);
   // legenda no mínimo de 8 pt
   assert(pt(valor(n4, ".osr-foto figcaption", "font-size")!) >= 8);
+});
+
+// ── nível 5 (zoom) ──
+const SEM_DESENHO = (css: string) => regras(css).filter((r) => !ehDesenho(r));
+
+Deno.test("níveis 0 a 4 idênticos aos do commit 2 (b71e693), com e sem agrupamento, e o fator não muda nada neles", async () => {
+  const commit2 = await importarDe<ModCss>(COMMIT_NIVEL_4, "src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
+  assertEquals(CSS_RECIBO_PERSONALIZADO, commit2.CSS_RECIBO_PERSONALIZADO);
+  assertEquals(cssMedicao, commit2.CSS_MEDICAO_RECIBO_PERSONALIZADO);
+  for (const nivel of [0, 1, 2, 3, 4]) for (const ag of [false, true]) {
+    assertEquals(ajustes(nivel, ag), commit2.cssAjustesReciboPersonalizado(nivel, ag), `nível ${nivel} agrupado ${ag}`);
+    for (const fator of [0.7, 0.85, 1]) assertEquals(ajustes(nivel, ag, fator), ajustes(nivel, ag), `nível ${nivel} com fator ${fator}`);
+  }
+});
+
+Deno.test("nível 5: o nível 4 inteiro + só o zoom, centralizado, fora da cópia do iPhone", () => {
+  const n4 = ajustes(4, false).split("osr-nivel-4").join("osr-nivel-5");
+  const n5 = ajustes(5, false, 0.85);
+  assert(n5.startsWith(n4), "nível 5 não começa pelo nível 4 inteiro");
+  const extras = regras(n5.slice(n4.length));
+  assertEquals(extras.length, 1);
+  const [zoom] = extras;
+  assertEquals(zoom.seletores, [`html body ${RECIBO}.osr-compacto.osr-nivel-5:not(.osr-captura)`]);
+  assertEquals([...zoom.decl.keys()].sort(), ["margin-left", "margin-right", "zoom"]);
+  assertEquals(zoom.decl.get("zoom"), "0.85 !important");
+  assertEquals(zoom.decl.get("margin-left"), "auto !important");
+  assertEquals(zoom.decl.get("margin-right"), "auto !important");
+  // sem fator: nível 5 = nível 4, sem zoom
+  assertEquals(ajustes(5, false), n4);
+});
+
+Deno.test("nível 5 só reduz: nada escondido, cortado ou com altura presa", () => {
+  const extras = regras(ajustes(5, false, 0.85).slice(ajustes(4, false).length));
+  for (const r of extras) for (const [p, v] of r.decl) {
+    assert(!["overflow", "overflow-y", "max-height", "height", "display", "visibility", "clip-path", "opacity", "transform"].includes(p), `nível 5 com ${p}: ${v}`);
+  }
+  for (const r of SEM_DESENHO(ajustes(5, false, 0.85))) {
+    assert(!/hidden/.test([...r.decl.values()].join(" ")) || r.seletores.every((s) => s.includes(".osr-foto-caixa")), `esconde: ${r.seletores[0]}`);
+  }
+});
+
+Deno.test("nível 5: fator fora de [0,70; 1] não aplica zoom", () => {
+  const semZoom = ajustes(5, false);
+  for (const ruim of [0.69, 0.6, 0.5, 1.01, 2, 0, -1, NaN, Infinity, undefined]) {
+    assertEquals(ajustes(5, false, ruim as number), semZoom, `fator ${ruim}`);
+  }
+  assert(ajustes(5, false, 0.7).includes("zoom: 0.7 !important"));
+  assert(ajustes(5, false, 1).includes("zoom: 1 !important"));
 });

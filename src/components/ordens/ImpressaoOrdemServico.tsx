@@ -439,7 +439,7 @@ export const ImpressaoOrdemServico = ({
   const decisaoCompactacao = chaveCompactacao && compactacao?.chave === chaveCompactacao ? compactacao.decisao : null;
   const medindoCompactacao = !!chaveCompactacao && !decisaoCompactacao;
   const compactacaoRecibo = decisaoMudaRecibo(decisaoCompactacao) && decisaoCompactacao
-    ? { nivel: decisaoCompactacao.nivel, agrupamento: decisaoCompactacao.agrupamento }
+    ? { nivel: decisaoCompactacao.nivel, agrupamento: decisaoCompactacao.agrupamento, fator: decisaoCompactacao.fator }
     : undefined;
 
   // ── PDF do recibo personalizado no iPhone com o app instalado ──
@@ -462,7 +462,7 @@ export const ImpressaoOrdemServico = ({
   }, [pdfPersonalizadoIphone, urlLogoCaptura]);
   const [pdfPersonalizado, setPdfPersonalizado] = useState<{ chave: string; estado: "gerando" | "pronto" | "falhou"; arquivo?: Blob } | null>(null);
   const chavePdfPersonalizado = pdfPersonalizadoIphone && !aguardandoImpressao && logoCaptura !== undefined && !medindoCompactacao
-    ? `${fotosMontadas?.fotos.map((f) => f.legenda).join(",") ?? "-"}|${logoCaptura ? "logo" : "nome"}|${compactacaoRecibo ? `${compactacaoRecibo.nivel}-${compactacaoRecibo.agrupamento}` : "0"}`
+    ? `${fotosMontadas?.fotos.map((f) => f.legenda).join(",") ?? "-"}|${logoCaptura ? "logo" : "nome"}|${compactacaoRecibo ? `${compactacaoRecibo.nivel}-${compactacaoRecibo.agrupamento}${compactacaoRecibo.fator ? `-${compactacaoRecibo.fator}` : ""}` : "0"}`
     : null;
   useEffect(() => {
     if (!chavePdfPersonalizado) return;
@@ -473,7 +473,7 @@ export const ImpressaoOrdemServico = ({
     const quadro = requestAnimationFrame(() => requestAnimationFrame(() => {
       const recibo = capturaRef.current?.querySelector<HTMLElement>(".osr-captura");
       const geracao: Promise<ResultadoPDFPersonalizado | null> = recibo
-        ? gerarPDFReciboPersonalizado(recibo)
+        ? gerarPDFReciboPersonalizado(recibo, { fator: compactacaoRecibo?.fator })
         : Promise.reject(new Error("cópia do recibo para o PDF não encontrada"));
       comTempoMaximo(geracao, TEMPO_MAXIMO_PDF_PERSONALIZADO_MS, () => null)
         .then((resultado) => {

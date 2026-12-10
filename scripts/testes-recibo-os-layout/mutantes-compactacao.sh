@@ -8,9 +8,12 @@ cd "$(git rev-parse --show-toplevel)"
 REGRA=src/lib/ordemServico/compactacaoReciboPersonalizado.ts
 CSS=src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts
 MEDICAO=src/components/ordens/recibo-personalizado/MedicaoReciboPersonalizado.tsx
-TESTES="scripts/testes-recibo-os-layout/compactacaoReciboPersonalizado.test.ts scripts/testes-recibo-os-layout/cssCompactacaoReciboPersonalizado.test.ts"
+PAGINAS=src/lib/ordemServico/paginasReciboPersonalizado.ts
+PDF=src/lib/ordemServico/pdfReciboPersonalizado.ts
+IMPRESSAO=src/components/ordens/ImpressaoOrdemServico.tsx
+TESTES="scripts/testes-recibo-os-layout/compactacaoReciboPersonalizado.test.ts scripts/testes-recibo-os-layout/cssCompactacaoReciboPersonalizado.test.ts scripts/testes-recibo-os-layout/paginasReciboPersonalizado.test.ts"
 sobreviventes=0
-antes=$(cat "$REGRA" "$CSS" "$MEDICAO" | shasum)
+antes=$(cat "$REGRA" "$CSS" "$MEDICAO" "$PAGINAS" "$PDF" "$IMPRESSAO" | shasum)
 
 # Base verde antes de estragar: com teste já vermelho, todo mutante seria "pego" de graça.
 # shellcheck disable=SC2086
@@ -93,11 +96,41 @@ mutar "legenda da foto abaixo de 8 pt" "$CSS" '${C} .osr-foto figcaption { font-
 mutar "nível 3 já mexe nas fotos" "$CSS" "const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3, CSS_NIVEL_4];" "const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3 + CSS_NIVEL_4, CSS_NIVEL_4];"
 mutar "nível 4 mexe fora das fotos" "$CSS" "\${C} .osr-foto figcaption {" "\${C} .osr-card-titulo { font-size: 7pt; }
 \${C} .osr-foto figcaption {"
+# ── nível 5 (zoom) ──
+mutar "piso do zoom 0,60" "$REGRA" "export const PISO_ZOOM = 0.7;" "export const PISO_ZOOM = 0.6;"
+mutar "piso do zoom 0,80" "$REGRA" "export const PISO_ZOOM = 0.7;" "export const PISO_ZOOM = 0.8;"
+mutar "zoom sem piso" "$REGRA" "  if (!(fator >= PISO_ZOOM)) return null;
+" ""
+mutar "fator arredondado para cima" "$REGRA" "Math.floor((limiteMm * 100) / alturaMm) / 100" "Math.ceil((limiteMm * 100) / alturaMm) / 100"
+mutar "fator arredondado ao mais perto" "$REGRA" "Math.floor((limiteMm * 100) / alturaMm) / 100" "Math.round((limiteMm * 100) / alturaMm) / 100"
+mutar "fator acima de 1" "$REGRA" "const fator = Math.min(1, Math.floor((limiteMm * 100) / alturaMm) / 100);" "const fator = Math.floor((limiteMm * 100) / alturaMm) / 100;"
+mutar "zoom quando o nível 4 cabe" "$REGRA" "  // Nem o nível 3 cabe: fotos menores, se a medida do nível 4 existir e couber.
+" '  { const f = fatorZoom(alturas[NIVEL_FOTOS_MENORES], limiteMm); if (f !== null) return { nivel: NIVEL_ZOOM, agrupamento: "nenhum", motivo: "reduzido", fator: f }; }
+'
+mutar "zoom quando o nível 3 cabe" "$REGRA" "  for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) if (!valida(alturas[nivel])) return SEM_COMPACTACAO;" '  for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) if (!valida(alturas[nivel])) return SEM_COMPACTACAO;
+  { const f = fatorZoom(alturas[NIVEL_FOTOS_MENORES], limiteMm); if (f !== null && f < 1) return { nivel: NIVEL_ZOOM, agrupamento: "nenhum", motivo: "reduzido", fator: f }; }'
+mutar "zoom sem re-medir (regra)" "$REGRA" "  if (fatorValido(decisao.fator) && valida(alturaReduzidaMm) && alturaReduzidaMm <= limiteMm) return decisao;" "  return decisao;"
+mutar "re-medida acima do limite ainda vale" "$REGRA" "valida(alturaReduzidaMm) && alturaReduzidaMm <= limiteMm) return decisao;" "valida(alturaReduzidaMm)) return decisao;"
+mutar "zoom sem re-medir (tela)" "$MEDICAO" "return concluir(confirmarZoom(decisao, alturaReduzida, atual));" "return concluir(decisao);"
+mutar "re-medida pela largura do recibo" "$MEDICAO" "alturaEmMm(recibo.getBoundingClientRect(), area.getBoundingClientRect().width, LARGURA_UTIL_MM)" "(() => { const c = recibo.getBoundingClientRect(); return alturaEmMm(c, c.width, LARGURA_UTIL_MM); })()"
+mutar "fator inválido aceito no zoom" "$REGRA" "return typeof fator === \"number\" && Number.isFinite(fator) && fator >= PISO_ZOOM && fator <= 1;" "return typeof fator === \"number\";"
+mutar "iPhone usando CSS zoom" "$CSS" '${C}:not(.osr-captura) { zoom:' '${C} { zoom:'
+mutar "iPhone sem reduzir a imagem" "$IMPRESSAO" "gerarPDFReciboPersonalizado(recibo, { fator: compactacaoRecibo?.fator })" "gerarPDFReciboPersonalizado(recibo)"
+mutar "jsPDF sem a posição reduzida" "$PDF" "if (reduzida) pdf.addImage(jpeg, \"JPEG\", reduzida.x, reduzida.y, reduzida.largura, reduzida.altura, undefined, \"FAST\");" "if (reduzida) pdf.addImage(jpeg, \"JPEG\", PAGINA_A4_MM.margem, PAGINA_A4_MM.margem, LARGURA_UTIL_MM, z - a, undefined, \"FAST\");"
+mutar "centralização removida (CSS)" "$CSS" "zoom: \${fator}; margin-left: auto; margin-right: auto; }" "zoom: \${fator}; }"
+mutar "centralização removida (jsPDF)" "$PAGINAS" "x: PAGINA_A4_MM.margem + (LARGURA_UTIL_MM - largura) / 2," "x: PAGINA_A4_MM.margem,"
+mutar "jsPDF escala só a largura" "$PAGINAS" "  const altura = alturaMm * fator;" "  const altura = alturaMm;"
+mutar "jsPDF escala só a altura" "$PAGINAS" "  const largura = LARGURA_UTIL_MM * fator;" "  const largura = LARGURA_UTIL_MM;"
+mutar "jsPDF reduzido passa da folha" "$PAGINAS" "  if (altura > ALTURA_UTIL_MM) return null;
+" ""
+mutar "overflow hidden no lugar de reduzir" "$CSS" "zoom: \${fator}; margin-left: auto;" "overflow: hidden; max-height: 270mm; margin-left: auto;"
+mutar "zoom com fator sem validar" "$CSS" "if (n > CSS_POR_NIVEL.length && fatorValido(fator))" "if (n > CSS_POR_NIVEL.length && fator)"
+mutar "zoom também no nível 4" "$CSS" "if (n > CSS_POR_NIVEL.length && fatorValido(fator))" "if (n >= CSS_POR_NIVEL.length && fatorValido(fator))"
 mutar "medição sem a fonte da impressão" "$CSS" "overflow: visible; padding: 0; margin: 0; font-size: 9pt; font-weight: 400;" "overflow: visible; padding: 0; margin: 0; font-weight: 400;"
 mutar "medição sem a silhueta de 28 mm do index.css" "$CSS" '${M} .impressao-silhueta { max-width: 28mm; }' ''
 mutar "medição mais forte que a compactação" "$CSS" 'const M = `html ${R}.osr-medicao`;' 'const M = `html body ${R}.osr-medicao.osr-medicao`;'
 
-[ "$(cat "$REGRA" "$CSS" "$MEDICAO" | shasum)" = "$antes" ] || { echo "ARQUIVO NÃO RESTAURADO"; exit 2; }
+[ "$(cat "$REGRA" "$CSS" "$MEDICAO" "$PAGINAS" "$PDF" "$IMPRESSAO" | shasum)" = "$antes" ] || { echo "ARQUIVO NÃO RESTAURADO"; exit 2; }
 rm -f deno.lock
 echo "sobreviventes: $sobreviventes"
 [ "$sobreviventes" -eq 0 ]

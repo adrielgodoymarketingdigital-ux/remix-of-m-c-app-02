@@ -1,10 +1,11 @@
-// deno test --no-check scripts/testes-recibo-os-layout/
+// deno test -A --no-check scripts/testes-recibo-os-layout/
 // PDF do recibo personalizado no iPhone instalado: quebra só na borda dos blocos e limite do canvas.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   ALTURA_UTIL_MM,
   LARGURA_UTIL_MM,
   escalaDaCaptura,
+  posicaoReduzida,
   primeiraMaiuscula,
   quebrasDePagina,
 } from "../../src/lib/ordemServico/paginasReciboPersonalizado.ts";
@@ -88,4 +89,34 @@ Deno.test("JPEG vazio ou quebrado não vale", () => {
   assertEquals(jpegValido("data:image/png;base64," + "A".repeat(5000)), false);
   assertEquals(jpegValido("data:image/jpeg;base64," + "A".repeat(100)), false);
   assertEquals(jpegValido("data:image/jpeg;base64," + "A".repeat(5000)), true);
+});
+
+Deno.test("nível 5 no PDF do iPhone: imagem reduzida pelo fator, largura E altura, centralizada, no topo", () => {
+  // "fotos": nível 4 com 294,4 mm, fator 0,91
+  const p = posicaoReduzida(294.4, 0.91)!;
+  assertEquals(+p.largura.toFixed(3), +(194 * 0.91).toFixed(3));
+  assertEquals(+p.altura.toFixed(3), +(294.4 * 0.91).toFixed(3));
+  assertEquals(+p.y.toFixed(3), 8); // topo, como a impressão
+  assertEquals(+(p.x - 8).toFixed(3), +((194 - p.largura) / 2).toFixed(3)); // margens iguais dos dois lados
+  assertEquals(+(p.x + p.largura + p.x).toFixed(3), 210);
+  // proporção da imagem mantida (nada esticado)
+  assertEquals(+(p.largura / p.altura).toFixed(6), +(194 / 294.4).toFixed(6));
+  assert(p.altura <= ALTURA_UTIL_MM);
+  // fator 1: a página de sempre
+  assertEquals(posicaoReduzida(250, 1), { x: 8, y: 8, largura: 194, altura: 250 });
+  // não cabe, ou entrada ruim: null (vale a paginação de sempre)
+  assertEquals(posicaoReduzida(400, 0.71), null); // 284 mm > 281
+  for (const [h, f] of [[0, 0.8], [-1, 0.8], [NaN, 0.8], [300, 0], [300, -0.5], [300, 1.2], [300, NaN], [Infinity, 0.8]]) {
+    assertEquals(posicaoReduzida(h, f), null, `${h} × ${f}`);
+  }
+});
+
+Deno.test("nível 5: a escala da captura da página reduzida deixa o texto nítido (≥ 192 dpi no papel)", () => {
+  // pior caso aceito: nível 4 com 385,7 mm (fator 0,70), 194 mm de largura a 96 dpi
+  const pxMm = 96 / 25.4;
+  for (const [h, f] of [[294.4, 0.91], [333.5, 0.8], [385.7, 0.7]]) {
+    const escala = escalaDaCaptura(194 * pxMm, h * pxMm);
+    const dpiNoPapel = (96 * escala) / f;
+    assert(dpiNoPapel >= 192, `${h} mm × ${f}: escala ${escala.toFixed(2)} → ${dpiNoPapel.toFixed(0)} dpi`);
+  }
 });

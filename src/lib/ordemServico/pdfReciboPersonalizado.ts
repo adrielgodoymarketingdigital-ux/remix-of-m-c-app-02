@@ -19,8 +19,10 @@ import {
   amostraTemConteudo,
   escalaDaCaptura,
   jpegValido,
+  posicaoReduzida,
   quebrasDePagina,
 } from "./paginasReciboPersonalizado";
+import { fatorValido } from "./compactacaoReciboPersonalizado";
 
 /**
  * O html2canvas mede a linha de base do texto com uma imagem 1×1 (esta) no
@@ -52,6 +54,8 @@ export interface ResultadoPDFPersonalizado {
   arquivo: Blob;
   paginas: number;
   ms: number;
+  /** Escala do html2canvas de cada página. */
+  escalas: number[];
 }
 
 function esperarImagem(img: HTMLImageElement): Promise<void> {
@@ -99,8 +103,11 @@ export async function imagemComoDataUrl(url: string | null | undefined, ms = TEM
 /**
  * Gera o PDF a partir do recibo personalizado JÁ RENDERIZADO em modo captura
  * (.osr-captura, numa área escondida). Lança erro se algo falhar.
+ * Nível 5 (fator): a cópia está no nível 4 (sem zoom: o html2canvas não o
+ * entende); o recibo inteiro é capturado numa imagem só e reduzido no jsPDF
+ * (posicaoReduzida), numa página. Se não couber, as páginas de sempre.
  */
-export async function gerarPDFReciboPersonalizado(recibo: HTMLElement): Promise<ResultadoPDFPersonalizado> {
+export async function gerarPDFReciboPersonalizado(recibo: HTMLElement, opcoes: { fator?: number } = {}): Promise<ResultadoPDFPersonalizado> {
   const inicio = performance.now();
   if (!recibo.classList.contains("osr-captura")) throw new Error("recibo fora do modo captura");
 
@@ -116,7 +123,9 @@ export async function gerarPDFReciboPersonalizado(recibo: HTMLElement): Promise<
   const cortes = Array.from(recibo.children)
     .filter((filho) => filho.tagName !== "STYLE")
     .map((filho) => (filho.getBoundingClientRect().top - caixa.top) / pxPorMm);
-  const paginas = quebrasDePagina(alturaMm, cortes, ALTURA_UTIL_MM);
+  const reduzida = fatorValido(opcoes.fator) ? posicaoReduzida(alturaMm, opcoes.fator) : null;
+  const paginas: [number, number][] = reduzida ? [[0, alturaMm]] : quebrasDePagina(alturaMm, cortes, ALTURA_UTIL_MM);
+  const escalas: number[] = [];
 
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
   // Recorte na posição da cópia NA TELA, sem somar a rolagem: o html2canvas mede
@@ -133,8 +142,10 @@ export async function gerarPDFReciboPersonalizado(recibo: HTMLElement): Promise<
     for (let i = 0; i < paginas.length; i++) {
       const [a, z] = paginas[i];
       const alturaPx = Math.max(1, Math.round((z - a) * pxPorMm));
+      const escala = escalaDaCaptura(caixa.width, alturaPx);
+      escalas.push(escala);
       const canvas = await html2canvas(recibo, {
-        scale: escalaDaCaptura(caixa.width, alturaPx),
+        scale: escala,
         useCORS: true,
         allowTaint: false,
         backgroundColor: "#ffffff",
@@ -156,7 +167,8 @@ export async function gerarPDFReciboPersonalizado(recibo: HTMLElement): Promise<
         const jpeg = canvas.toDataURL("image/jpeg", QUALIDADE_JPEG_RECIBO);
         if (!jpegValido(jpeg)) throw new Error(`página ${i + 1} do PDF personalizado sem imagem válida`);
         if (i > 0) pdf.addPage();
-        pdf.addImage(jpeg, "JPEG", PAGINA_A4_MM.margem, PAGINA_A4_MM.margem, LARGURA_UTIL_MM, z - a, undefined, "FAST");
+        if (reduzida) pdf.addImage(jpeg, "JPEG", reduzida.x, reduzida.y, reduzida.largura, reduzida.altura, undefined, "FAST");
+        else pdf.addImage(jpeg, "JPEG", PAGINA_A4_MM.margem, PAGINA_A4_MM.margem, LARGURA_UTIL_MM, z - a, undefined, "FAST");
       } finally {
         // Libera a memória do canvas já (o Safari do iPhone segura muito).
         canvas.width = 0;
@@ -167,5 +179,5 @@ export async function gerarPDFReciboPersonalizado(recibo: HTMLElement): Promise<
     ajusteTexto.remove();
   }
 
-  return { arquivo: pdf.output("blob"), paginas: paginas.length, ms: Math.round(performance.now() - inicio) };
+  return { arquivo: pdf.output("blob"), paginas: paginas.length, ms: Math.round(performance.now() - inicio), escalas };
 }

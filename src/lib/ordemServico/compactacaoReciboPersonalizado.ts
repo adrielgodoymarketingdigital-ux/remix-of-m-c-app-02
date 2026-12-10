@@ -8,12 +8,17 @@
  *   1 = menos espaçamento (fonte igual);
  *   2 = nível 1 + desenhos das avarias menores;
  *   3 = nível 2 + fonte um pouco menor (texto 8 pt, termo 7,5 pt);
- *   4 = nível 3 + fotos menores, todas numa linha só (caixas de 28 a 34 mm).
+ *   4 = nível 3 + fotos menores, todas numa linha só (caixas de 28 a 34 mm);
+ *   5 = nível 4 reduzido por inteiro (zoom) pelo fator de fatorZoom, nunca
+ *       abaixo de PISO_ZOOM. Não tem cópia própria: parte da altura do nível 4 e
+ *       só vale depois de CONFERIDO (confirmarZoom) com o recibo já reduzido.
  * Vale o PRIMEIRO nível cuja altura cabe em LIMITE_UMA_FOLHA_MM. O nível 4 só
- * entra quando nem o nível 3 cabe: até o nível 3 a decisão é a de sempre.
- * Sem a medida do nível 4 (ausente ou inválida), vale a decisão de sempre.
+ * entra quando nem o nível 3 cabe, e o 5 quando nem o 4 cabe: até o nível
+ * anterior a decisão é a de sempre. Sem a medida do nível 4 (ausente ou
+ * inválida), vale a decisão de sempre.
  *
- * Se nem o nível 4 couber: volta ao nível 0 e o recibo sai em 2 folhas, com o
+ * Se nem o nível 5 servir (fator abaixo do piso, ou a conferência passou do
+ * limite): volta ao nível 0 e o recibo sai em 2 folhas, com o
  * bloco final (termo de garantia + assinaturas) inteiro e, quando cabe junto,
  * levando o bloco anterior — para a folha 2 nunca ficar só com a garantia.
  *
@@ -24,12 +29,21 @@
 /** Folha A4 com 8 mm de margem tem 281 mm; o Android ainda tira 2 × 4 mm (273). Margem de segurança: 270. */
 export const LIMITE_UMA_FOLHA_MM = 270;
 
+/** Último nível MEDIDO (uma cópia escondida por nível, de 0 até ele). */
 export const NIVEL_MAXIMO_COMPACTACAO = 4;
-export type NivelCompactacao = 0 | 1 | 2 | 3 | 4;
+export type NivelCompactacao = 0 | 1 | 2 | 3 | 4 | 5;
 /** Último nível que só mexe em espaçamento e fonte (o recibo de antes do nível 4). */
 export const ULTIMO_NIVEL_TEXTO = 3;
 /** Nível das fotos menores: só quando nem o ULTIMO_NIVEL_TEXTO cabe. */
 export const NIVEL_FOTOS_MENORES = 4;
+/** Nível do zoom: o nível 4 reduzido por inteiro. */
+export const NIVEL_ZOOM = 5;
+/**
+ * Menor redução aceita no zoom. 0,70 e não 0,60 (combinado antes): o texto de
+ * 8 pt sai com 8 × 0,70 = 5,6 pt no papel; a 0,60 seriam 4,8 pt, ilegível.
+ * Abaixo do piso não se reduz: o recibo sai em 2 folhas, como antes.
+ */
+export const PISO_ZOOM = 0.7;
 
 /** Como o fim do recibo vai para a folha 2 quando nem compactado cabe. */
 export type AgrupamentoFinal =
@@ -40,7 +54,8 @@ export type AgrupamentoFinal =
 export type MotivoCompactacao =
   | "cabe" // cabe sem compactar
   | "compactado" // cabe num dos níveis 1 a 4
-  | "duasFolhas" // nem o nível 4 cabe
+  | "reduzido" // nível 5: o nível 4 reduzido (zoom) cabe
+  | "duasFolhas" // nem o nível 5 serve
   | "medicaoInvalida" // alguma medida faltou ou não faz sentido
   | "finalMaiorQueFolha"; // termo + assinaturas sozinhos não cabem numa folha
 
@@ -48,6 +63,8 @@ export interface DecisaoCompactacao {
   nivel: NivelCompactacao;
   agrupamento: AgrupamentoFinal;
   motivo: MotivoCompactacao;
+  /** Só no nível 5: a redução (PISO_ZOOM a 1, duas casas). */
+  fator?: number;
 }
 
 export interface MedidasCompactacao {
@@ -81,7 +98,15 @@ export function decidirCompactacao(medidas: MedidasCompactacao, limiteMm: number
   const fotosMenores = alturas[NIVEL_FOTOS_MENORES];
   if (valida(fotosMenores) && fotosMenores <= limiteMm) return { nivel: NIVEL_FOTOS_MENORES, agrupamento: "nenhum", motivo: "compactado" };
 
-  // Nem o nível 4 cabe: 2 folhas, no nível 0.
+  // Nem o nível 4 cabe: reduzido por inteiro, se o fator não passar do piso.
+  const fator = fatorZoom(fotosMenores, limiteMm);
+  if (fator !== null) return { nivel: NIVEL_ZOOM, agrupamento: "nenhum", motivo: "reduzido", fator };
+
+  return decidirDuasFolhas(medidas, limiteMm);
+}
+
+/** Nem compactado nem reduzido cabe: 2 folhas, no nível 0, com o fim agrupado. */
+function decidirDuasFolhas(medidas: MedidasCompactacao, limiteMm: number): DecisaoCompactacao {
   const final = medidas.alturaFinalMm;
   if (final === null) return { nivel: 0, agrupamento: "nenhum", motivo: "duasFolhas" }; // sem termo nem assinaturas: nada a proteger
   if (!valida(final)) return SEM_COMPACTACAO;
@@ -89,6 +114,40 @@ export function decidirCompactacao(medidas: MedidasCompactacao, limiteMm: number
   const comAnterior = medidas.alturaAnteriorEFinalMm;
   if (!valida(comAnterior) || comAnterior < final) return SEM_COMPACTACAO;
   return { nivel: 0, agrupamento: comAnterior <= limiteMm ? "anteriorEFinal" : "final", motivo: "duasFolhas" };
+}
+
+/**
+ * Fator do zoom para a altura do nível 4: limite / altura, em centésimos e
+ * SEMPRE arredondado para baixo, nunca acima de 1. null = não reduz (medida
+ * inválida ou fator abaixo de PISO_ZOOM).
+ */
+export function fatorZoom(alturaMm: number | null | undefined, limiteMm: number = LIMITE_UMA_FOLHA_MM): number | null {
+  if (!valida(alturaMm) || !valida(limiteMm)) return null;
+  const fator = Math.min(1, Math.floor((limiteMm * 100) / alturaMm) / 100);
+  if (!(fator >= PISO_ZOOM)) return null;
+  return fator;
+}
+
+/** O fator é um zoom aceitável? (número entre PISO_ZOOM e 1) */
+export function fatorValido(fator: number | null | undefined): fator is number {
+  return typeof fator === "number" && Number.isFinite(fator) && fator >= PISO_ZOOM && fator <= 1;
+}
+
+/**
+ * Conferência do nível 5: a cópia do nível 4 é reduzida pelo fator e medida DE
+ * NOVO (alturaEmMm, pela largura da área). Só vale se a altura real, já
+ * reduzida, couber no limite; senão (ou sem medida, ou navegador que não reduz)
+ * o recibo sai em 2 folhas, como antes. Outras decisões passam sem mudar.
+ */
+export function confirmarZoom(
+  decisao: DecisaoCompactacao,
+  alturaReduzidaMm: number | null | undefined,
+  medidas: MedidasCompactacao,
+  limiteMm: number = LIMITE_UMA_FOLHA_MM,
+): DecisaoCompactacao {
+  if (decisao.nivel !== NIVEL_ZOOM) return decisao;
+  if (fatorValido(decisao.fator) && valida(alturaReduzidaMm) && alturaReduzidaMm <= limiteMm) return decisao;
+  return decidirDuasFolhas(medidas, limiteMm);
 }
 
 /** A decisão muda alguma coisa no recibo? (nível 0 sem agrupamento = recibo de sempre) */

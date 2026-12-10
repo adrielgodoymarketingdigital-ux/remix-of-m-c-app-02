@@ -5,13 +5,17 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   LIMITE_UMA_FOLHA_MM,
   NIVEL_MAXIMO_COMPACTACAO,
+  PISO_ZOOM,
   SEM_COMPACTACAO,
   alturaEmMm,
+  confirmarZoom,
   decidirCompactacao,
+  fatorValido,
+  fatorZoom,
   decisaoMudaRecibo,
   type MedidasCompactacao,
 } from "../../src/lib/ordemServico/compactacaoReciboPersonalizado.ts";
-import { importarDaMain } from "./daMain.ts";
+import { COMMIT_NIVEL_4, importarDaMain, importarDe } from "./daMain.ts";
 
 // Medidas reais do harness (Chromium, mm): checklist + avarias e cenários de 2 folhas.
 const CHECKLIST_AVARIAS: MedidasCompactacao = { alturasPorNivel: [313.9, 276, 268.9, 251.4, 251.4], alturaFinalMm: 54.1, alturaAnteriorEFinalMm: 119.9 };
@@ -63,7 +67,7 @@ Deno.test("termo + assinaturas maiores que a folha: recibo de sempre (nada a pro
 });
 
 Deno.test("sem termo nem assinaturas: 2 folhas sem agrupamento", () => {
-  assertEquals(decidirCompactacao(med([400, 380, 370, 360], null, null)), { nivel: 0, agrupamento: "nenhum", motivo: "duasFolhas" });
+  assertEquals(decidirCompactacao(med([500, 480, 470, 460], null, null)), { nivel: 0, agrupamento: "nenhum", motivo: "duasFolhas" });
 });
 
 Deno.test("medida inválida ou ausente em qualquer nível: recibo de sempre", () => {
@@ -80,7 +84,7 @@ Deno.test("medida inválida ou ausente em qualquer nível: recibo de sempre", ()
 });
 
 Deno.test("2 folhas com medida do fim inválida: recibo de sempre", () => {
-  const altas = [446, 400, 397, 386, 380];
+  const altas = [446, 400, 397, 386, 400]; // nível 4 com fator 0,67: abaixo do piso, sem zoom
   const fim = (final: number | null | undefined, comAnterior: number | null | undefined) =>
     decidirCompactacao({ alturasPorNivel: altas, alturaFinalMm: final, alturaAnteriorEFinalMm: comAnterior });
   for (const ruim of [undefined, NaN, 0, -1]) assertEquals(fim(ruim, 120), SEM_COMPACTACAO, `fim = ${ruim}`);
@@ -105,6 +109,10 @@ Deno.test("a decisão nunca escolhe nível que não cabe nem compacta quando cab
     if (d.motivo === "duasFolhas") {
       assertEquals(d.nivel, 0);
       assert(alturas.every((h) => h > LIMITE_UMA_FOLHA_MM));
+      assert(fatorZoom(alturas[3]) === null, "2 folhas com zoom possível");
+    } else if (d.nivel === 5) {
+      assert(alturas.every((h) => h > LIMITE_UMA_FOLHA_MM));
+      assert(d.fator! >= PISO_ZOOM && d.fator! <= 1 && alturas[3] * d.fator! <= LIMITE_UMA_FOLHA_MM);
     } else {
       assert(alturas[d.nivel] <= LIMITE_UMA_FOLHA_MM);
       for (let n = 0; n < d.nivel; n++) assert(alturas[n] > LIMITE_UMA_FOLHA_MM);
@@ -123,9 +131,9 @@ Deno.test("nível 4 (fotos menores) só quando nem o nível 3 cabe", () => {
   assert(decisaoMudaRecibo(decidirCompactacao(med([446, 400, 397, 386, 265]))));
 });
 
-Deno.test("nem o nível 4 cabe, ou ele não foi medido: a decisão de 2 folhas de sempre", () => {
+Deno.test("nem o nível 4 cabe e o zoom passaria do piso, ou ele não foi medido: a decisão de 2 folhas de sempre", () => {
   const hoje = { nivel: 0, agrupamento: "anteriorEFinal", motivo: "duasFolhas" };
-  assertEquals(decidirCompactacao(med([446, 400, 397, 386, 270.01], 54, 186)), hoje);
+  assertEquals(decidirCompactacao(med([446, 400, 397, 386, 386], 54, 186)), hoje); // fator 0,69
   for (const ruim of [null, undefined, NaN, Infinity, 0, -5]) {
     assertEquals(decidirCompactacao(med([446, 400, 397, 386, ruim as number], 54, 186)), hoje, `nível 4 = ${ruim}`);
   }
@@ -154,9 +162,12 @@ Deno.test("até o nível 3 a decisão é IGUAL à da origin/main (20 000 medidas
     const validas = tres.every((h) => typeof h === "number" && Number.isFinite(h) && h > 0);
     const nenhumCabe = validas && tres.every((h) => (h as number) > LIMITE_UMA_FOLHA_MM);
     const quatroCabe = typeof a4 === "number" && Number.isFinite(a4) && a4 > 0 && a4 <= LIMITE_UMA_FOLHA_MM;
+    const fator = nenhumCabe && !quatroCabe ? fatorZoom(a4) : null;
     if (nenhumCabe && quatroCabe) {
       assertEquals(novo, { nivel: 4, agrupamento: "nenhum", motivo: "compactado" }, `#${i}`);
       nivel4++;
+    } else if (fator !== null) {
+      assertEquals(novo, { nivel: 5, agrupamento: "nenhum", motivo: "reduzido", fator }, `#${i}`);
     } else {
       assertEquals(novo, antigo, `#${i}: ${JSON.stringify([...tres, a4, final, comAnterior])}`);
       iguais++;
@@ -181,6 +192,115 @@ Deno.test("a medição do recibo usa a largura da área (MedicaoReciboPersonaliz
   const fonte = await Deno.readTextFile(new URL("../../src/components/ordens/recibo-personalizado/MedicaoReciboPersonalizado.tsx", import.meta.url));
   assert(/const larguraArea = area\.getBoundingClientRect\(\)\.width;/.test(fonte), "largura da área");
   assert(/alturaEmMm\(recibo\.getBoundingClientRect\(\), larguraArea, LARGURA_UTIL_MM\)/.test(fonte), "alturaEmMm com a largura da área");
+});
+
+// ── nível 5 (zoom) ──
+
+Deno.test("piso do zoom é 0,70 (8 pt × 0,70 = 5,6 pt no papel)", () => {
+  assertEquals(PISO_ZOOM, 0.7);
+});
+
+Deno.test("fator do zoom: limite / altura em centésimos, sempre para baixo, nunca acima de 1", () => {
+  assertEquals(fatorZoom(300), 0.9);
+  assertEquals(fatorZoom(294.4), 0.91); // 0,917…
+  assertEquals(fatorZoom(333.5), 0.8); // 0,8095…
+  assertEquals(fatorZoom(271), 0.99); // 0,9963… nunca 1,00
+  assertEquals(fatorZoom(385.7), 0.7); // 0,70002…
+  assertEquals(fatorZoom(270), 1);
+  assertEquals(fatorZoom(100), 1); // nunca acima de 1
+  assertEquals(fatorZoom(300, 273), 0.91); // limite configurável
+  for (let h = 271; h <= 386; h += 0.37) {
+    const f = fatorZoom(h)!;
+    assert(f <= 1 && f >= PISO_ZOOM, `${h}: ${f}`);
+    assert(h * f <= LIMITE_UMA_FOLHA_MM + 1e-9, `${h} × ${f} passa do limite`);
+    assert(h * (f + 0.01) > LIMITE_UMA_FOLHA_MM, `${h}: ${f} não é o maior centésimo que cabe`);
+    assert(Math.abs(f * 100 - Math.round(f * 100)) < 1e-9, `${f}: mais de duas casas`);
+  }
+});
+
+Deno.test("fator abaixo do piso (ou medida inválida) não aplica zoom", () => {
+  assertEquals(fatorZoom(386), null); // 0,699…
+  assertEquals(fatorZoom(444), null); // 0,60 (o pior caso)
+  assertEquals(fatorZoom(1000), null);
+  for (const ruim of [null, undefined, NaN, Infinity, -Infinity, 0, -300]) assertEquals(fatorZoom(ruim as number), null, `${ruim}`);
+  assertEquals(fatorZoom(300, NaN), null);
+  assertEquals(fatorZoom(300, 0), null);
+  for (const ruim of [null, undefined, NaN, Infinity, 0, -1, 0.69, 0.6, 1.01, 2]) assertEquals(fatorValido(ruim as number), false, `${ruim}`);
+  for (const bom of [0.7, 0.85, 1]) assertEquals(fatorValido(bom), true);
+});
+
+Deno.test("nível 5 (zoom) só quando nem o nível 4 cabe", () => {
+  assertEquals(decidirCompactacao(med([449.7, 404.7, 397.6, 378.8, 294.4])), { nivel: 5, agrupamento: "nenhum", motivo: "reduzido", fator: 0.91 });
+  assertEquals(decidirCompactacao(med([414.8, 362.3, 352.2, 333.5, 333.5])), { nivel: 5, agrupamento: "nenhum", motivo: "reduzido", fator: 0.8 });
+  // o nível 4 cabe: vale ele (sem zoom)
+  assertEquals(decidirCompactacao(med([352.6, 315.2, 315.2, 299.9, 215.6])), { nivel: 4, agrupamento: "nenhum", motivo: "compactado" });
+  // níveis 0 a 3 cabem: os de sempre, sem fator
+  assertEquals(decidirCompactacao(med([300, 290, 280, 262, 262])), { nivel: 3, agrupamento: "nenhum", motivo: "compactado" });
+  assertEquals(decidirCompactacao(med([217, 200, 198, 185, 185])), { nivel: 0, agrupamento: "nenhum", motivo: "cabe" });
+  // abaixo do piso: 2 folhas, como antes (pior caso: nível 4 = 444 → 0,60)
+  assertEquals(decidirCompactacao(med([619.9, 560.5, 550.4, 528.4, 444], 54, 186)), { nivel: 0, agrupamento: "anteriorEFinal", motivo: "duasFolhas" });
+  assert(decisaoMudaRecibo(decidirCompactacao(med([449.7, 404.7, 397.6, 378.8, 294.4]))));
+});
+
+Deno.test("zoom conferido: só vale se a altura MEDIDA já reduzida couber; senão 2 folhas", () => {
+  const medidas = med([449.7, 404.7, 397.6, 378.8, 294.4], 54, 186);
+  const zoom = decidirCompactacao(medidas);
+  const duasFolhas = { nivel: 0, agrupamento: "anteriorEFinal", motivo: "duasFolhas" };
+  assertEquals(confirmarZoom(zoom, 268.4, medidas), zoom);
+  assertEquals(confirmarZoom(zoom, 270, medidas), zoom);
+  assertEquals(confirmarZoom(zoom, 270.2, medidas), duasFolhas); // a conta dizia que cabia; a medida, não
+  assertEquals(confirmarZoom(zoom, 294.4, medidas), duasFolhas); // navegador sem zoom (Firefox < 126)
+  for (const ruim of [null, undefined, NaN, Infinity, 0, -1]) assertEquals(confirmarZoom(zoom, ruim as number, medidas), duasFolhas, `${ruim}`);
+  // fator ruim nunca passa, mesmo com a medida boa
+  for (const fator of [0.6, 1.2, NaN, undefined]) assertEquals(confirmarZoom({ ...zoom, fator }, 200, medidas), duasFolhas, `fator ${fator}`);
+  // decisões sem zoom passam sem mudar
+  for (const d of [SEM_COMPACTACAO, { nivel: 4, agrupamento: "nenhum", motivo: "compactado" } as const, duasFolhas as never]) {
+    assertEquals(confirmarZoom(d, 999, medidas), d);
+  }
+});
+
+Deno.test("níveis 0 a 4: decisão IGUAL à do commit 2 (b71e693) em 20 000 medidas sorteadas; zoom só em [0,70; 1]", async () => {
+  type Mod = typeof import("../../src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
+  const commit2 = await importarDe<Mod>(COMMIT_NIVEL_4, "src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
+  let semente = 777;
+  const sorteio = () => ((semente = (semente * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const RUINS = [null, undefined, NaN, Infinity, 0, -3];
+  const altura = (ruim: number) => (sorteio() < ruim ? RUINS[Math.floor(sorteio() * RUINS.length)] : 150 + sorteio() * 450);
+  let comZoom = 0, iguais = 0;
+  for (let i = 0; i < 20000; i++) {
+    const alturas = [altura(0.03), altura(0.03), altura(0.03), altura(0.03), altura(0.1)];
+    const final = sorteio() < 0.1 ? null : altura(0.05);
+    const comAnterior = altura(0.05);
+    const m = { alturasPorNivel: alturas, alturaFinalMm: final, alturaAnteriorEFinalMm: comAnterior };
+    const novo = decidirCompactacao(m);
+    const antes = commit2.decidirCompactacao(m);
+    if (novo.nivel === 5) {
+      comZoom++;
+      assert(fatorValido(novo.fator), `#${i}: fator ${novo.fator}`);
+      assert(antes.nivel === 0 && antes.motivo !== "cabe", `#${i}: zoom onde o commit 2 já resolvia (${JSON.stringify(antes)})`);
+      assert((alturas[4] as number) * novo.fator! <= LIMITE_UMA_FOLHA_MM + 1e-9);
+    } else {
+      assertEquals(novo, antes, `#${i}: ${JSON.stringify(m)}`);
+      assertEquals(novo.fator, undefined);
+      iguais++;
+    }
+  }
+  assert(comZoom > 500 && iguais > 10000, `zoom: ${comZoom}, iguais: ${iguais}`);
+});
+
+Deno.test("a medição confere o zoom com a altura medida de novo (MedicaoReciboPersonalizado)", async () => {
+  const fonte = await Deno.readTextFile(new URL("../../src/components/ordens/recibo-personalizado/MedicaoReciboPersonalizado.tsx", import.meta.url));
+  assert(/const alturaReduzida = await medirReduzido\(area, /.test(fonte), "mede de novo a cópia reduzida");
+  assert(/return concluir\(confirmarZoom\(decisao, alturaReduzida, atual\)\);/.test(fonte), "decide com a medida reduzida");
+  assert(/alturaEmMm\(recibo\.getBoundingClientRect\(\), area\.getBoundingClientRect\(\)\.width, LARGURA_UTIL_MM\)/.test(fonte), "medida reduzida pela largura da área");
+});
+
+Deno.test("o PDF do iPhone recebe o fator (reduz a imagem, não usa zoom)", async () => {
+  const fonte = await Deno.readTextFile(new URL("../../src/components/ordens/ImpressaoOrdemServico.tsx", import.meta.url));
+  assert(fonte.includes("gerarPDFReciboPersonalizado(recibo, { fator: compactacaoRecibo?.fator })"));
+  const pdf = await Deno.readTextFile(new URL("../../src/lib/ordemServico/pdfReciboPersonalizado.ts", import.meta.url));
+  assert(/pdf\.addImage\(jpeg, "JPEG", reduzida\.x, reduzida\.y, reduzida\.largura, reduzida\.altura/.test(pdf));
+  assert(!/zoom/.test(pdf.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), "PDF do iPhone mexendo em zoom");
 });
 
 // PDF do iPhone: os cortes são o começo de cada filho do recibo. Agrupado, o fim

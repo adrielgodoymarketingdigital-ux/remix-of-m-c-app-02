@@ -47,6 +47,21 @@ export function quebrasDePagina(alturaMm: number, cortesMm: readonly number[], p
   return paginas;
 }
 
+/**
+ * Nível 5 (zoom) no PDF do iPhone: o recibo capturado no nível 4, inteiro, vira
+ * UMA página reduzida pelo fator — largura e altura juntas —, centralizada na
+ * largura útil e no topo da folha, como a impressão do computador com zoom.
+ * null = não dá (fator fora de 0 < f ≤ 1, altura inválida ou não cabe na folha):
+ * quem chama segue com as páginas de sempre.
+ */
+export function posicaoReduzida(alturaMm: number, fator: number): { x: number; y: number; largura: number; altura: number } | null {
+  if (!(Number.isFinite(alturaMm) && alturaMm > 0) || !(Number.isFinite(fator) && fator > 0 && fator <= 1)) return null;
+  const largura = LARGURA_UTIL_MM * fator;
+  const altura = alturaMm * fator;
+  if (altura > ALTURA_UTIL_MM) return null;
+  return { x: PAGINA_A4_MM.margem + (LARGURA_UTIL_MM - largura) / 2, y: PAGINA_A4_MM.margem, largura, altura };
+}
+
 /** Escala da captura: até ESCALA_MAXIMA, sem passar do teto de megapixels por página. */
 export function escalaDaCaptura(
   larguraPx: number,

@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { ImpressaoA4Personalizado } from "./ImpressaoA4Personalizado";
 import { CSS_MEDICAO_RECIBO_PERSONALIZADO } from "./cssReciboPersonalizado";
 import {
+  NIVEL_FOTOS_MENORES,
   NIVEL_MAXIMO_COMPACTACAO,
+  NIVEL_ZOOM,
   SEM_COMPACTACAO,
   alturaEmMm,
+  confirmarZoom,
   decidirCompactacao,
   type DecisaoCompactacao,
   type MedidasCompactacao,
@@ -22,6 +25,8 @@ import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS } from "@/lib/ordemServico/pagi
  * na impressão do computador (.no-print), nem na cópia do Android, nem no PDF
  * do iPhone. Espera logo, assinaturas e fotos carregarem (ou falharem) e as
  * fontes, mede, mede de novo e só decide se as duas medidas baterem.
+ * Nível 5 (zoom): a cópia do nível 4 é desenhada de novo já reduzida e medida
+ * outra vez; o zoom só vale se a altura REAL reduzida couber (confirmarZoom).
  * Qualquer erro, tempo esgotado ou medida instável = recibo de sempre (nível 0).
  */
 
@@ -98,6 +103,29 @@ function medirCopias(area: HTMLElement): MedidasCompactacao {
   return { alturasPorNivel, alturaFinalMm, alturaAnteriorEFinalMm };
 }
 
+/** Altura (mm) da cópia de um nível, pela largura da área de medição. */
+function medirNivel(area: HTMLElement, nivel: number): number | null {
+  const recibo = area.querySelector<HTMLElement>(`[data-nivel="${nivel}"] > .impressao-ordem-container`);
+  if (!recibo) return null;
+  return alturaEmMm(recibo.getBoundingClientRect(), area.getBoundingClientRect().width, LARGURA_UTIL_MM);
+}
+
+/** Espera a cópia do nível 4 aparecer reduzida (classe do nível 5) e mede até duas medidas baterem. */
+async function medirReduzido(area: HTMLElement, ativo: () => boolean): Promise<number | null> {
+  const seletor = `[data-nivel="${NIVEL_FOTOS_MENORES}"] > .impressao-ordem-container.osr-nivel-${NIVEL_ZOOM}`;
+  for (let i = 0; i < 30 && ativo() && !area.querySelector(seletor); i++) await doisQuadros();
+  if (!area.querySelector(seletor)) return null;
+  await doisQuadros();
+  let anterior = medirNivel(area, NIVEL_FOTOS_MENORES);
+  for (let i = 0; i < TENTATIVAS_MEDIDA && ativo(); i++) {
+    await doisQuadros();
+    const atual = medirNivel(area, NIVEL_FOTOS_MENORES);
+    if (anterior !== null && atual !== null && Math.abs(anterior - atual) <= TOLERANCIA_MEDIDA_MM) return atual;
+    anterior = atual;
+  }
+  return null;
+}
+
 function medidasIguais(a: MedidasCompactacao, b: MedidasCompactacao): boolean {
   const perto = (x: number | null | undefined, y: number | null | undefined) =>
     x === y || (typeof x === "number" && typeof y === "number" && Math.abs(x - y) <= TOLERANCIA_MEDIDA_MM);
@@ -119,6 +147,8 @@ export function MedicaoReciboPersonalizado({ onDecidir, ...recibo }: Props) {
   }, []);
   const decidir = useRef(onDecidir);
   decidir.current = onDecidir;
+  // Fator em conferência: a cópia do nível 4 passa a ser desenhada reduzida (nível 5).
+  const [fatorConferencia, setFatorConferencia] = useState<number | null>(null);
 
   useEffect(() => {
     document.body.appendChild(area);
@@ -140,7 +170,14 @@ export function MedicaoReciboPersonalizado({ onDecidir, ...recibo }: Props) {
         for (let i = 0; i < TENTATIVAS_MEDIDA && ativo; i++) {
           await doisQuadros();
           const atual = medirCopias(area);
-          if (medidasIguais(anterior, atual)) return concluir(decidirCompactacao(atual));
+          if (medidasIguais(anterior, atual)) {
+            const decisao = decidirCompactacao(atual);
+            if (decisao.nivel !== NIVEL_ZOOM) return concluir(decisao);
+            // Zoom: reduz a cópia do nível 4 e mede DE NOVO; só vale se a altura real couber.
+            setFatorConferencia(decisao.fator ?? null);
+            const alturaReduzida = await medirReduzido(area, () => ativo);
+            return concluir(confirmarZoom(decisao, alturaReduzida, atual));
+          }
           anterior = atual;
         }
         concluir(SEM_COMPACTACAO); // não estabilizou
@@ -162,7 +199,13 @@ export function MedicaoReciboPersonalizado({ onDecidir, ...recibo }: Props) {
       <style>{CSS_MEDICAO_RECIBO_PERSONALIZADO}</style>
       {NIVEIS.map((nivel) => (
         <div key={nivel} data-nivel={nivel}>
-          <ImpressaoA4Personalizado {...recibo} medicao compactacao={{ nivel, agrupamento: "nenhum" }} />
+          <ImpressaoA4Personalizado
+            {...recibo}
+            medicao
+            compactacao={nivel === NIVEL_FOTOS_MENORES && fatorConferencia !== null
+              ? { nivel: NIVEL_ZOOM, agrupamento: "nenhum", fator: fatorConferencia }
+              : { nivel, agrupamento: "nenhum" }}
+          />
         </div>
       ))}
     </>,
