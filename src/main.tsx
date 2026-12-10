@@ -17,6 +17,7 @@ import { APP_BUILD_ID } from "./lib/build";
 import { registrarServiceWorker } from "./lib/pwa/atualizacaoApp";
 import { registerNotificationSoundListener } from "./lib/notification-sounds";
 import { aplicarCorMenuLembrada } from "./lib/menu/aplicarCorMenu";
+import { capturarRefDaUrl } from "./lib/indicacao/refPendente";
 
 console.log(`[Méc] Build ID: ${APP_BUILD_ID}`);
 
@@ -30,5 +31,9 @@ registerNotificationSoundListener();
 // Cor do menu escolhida pela loja (lembrada da última vez): antes do primeiro
 // render, para não piscar o padrão. Sem cor lembrada não toca em nada.
 aplicarCorMenuLembrada();
+
+// Programa de indicação: guarda o ?ref= do link antes de qualquer
+// redirecionamento do roteador (ex.: / → /auth), para sobreviver ao cadastro.
+capturarRefDaUrl();
 
 createRoot(document.getElementById("root")!).render(<App />);

@@ -127,6 +127,7 @@ export type Database = {
           bloqueado_admin_motivo: string | null
           bloqueado_tipo: string | null
           cancelado_em: string | null
+          concedido_admin_em: string | null
           created_at: string | null
           cupom_stripe_id: string | null
           data_fim: string | null
@@ -165,6 +166,7 @@ export type Database = {
           bloqueado_admin_motivo?: string | null
           bloqueado_tipo?: string | null
           cancelado_em?: string | null
+          concedido_admin_em?: string | null
           created_at?: string | null
           cupom_stripe_id?: string | null
           data_fim?: string | null
@@ -203,6 +205,7 @@ export type Database = {
           bloqueado_admin_motivo?: string | null
           bloqueado_tipo?: string | null
           cancelado_em?: string | null
+          concedido_admin_em?: string | null
           created_at?: string | null
           cupom_stripe_id?: string | null
           data_fim?: string | null
@@ -2618,6 +2621,66 @@ export type Database = {
           user_email?: string | null
           user_id?: string
           user_nome?: string | null
+        }
+        Relationships: []
+      }
+      indicacao_codigos: {
+        Row: {
+          codigo: string
+          criado_em: string
+          user_id: string
+        }
+        Insert: {
+          codigo: string
+          criado_em?: string
+          user_id: string
+        }
+        Update: {
+          codigo?: string
+          criado_em?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      indicacao_tentativas: {
+        Row: {
+          tentativas: number
+          ultima_em: string
+          user_id: string
+        }
+        Insert: {
+          tentativas?: number
+          ultima_em?: string
+          user_id: string
+        }
+        Update: {
+          tentativas?: number
+          ultima_em?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      indicacoes: {
+        Row: {
+          codigo: string
+          criada_em: string
+          id: string
+          indicado_id: string
+          indicador_id: string
+        }
+        Insert: {
+          codigo: string
+          criada_em?: string
+          id?: string
+          indicado_id: string
+          indicador_id: string
+        }
+        Update: {
+          codigo?: string
+          criada_em?: string
+          id?: string
+          indicado_id?: string
+          indicador_id?: string
         }
         Relationships: []
       }
@@ -6677,6 +6740,17 @@ export type Database = {
       }
       importar_nfe_compra: { Args: { payload: Json }; Returns: Json }
       incrementar_uso_cupom: { Args: { cupom_id: string }; Returns: undefined }
+      indicacao_meu_resumo: {
+        Args: never
+        Returns: {
+          ativos: number
+          codigo: string | null
+          faixa_percentual: number
+          indicados: Json
+          total: number
+        }[]
+      }
+      indicacao_vincular: { Args: { p_codigo: string }; Returns: string }
       is_colleague_of: {
         Args: { target_loja_user_id: string }
         Returns: boolean

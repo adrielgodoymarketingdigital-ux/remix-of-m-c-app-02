@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { GuardaUtmify } from "@/components/GuardaUtmify";
+import { VincularIndicacaoPendente } from "@/components/indicacao/VincularIndicacaoPendente";
 import { useSessionRestore } from "@/hooks/useSessionRestore";
 import { liberarPushPendente } from "@/hooks/useNotificacoes";
 import { useThemeColorSync } from "@/hooks/useThemeColorSync";
@@ -599,6 +600,7 @@ const App = () => (
               <Toaster />
               <Sonner />
               <BrowserRouter>
+                <VincularIndicacaoPendente />
                 <GuardaUtmify>
                   <AppRoutes />
                 </GuardaUtmify>
