@@ -15,8 +15,8 @@ import { COMMIT_NIVEL_4, importarDaMain, importarDe } from "./daMain.ts";
 const RECIBO = ".impressao-ordem-container.os-recibo-personalizado";
 
 /**
- * O CSS como está na origin/main (daMain.ts). Substitui o hash fixo de antes, que
- * ficava velho a cada mudança aprovada no recibo.
+ * O CSS como está na main de antes do recibo em uma folha (ed01264, fixo em
+ * daMain.ts: a origin/main passa a conter o recibo novo depois do push).
  */
 type ModCss = typeof import("../../src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
 const cssDaMain = () => importarDaMain<ModCss>("src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
@@ -47,12 +47,12 @@ function valor(css: string, fimSeletor: string, prop: string): string | undefine
   return achado?.replace(/\s*!important$/, "");
 }
 
-Deno.test("o CSS de sempre do recibo continua byte a byte o da main", async () => {
+Deno.test("o CSS de sempre do recibo continua byte a byte o da main de antes do recibo (ed01264)", async () => {
   const main = await cssDaMain();
   assertEquals(CSS_RECIBO_PERSONALIZADO, main.CSS_RECIBO_PERSONALIZADO);
 });
 
-Deno.test("níveis 0 a 3 (com e sem agrupamento) e a medição idênticos aos da main", async () => {
+Deno.test("níveis 0 a 3 (com e sem agrupamento) e a medição idênticos aos da main de antes do recibo (ed01264)", async () => {
   const main = await cssDaMain();
   for (const nivel of [0, 1, 2, 3]) for (const ag of [false, true]) {
     assertEquals(ajustes(nivel, ag), main.cssAjustesReciboPersonalizado(nivel, ag), `nível ${nivel} agrupado ${ag}`);
@@ -224,7 +224,7 @@ Deno.test("nível 4: nível 3 inteiro + fotos numa linha, caixas de 28 a 34 mm, 
 // ── nível 5 (zoom) ──
 const SEM_DESENHO = (css: string) => regras(css).filter((r) => !ehDesenho(r));
 
-Deno.test("níveis 0 a 4 idênticos aos do commit 2 (b71e693), com e sem agrupamento, e o fator não muda nada neles", async () => {
+Deno.test("níveis 0 a 4 idênticos aos do commit 2 (a9ea29f), com e sem agrupamento, e o fator não muda nada neles", async () => {
   const commit2 = await importarDe<ModCss>(COMMIT_NIVEL_4, "src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
   assertEquals(CSS_RECIBO_PERSONALIZADO, commit2.CSS_RECIBO_PERSONALIZADO);
   assertEquals(cssMedicao, commit2.CSS_MEDICAO_RECIBO_PERSONALIZADO);

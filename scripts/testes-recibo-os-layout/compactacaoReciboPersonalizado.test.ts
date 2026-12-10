@@ -139,7 +139,7 @@ Deno.test("nem o nível 4 cabe e o zoom passaria do piso, ou ele não foi medido
   }
 });
 
-Deno.test("até o nível 3 a decisão é IGUAL à da origin/main (20 000 medidas sorteadas)", async () => {
+Deno.test("até o nível 3 a decisão é IGUAL à da main de antes do recibo (ed01264, 20 000 medidas sorteadas)", async () => {
   type Mod = typeof import("../../src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
   const main = await importarDaMain<Mod>("src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
   let semente = 20261210;
@@ -259,7 +259,7 @@ Deno.test("zoom conferido: só vale se a altura MEDIDA já reduzida couber; sen�
   }
 });
 
-Deno.test("níveis 0 a 4: decisão IGUAL à do commit 2 (b71e693) em 20 000 medidas sorteadas; zoom só em [0,70; 1]", async () => {
+Deno.test("níveis 0 a 4: decisão IGUAL à do commit 2 (a9ea29f) em 20 000 medidas sorteadas; zoom só em [0,70; 1]", async () => {
   type Mod = typeof import("../../src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
   const commit2 = await importarDe<Mod>(COMMIT_NIVEL_4, "src/lib/ordemServico/compactacaoReciboPersonalizado.ts");
   let semente = 777;
