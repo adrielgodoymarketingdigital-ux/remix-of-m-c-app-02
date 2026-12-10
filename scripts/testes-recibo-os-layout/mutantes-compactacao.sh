@@ -7,9 +7,10 @@ set -u
 cd "$(git rev-parse --show-toplevel)"
 REGRA=src/lib/ordemServico/compactacaoReciboPersonalizado.ts
 CSS=src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts
+MEDICAO=src/components/ordens/recibo-personalizado/MedicaoReciboPersonalizado.tsx
 TESTES="scripts/testes-recibo-os-layout/compactacaoReciboPersonalizado.test.ts scripts/testes-recibo-os-layout/cssCompactacaoReciboPersonalizado.test.ts"
 sobreviventes=0
-antes=$(cat "$REGRA" "$CSS" | shasum)
+antes=$(cat "$REGRA" "$CSS" "$MEDICAO" | shasum)
 
 # Base verde antes de estragar: com teste já vermelho, todo mutante seria "pego" de graça.
 # shellcheck disable=SC2086
@@ -36,9 +37,9 @@ mutar() { # nome arquivo de para
 # ── regra ──
 mutar "limite 281 em vez de 270" "$REGRA" "export const LIMITE_UMA_FOLHA_MM = 270;" "export const LIMITE_UMA_FOLHA_MM = 281;"
 mutar "cabe só abaixo do limite (< em vez de ≤)" "$REGRA" "if ((alturas[nivel] as number) <= limiteMm) {" "if ((alturas[nivel] as number) < limiteMm) {"
-mutar "compacta mesmo quando cabe (pula o nível 0)" "$REGRA" "for (let nivel = 0; nivel <= NIVEL_MAXIMO_COMPACTACAO; nivel++) {" "for (let nivel = 1; nivel <= NIVEL_MAXIMO_COMPACTACAO; nivel++) {"
-mutar "escolhe o último nível que cabe, não o primeiro" "$REGRA" "for (let nivel = 0; nivel <= NIVEL_MAXIMO_COMPACTACAO; nivel++) {" "for (let nivel = NIVEL_MAXIMO_COMPACTACAO; nivel >= 0; nivel--) {"
-mutar "ignora medida inválida" "$REGRA" "  for (const altura of alturas) if (!valida(altura)) return SEM_COMPACTACAO;" ""
+mutar "compacta mesmo quando cabe (pula o nível 0)" "$REGRA" "for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) {" "for (let nivel = 1; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) {"
+mutar "escolhe o último nível que cabe, não o primeiro" "$REGRA" "for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) {" "for (let nivel = ULTIMO_NIVEL_TEXTO; nivel >= 0; nivel--) {"
+mutar "ignora medida inválida" "$REGRA" "  for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) if (!valida(alturas[nivel])) return SEM_COMPACTACAO;" ""
 mutar "aceita número de níveis errado" "$REGRA" "  if (alturas.length !== NIVEL_MAXIMO_COMPACTACAO + 1) return SEM_COMPACTACAO;" ""
 mutar "medida zero vale" "$REGRA" "Number.isFinite(mm) && mm > 0" "Number.isFinite(mm) && mm >= 0"
 mutar "2 folhas no nível 3 em vez de 0" "$REGRA" 'return { nivel: 0, agrupamento: comAnterior <= limiteMm ? "anteriorEFinal" : "final", motivo: "duasFolhas" };' 'return { nivel: 3, agrupamento: comAnterior <= limiteMm ? "anteriorEFinal" : "final", motivo: "duasFolhas" };'
@@ -48,6 +49,16 @@ mutar "agrupa termo maior que a folha" "$REGRA" '  if (final > limiteMm) return 
 mutar "fim inválido não volta ao recibo de sempre" "$REGRA" "  if (!valida(final)) return SEM_COMPACTACAO;" ""
 mutar "anterior inválido não volta ao recibo de sempre" "$REGRA" "  if (!valida(comAnterior) || comAnterior < final) return SEM_COMPACTACAO;" ""
 mutar "SEM_COMPACTACAO no nível 1" "$REGRA" 'Object.freeze({ nivel: 0, agrupamento: "nenhum", motivo: "medicaoInvalida" })' 'Object.freeze({ nivel: 1, agrupamento: "nenhum", motivo: "medicaoInvalida" })'
+# ── nível 4 (fotos menores) ──
+mutar "nível 4 quando o nível 3 cabe (pula o nível 3)" "$REGRA" "for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) {" "for (let nivel = 0; nivel < ULTIMO_NIVEL_TEXTO; nivel++) {"
+mutar "nível 4 antes dos níveis de texto" "$REGRA" "  for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) if (!valida(alturas[nivel])) return SEM_COMPACTACAO;" '  for (let nivel = 0; nivel <= ULTIMO_NIVEL_TEXTO; nivel++) if (!valida(alturas[nivel])) return SEM_COMPACTACAO;
+  if (valida(alturas[4]) && (alturas[4] as number) <= limiteMm) return { nivel: 4, agrupamento: "nenhum", motivo: "compactado" };'
+mutar "nível 4 vale acima do limite" "$REGRA" "if (valida(fotosMenores) && fotosMenores <= limiteMm)" "if (valida(fotosMenores) && fotosMenores > 0)"
+mutar "nível 4 sem medida válida vale" "$REGRA" "if (valida(fotosMenores) && fotosMenores <= limiteMm)" "if ((fotosMenores as number) <= limiteMm)"
+mutar "nível 4 exige 4 alturas em vez de 5" "$REGRA" "  if (alturas.length !== NIVEL_MAXIMO_COMPACTACAO + 1) return SEM_COMPACTACAO;" "  if (alturas.length !== NIVEL_MAXIMO_COMPACTACAO) return SEM_COMPACTACAO;"
+mutar "medir pela largura do recibo (regra)" "$REGRA" "  return recibo.height / (larguraAreaPx / larguraAreaMm);" "  return recibo.height / (recibo.width / larguraAreaMm);"
+mutar "medir pela largura do recibo (tela)" "$MEDICAO" "alturaEmMm(recibo.getBoundingClientRect(), larguraArea, LARGURA_UTIL_MM)" "(() => { const c = recibo.getBoundingClientRect(); return alturaEmMm(c, c.width, LARGURA_UTIL_MM); })()"
+mutar "medida com largura zero vale" "$REGRA" "if (!(recibo.width > 0) || !(larguraAreaPx > 0) || !(larguraAreaMm > 0)) return null;" "if (!(larguraAreaPx > 0) || !(larguraAreaMm > 0)) return null;"
 mutar "decisaoMudaRecibo sempre verdadeiro" "$REGRA" 'return !!decisao && (decisao.nivel > 0 || decisao.agrupamento !== "nenhum");' 'return true;'
 mutar "decisaoMudaRecibo ignora agrupamento" "$REGRA" 'return !!decisao && (decisao.nivel > 0 || decisao.agrupamento !== "nenhum");' 'return !!decisao && decisao.nivel > 0;'
 # ── CSS ──
@@ -70,11 +81,23 @@ mutar "ajuste sem o desenho das avarias do Tailwind (Android)" "$CSS" "  partes.
 mutar "réplica do Tailwind com valor errado" "$CSS" '${C} .impressao-silhueta .absolute { position: absolute; }' '${C} .impressao-silhueta .absolute { position: static; }'
 mutar "escala do desenho volta a valer na captura do iPhone" "$CSS" '${C}:not(.osr-captura) .impressao-silhueta .scale-' '${C} .impressao-silhueta .scale-'
 mutar "captura do iPhone sem o limite de 28 mm" "$CSS" '${C}.osr-captura .impressao-silhueta { max-width: 28mm; }' ''
+mutar "termo com endereço abaixo de 7 pt" "$CSS" '${C} .osr-termo.osr-termo-com-endereco { font-size: 7pt; }' '${C} .osr-termo.osr-termo-com-endereco { font-size: 6.5pt; }'
+mutar "caixa da foto abaixo do piso de 28 mm" "$CSS" '${C} .osr-foto-caixa, ${C} .osr-fotos-2 .osr-foto-caixa { height: 30mm; }' '${C} .osr-foto-caixa, ${C} .osr-fotos-2 .osr-foto-caixa { height: 20mm; }'
+mutar "caixa da foto acima de 34 mm" "$CSS" '${C} .osr-foto-caixa, ${C} .osr-fotos-2 .osr-foto-caixa { height: 30mm; }' '${C} .osr-foto-caixa, ${C} .osr-fotos-2 .osr-foto-caixa { height: 40mm; }'
+mutar "grade de 2 fotos continua em 62 mm" "$CSS" '${C} .osr-foto-caixa, ${C} .osr-fotos-2 .osr-foto-caixa { height: 30mm; }' '${C} .osr-foto-caixa { height: 30mm; }'
+mutar "coluna de 6 fotos abaixo de 28 mm" "$CSS" "justify-content: center; gap: 2mm; }" "justify-content: center; gap: 6mm; }"
+mutar "fotos não vão para uma linha só" "$CSS" "grid-template-columns: none; grid-auto-flow: column; " "grid-template-columns: none; "
+mutar "nível 4 corta a foto" "$CSS" '${C} .osr-foto figcaption {' '${C} .osr-foto-caixa img { object-fit: cover; }
+${C} .osr-foto figcaption {'
+mutar "legenda da foto abaixo de 8 pt" "$CSS" '${C} .osr-foto figcaption { font-size: 8pt;' '${C} .osr-foto figcaption { font-size: 7pt;'
+mutar "nível 3 já mexe nas fotos" "$CSS" "const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3, CSS_NIVEL_4];" "const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3 + CSS_NIVEL_4, CSS_NIVEL_4];"
+mutar "nível 4 mexe fora das fotos" "$CSS" "\${C} .osr-foto figcaption {" "\${C} .osr-card-titulo { font-size: 7pt; }
+\${C} .osr-foto figcaption {"
 mutar "medição sem a fonte da impressão" "$CSS" "overflow: visible; padding: 0; margin: 0; font-size: 9pt; font-weight: 400;" "overflow: visible; padding: 0; margin: 0; font-weight: 400;"
 mutar "medição sem a silhueta de 28 mm do index.css" "$CSS" '${M} .impressao-silhueta { max-width: 28mm; }' ''
 mutar "medição mais forte que a compactação" "$CSS" 'const M = `html ${R}.osr-medicao`;' 'const M = `html body ${R}.osr-medicao.osr-medicao`;'
 
-[ "$(cat "$REGRA" "$CSS" | shasum)" = "$antes" ] || { echo "ARQUIVO NÃO RESTAURADO"; exit 2; }
+[ "$(cat "$REGRA" "$CSS" "$MEDICAO" | shasum)" = "$antes" ] || { echo "ARQUIVO NÃO RESTAURADO"; exit 2; }
 rm -f deno.lock
 echo "sobreviventes: $sobreviventes"
 [ "$sobreviventes" -eq 0 ]

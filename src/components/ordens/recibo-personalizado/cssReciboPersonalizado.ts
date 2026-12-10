@@ -297,7 +297,8 @@ ${R} .osr-loja-linha svg { color: ${iconeLoja}; }
  * alcança o recibo do PRÓPRIO nível (.osr-nivel-N): as cópias de medição de
  * níveis diferentes convivem no mesmo documento.
  * Mínimos (aprovados): texto 8 pt, títulos dos cartões 8 pt, termo 7,5 pt,
- * ícones do checklist 3,2 mm, espaço entre cartões 1,5 mm, espaço interno ≥ 1 mm.
+ * ícones do checklist 3,2 mm, espaço entre cartões 1,5 mm, espaço interno ≥ 1 mm;
+ * no nível 4, caixas de foto de 28 a 34 mm.
  * Exceção aprovada pelo dono (2026-11-25): com endereço do cliente, o termo sai 0,5 pt
  * menor em todos os níveis (no nível 3: 7 pt) e a faixa do endereço usa espaçamento
  * mínimo (1 mm até o cartão de cima, entrelinha 1,15).
@@ -341,6 +342,20 @@ ${C} .osr-marca { width: 3.4mm; height: 3.4mm; }
 ${C} .osr-marca svg { width: 2.4mm; height: 2.4mm; }
 ${C} .osr-termo { font-size: 7.5pt; }
 ${C} .osr-termo.osr-termo-com-endereco { font-size: 7pt; }
+`;
+
+/**
+ * Nível 4 (só quando nem o nível 3 cabe): as fotos, que os níveis 1 a 3 não
+ * encolhem (caixas fixas de 52/62 mm), vão todas para UMA linha (até 6, o máximo
+ * da impressão), em colunas de até 34 mm repartidas na largura do cartão — com 6
+ * fotos, (187,4 − 5 × 2) / 6 ≈ 29,6 mm — e caixas de 30 mm de altura. A foto
+ * continua inteira (contain do CSS de sempre: sem distorcer nem cortar) e a
+ * legenda fica no mínimo de 8 pt, quebrando linha se precisar.
+ */
+const CSS_NIVEL_4 = `
+${C} .osr-fotos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 34mm); justify-content: center; gap: 2mm; }
+${C} .osr-foto-caixa, ${C} .osr-fotos-2 .osr-foto-caixa { height: 30mm; }
+${C} .osr-foto figcaption { font-size: 8pt; padding-top: 0.6mm; line-height: 1.15; }
 `;
 
 /** Agrupamento do fim (só no nível 0): blocos que não se partem nem se separam. Mesmo espaço do recibo (2,5 mm). */
@@ -400,7 +415,7 @@ ${C} .impressao-silhueta .bg-purple-500 { background-color: rgb(168 85 247); }
 ${C} .impressao-silhueta .bg-blue-500 { background-color: rgb(59 130 246); }
 `;
 
-const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3];
+const CSS_POR_NIVEL = [CSS_NIVEL_1, CSS_NIVEL_2, CSS_NIVEL_3, CSS_NIVEL_4];
 
 /**
  * CSS dos ajustes de uma folha. "" = recibo de sempre (nível 0 sem agrupamento):

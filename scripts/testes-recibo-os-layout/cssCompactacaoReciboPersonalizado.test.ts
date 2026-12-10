@@ -10,22 +10,16 @@ import {
   CSS_RECIBO_PERSONALIZADO,
   cssAjustesReciboPersonalizado as ajustes,
 } from "../../src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts";
+import { importarDaMain } from "./daMain.ts";
 
 const RECIBO = ".impressao-ordem-container.os-recibo-personalizado";
 
 /**
- * O CSS como está na origin/main: cópia de src/ numa pasta temporária (git archive),
- * como o importarDaMain de scripts/testes-recibo-cor-cabecalho/apoio.ts. Substitui o
- * hash fixo de antes, que ficava velho a cada mudança aprovada no recibo.
+ * O CSS como está na origin/main (daMain.ts). Substitui o hash fixo de antes, que
+ * ficava velho a cada mudança aprovada no recibo.
  */
 type ModCss = typeof import("../../src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
-async function cssDaMain(): Promise<ModCss> {
-  const raiz = new URL("../../", import.meta.url).pathname;
-  const pasta = await Deno.makeTempDir({ prefix: "recibo-os-layout-main-" });
-  const r = await new Deno.Command("sh", { args: ["-c", `git archive origin/main src | tar -x -C "${pasta}"`], cwd: raiz }).output();
-  if (!r.success) throw new Error(`git archive origin/main falhou: ${new TextDecoder().decode(r.stderr)}`);
-  return await import(`file://${pasta}/src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts`);
-}
+const cssDaMain = () => importarDaMain<ModCss>("src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
 
 interface Regra { seletores: string[]; decl: Map<string, string> }
 function regras(texto: string): Regra[] {
@@ -58,13 +52,21 @@ Deno.test("o CSS de sempre do recibo continua byte a byte o da main", async () =
   assertEquals(CSS_RECIBO_PERSONALIZADO, main.CSS_RECIBO_PERSONALIZADO);
 });
 
+Deno.test("níveis 0 a 3 (com e sem agrupamento) e a medição idênticos aos da main", async () => {
+  const main = await cssDaMain();
+  for (const nivel of [0, 1, 2, 3]) for (const ag of [false, true]) {
+    assertEquals(ajustes(nivel, ag), main.cssAjustesReciboPersonalizado(nivel, ag), `nível ${nivel} agrupado ${ag}`);
+  }
+  assertEquals(cssMedicao, main.CSS_MEDICAO_RECIBO_PERSONALIZADO);
+});
+
 Deno.test("nível 0 sem agrupamento: nenhum CSS (o recibo fica idêntico)", () => {
   assertEquals(ajustes(0, false), "");
   for (const ruim of [-1, 0.5, NaN]) assertEquals(ajustes(ruim, false), "", `nível ${ruim}`);
 });
 
 Deno.test("cada nível só alcança o recibo do próprio nível e é cumulativo", () => {
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= 4; n++) {
     const css = ajustes(n, false);
     assert(css.length > 0);
     for (const r of regras(css)) {
@@ -73,8 +75,8 @@ Deno.test("cada nível só alcança o recibo do próprio nível e é cumulativo"
     }
   }
   const qtd = (n: number) => regras(ajustes(n, false)).length;
-  assert(qtd(1) < qtd(2) && qtd(2) < qtd(3), "níveis cumulativos");
-  assertEquals(ajustes(9, false), ajustes(3, false)); // acima do máximo = máximo
+  assert(qtd(1) < qtd(2) && qtd(2) < qtd(3) && qtd(3) < qtd(4), "níveis cumulativos");
+  assertEquals(ajustes(9, false), ajustes(4, false)); // acima do máximo = máximo
 });
 
 Deno.test("nível 1 só mexe em espaçamento (fonte igual)", () => {
@@ -171,4 +173,50 @@ Deno.test("desenho das avarias: mesmas regras do Tailwind em todo ajuste (Androi
   const n2 = regras(ajustes(2, false));
   const ultimaLargura = n2.filter((r) => r.decl.has("max-width") && r.seletores.some((s) => s.endsWith(".impressao-silhueta"))).pop();
   assertEquals(ultimaLargura?.decl.get("max-width"), "24mm !important");
+});
+
+Deno.test("nível 4: nível 3 inteiro + fotos numa linha, caixas de 28 a 34 mm, foto inteira", () => {
+  const n3 = ajustes(3, false).split("osr-nivel-3").join("osr-nivel-4");
+  const n4 = ajustes(4, false);
+  // tudo do nível 3 continua (cumulativo) — o nível 4 só acrescenta regras das fotos
+  // regra = seletores + declarações: uma regra do nível 3 com outro valor também conta como acréscimo
+  const chave = (r: Regra) => `${r.seletores.join()} {${[...r.decl].map(([p, v]) => `${p}:${v}`).join(";")}}`;
+  const do3 = new Set(regras(n3).map(chave));
+  const extras = regras(n4).filter((r) => !do3.has(chave(r)));
+  assert(extras.length > 0);
+  for (const r of extras) for (const s of r.seletores) assert(/\.osr-foto/.test(s), `nível 4 mexeu fora das fotos: ${s}`);
+  const do4 = new Set(regras(n4).map(chave));
+  for (const r of regras(n3)) assert(do4.has(chave(r)), `nível 4 perdeu: ${r.seletores[0]}`);
+  // fontes do nível 4 nos mesmos mínimos do nível 3
+  for (const r of regras(n4).filter((r) => !ehDesenho(r))) {
+    const fs = r.decl.get("font-size");
+    if (!fs) continue;
+    const limite = r.seletores.some((s) => s.endsWith(".osr-termo-com-endereco")) ? 7 : r.seletores.some((s) => s.endsWith(".osr-termo")) ? 7.5 : 8;
+    assert(pt(fs.replace(/\s*!important$/, "")) >= limite, `nível 4 abaixo do mínimo: ${r.seletores[0]} ${fs}`);
+  }
+  // nenhum nível abaixo do 4 mexe nas fotos
+  for (let n = 1; n <= 3; n++) assertEquals(valor(ajustes(n, false), ".osr-foto-caixa", "height"), undefined, `nível ${n}`);
+
+  // uma linha só: colunas implícitas lado a lado, até 34 mm cada, centralizadas
+  assertEquals(valor(n4, ".osr-fotos", "grid-auto-flow"), "column");
+  assertEquals(valor(n4, ".osr-fotos", "grid-template-columns"), "none");
+  const maxColuna = mm(valor(n4, ".osr-fotos", "grid-auto-columns")!.replace(/^minmax\(0,\s*/, ""));
+  assert(maxColuna >= 28 && maxColuna <= 34, `coluna máxima ${maxColuna} mm`);
+  // caixa de 28 a 34 mm de altura, também na grade de 2 fotos (62 mm no recibo de sempre)
+  for (const alvo of [".osr-foto-caixa", ".osr-fotos-2 .osr-foto-caixa"]) {
+    const h = mm(valor(n4, alvo, "height")!);
+    assert(h >= 28 && h <= 34, `${alvo}: ${h} mm`);
+  }
+  // com o máximo de fotos (6) a coluna ainda fica ≥ 28 mm: largura do corpo do
+  // cartão = 194 − 2 × borda − 2 × padding lateral do corpo (nível 1)
+  const borda = mm(valor(CSS_RECIBO_PERSONALIZADO, " .osr-card", "border")!);
+  const padLateral = mm(valor(n4, ".osr-card-body", "padding")!.split(/\s+/)[1]);
+  const gap = mm(valor(n4, ".osr-fotos", "gap")!);
+  const coluna6 = Math.min(maxColuna, (194 - 2 * borda - 2 * padLateral - 5 * gap) / 6);
+  assert(coluna6 >= 28, `6 fotos: coluna de ${coluna6.toFixed(1)} mm`);
+  // foto inteira: o contain do CSS de sempre vale e o nível 4 não o troca
+  assertEquals(valor(CSS_RECIBO_PERSONALIZADO, ".osr-foto-caixa img", "object-fit"), "contain");
+  assertEquals(valor(n4, ".osr-foto-caixa img", "object-fit"), undefined);
+  // legenda no mínimo de 8 pt
+  assert(pt(valor(n4, ".osr-foto figcaption", "font-size")!) >= 8);
 });

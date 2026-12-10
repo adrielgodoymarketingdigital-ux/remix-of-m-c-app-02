@@ -5,6 +5,7 @@ import { CSS_MEDICAO_RECIBO_PERSONALIZADO } from "./cssReciboPersonalizado";
 import {
   NIVEL_MAXIMO_COMPACTACAO,
   SEM_COMPACTACAO,
+  alturaEmMm,
   decidirCompactacao,
   type DecisaoCompactacao,
   type MedidasCompactacao,
@@ -16,7 +17,7 @@ import { LARGURA_UTIL_MM, TEMPO_MAXIMO_IMAGEM_MS } from "@/lib/ordemServico/pagi
  * Mede o recibo PERSONALIZADO para decidir se ele precisa compactar para caber
  * em uma folha (regra em lib/ordemServico/compactacaoReciboPersonalizado).
  *
- * Monta uma cópia escondida por nível (0 a 3), com as medidas da impressão
+ * Monta uma cópia escondida por nível (0 a 4), com as medidas da impressão
  * (.osr-medicao), numa área própria no <body> — FORA do #print-root: não entra
  * na impressão do computador (.no-print), nem na cópia do Android, nem no PDF
  * do iPhone. Espera logo, assinaturas e fotos carregarem (ou falharem) e as
@@ -69,12 +70,13 @@ async function esperarImagensEstaveis(area: HTMLElement): Promise<boolean> {
 
 /** Medidas (mm) das cópias. Qualquer coisa estranha vira null — e a regra decide pelo recibo de sempre. */
 function medirCopias(area: HTMLElement): MedidasCompactacao {
+  // Escala pela largura da ÁREA (largura útil da folha), não do recibo: vale também
+  // para uma cópia reduzida, que encolhe na largura junto com a altura.
+  const larguraArea = area.getBoundingClientRect().width;
   const alturasPorNivel = NIVEIS.map((nivel) => {
     const recibo = area.querySelector<HTMLElement>(`[data-nivel="${nivel}"] > .impressao-ordem-container`);
     if (!recibo) return null;
-    const caixa = recibo.getBoundingClientRect();
-    if (caixa.width <= 0) return null;
-    return caixa.height / (caixa.width / LARGURA_UTIL_MM);
+    return alturaEmMm(recibo.getBoundingClientRect(), larguraArea, LARGURA_UTIL_MM);
   });
 
   let alturaFinalMm: number | null | undefined;
