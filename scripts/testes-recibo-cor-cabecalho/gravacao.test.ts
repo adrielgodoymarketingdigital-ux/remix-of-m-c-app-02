@@ -1,4 +1,4 @@
-// node --test scripts/testes-recibo-cor-cabecalho/
+// node --test scripts/testes-recibo-cor-cabecalho/*.test.ts  (a pasta sozinha falha no Node 26: vira "Cannot find module")
 // Gravação de cores_personalizadas linha a linha (src/lib/configuracaoLoja/coresPersonalizadasLinhas.ts)
 // com o supabase-js real falando com um PostgREST simulado. Dados fictícios.
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// deno test --no-check scripts/testes-recibo-os-layout/
+// deno test -A --no-check scripts/testes-recibo-os-layout/
 // CSS do recibo personalizado: só alcança o próprio recibo, toda declaração com
 // !important e nada externo (sem @import, url() ou fonte nova).
 import { assert, assertEquals } from "jsr:@std/assert@1";

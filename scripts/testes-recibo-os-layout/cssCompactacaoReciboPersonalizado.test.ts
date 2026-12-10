@@ -1,8 +1,9 @@
-// deno test --no-check scripts/testes-recibo-os-layout/
+// deno test -A --no-check scripts/testes-recibo-os-layout/
 // CSS da compactação do recibo personalizado: nível 0 não acrescenta nada, os
 // níveis são cumulativos e só alcançam o recibo do próprio nível, e nenhum
-// passa dos mínimos aprovados (texto 8 pt, títulos 8 pt, termo 7,5 pt, ícones
-// do checklist 3,2 mm, espaço entre cartões 1,5 mm, espaço interno ≥ 1 mm).
+// passa dos mínimos aprovados (texto 8 pt, títulos 8 pt, termo 7,5 pt — 7 pt
+// com endereço do cliente, exceção aprovada em 8fbd3fa —, ícones do checklist
+// 3,2 mm, espaço entre cartões 1,5 mm, espaço interno ≥ 1 mm).
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   CSS_MEDICAO_RECIBO_PERSONALIZADO as cssMedicao,
@@ -11,7 +12,20 @@ import {
 } from "../../src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts";
 
 const RECIBO = ".impressao-ordem-container.os-recibo-personalizado";
-const SHA256_CSS_DA_MAIN = "ff005970c9ad8a693697f420e0eeabbc93cdc5b4bfe92a13459898b7967e98d0";
+
+/**
+ * O CSS como está na origin/main: cópia de src/ numa pasta temporária (git archive),
+ * como o importarDaMain de scripts/testes-recibo-cor-cabecalho/apoio.ts. Substitui o
+ * hash fixo de antes, que ficava velho a cada mudança aprovada no recibo.
+ */
+type ModCss = typeof import("../../src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts");
+async function cssDaMain(): Promise<ModCss> {
+  const raiz = new URL("../../", import.meta.url).pathname;
+  const pasta = await Deno.makeTempDir({ prefix: "recibo-os-layout-main-" });
+  const r = await new Deno.Command("sh", { args: ["-c", `git archive origin/main src | tar -x -C "${pasta}"`], cwd: raiz }).output();
+  if (!r.success) throw new Error(`git archive origin/main falhou: ${new TextDecoder().decode(r.stderr)}`);
+  return await import(`file://${pasta}/src/components/ordens/recibo-personalizado/cssReciboPersonalizado.ts`);
+}
 
 interface Regra { seletores: string[]; decl: Map<string, string> }
 function regras(texto: string): Regra[] {
@@ -40,8 +54,8 @@ function valor(css: string, fimSeletor: string, prop: string): string | undefine
 }
 
 Deno.test("o CSS de sempre do recibo continua byte a byte o da main", async () => {
-  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(CSS_RECIBO_PERSONALIZADO));
-  assertEquals([...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""), SHA256_CSS_DA_MAIN);
+  const main = await cssDaMain();
+  assertEquals(CSS_RECIBO_PERSONALIZADO, main.CSS_RECIBO_PERSONALIZADO);
 });
 
 Deno.test("nível 0 sem agrupamento: nenhum CSS (o recibo fica idêntico)", () => {
@@ -78,13 +92,16 @@ Deno.test("nível 3: fonte nos mínimos aprovados e não abaixo", () => {
   assertEquals(valor(css, ".osr-nivel-3", "font-size"), "8pt");
   assertEquals(valor(css, ".osr-card-titulo", "font-size"), "8pt");
   assertEquals(valor(css, ".osr-termo", "font-size"), "7.5pt");
+  // Exceção aprovada (8fbd3fa, 2026-11-25): com endereço do cliente, o termo sai 0,5 pt menor.
+  assertEquals(valor(css, ".osr-termo.osr-termo-com-endereco", "font-size"), "7pt");
   assertEquals(valor(css, ".osr-check-icone", "width"), "3.2mm");
   assertEquals(valor(css, ".osr-check-icone", "height"), "3.2mm");
   assertEquals(valor(ajustes(2, false), ".osr-nivel-2", "font-size"), undefined);
   for (const r of regras(css).filter((r) => !ehDesenho(r))) {
     const fs = r.decl.get("font-size");
     if (!fs) continue;
-    const limite = r.seletores.some((s) => s.endsWith(".osr-termo")) ? 7.5 : 8;
+    const limite = r.seletores.some((s) => s.endsWith(".osr-termo-com-endereco")) ? 7
+      : r.seletores.some((s) => s.endsWith(".osr-termo")) ? 7.5 : 8;
     assert(pt(fs.replace(/\s*!important$/, "")) >= limite, `fonte abaixo do mínimo: ${r.seletores[0]} ${fs}`);
   }
 });

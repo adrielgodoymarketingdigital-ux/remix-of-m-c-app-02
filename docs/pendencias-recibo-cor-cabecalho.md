@@ -6,7 +6,7 @@ recibo de venda novo. Fica em `configuracoes_loja.cores_personalizadas.recibo_ca
 ("#rrggbb"), sem migration. Sem a chave (ou com valor inválido) os dois recibos
 saem idênticos aos de antes (provado byte a byte contra a origin/main).
 
-Provas e como rodar: `scripts/testes-recibo-cor-cabecalho/` (node --test,
+Provas e como rodar: `scripts/testes-recibo-cor-cabecalho/` (`node --test scripts/testes-recibo-cor-cabecalho/*.test.ts`,
 mutantes, Playwright com a página `dev/recibo-cor-cabecalho.html`) e
 `scripts/testes-recibo-venda-novo/dialogos.playwright.mjs` com `CORES_LOJA=<json>`.
 

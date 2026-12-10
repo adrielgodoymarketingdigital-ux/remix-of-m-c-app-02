@@ -1,4 +1,4 @@
-// node --test scripts/testes-recibo-cor-cabecalho/
+// node --test scripts/testes-recibo-cor-cabecalho/*.test.ts  (a pasta sozinha falha no Node 26: vira "Cannot find module")
 // Os dois recibos: sem cor escolhida, CSS e modelo IGUAIS aos da origin/main;
 // com cor, só o cabeçalho muda (e --rvn-navy nunca). Dados fictícios.
 import { test } from "node:test";

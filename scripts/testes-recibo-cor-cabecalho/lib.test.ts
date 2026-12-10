@@ -1,4 +1,4 @@
-// node --test scripts/testes-recibo-cor-cabecalho/
+// node --test scripts/testes-recibo-cor-cabecalho/*.test.ts  (a pasta sozinha falha no Node 26: vira "Cannot find module")
 // Cor do cabeçalho dos recibos: validação, leitura da loja, contraste, degradê
 // e destaque (src/lib/recibo/corCabecalhoRecibo.ts). Dados fictícios.
 import { test } from "node:test";

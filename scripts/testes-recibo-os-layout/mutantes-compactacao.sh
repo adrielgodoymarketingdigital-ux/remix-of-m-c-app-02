@@ -11,6 +11,13 @@ TESTES="scripts/testes-recibo-os-layout/compactacaoReciboPersonalizado.test.ts s
 sobreviventes=0
 antes=$(cat "$REGRA" "$CSS" | shasum)
 
+# Base verde antes de estragar: com teste já vermelho, todo mutante seria "pego" de graça.
+# shellcheck disable=SC2086
+if ! deno test -A --no-check $TESTES >/dev/null 2>&1; then
+  echo "ABORTADO: os testes já falham sem mutação. Rode: deno test -A --no-check $TESTES"
+  exit 3
+fi
+
 mutar() { # nome arquivo de para
   local nome="$1" arq="$2" de="$3" para="$4"
   cp "$arq" "$arq.bak"

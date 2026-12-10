@@ -1,4 +1,4 @@
-// deno test --no-check scripts/testes-recibo-os-layout/
+// deno test -A --no-check scripts/testes-recibo-os-layout/
 // Recibo personalizado em uma folha: regra que escolhe o nível de compactação
 // (ou o agrupamento do fim, em 2 folhas) a partir das alturas medidas.
 import { assert, assertEquals } from "jsr:@std/assert@1";
