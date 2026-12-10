@@ -70,6 +70,12 @@ import { EtapaResumoAssinatura } from "./ordem-servico-wizard/EtapaResumoAssinat
 import { EtapaWizard } from "./ordem-servico-wizard/tipos";
 import { chavePreferenciaAvisos, retiradaIncompleta } from "@/lib/ordemServico/avisoRetirada";
 import { useTranslation } from "react-i18next";
+import { DialogConfirmarAlteracaoCliente } from "./DialogConfirmarAlteracaoCliente";
+import {
+  ConfirmacaoClienteNecessaria,
+  type DecisaoAlteracaoCliente,
+  type InfoConfirmacaoCliente,
+} from "@/lib/ordemServico/confirmacaoAlteracaoCliente";
 
 interface DialogOrdemServicoProps {
   open: boolean;
@@ -118,6 +124,8 @@ export const DialogOrdemServico = ({
   >(null);
   const [gravandoAdicionaisDeNovo, setGravandoAdicionaisDeNovo] = useState(false);
   const [confirmarFecharSemAdicionais, setConfirmarFecharSemAdicionais] = useState(false);
+  // Salvar ia alterar o cadastro de um cliente que tem outras OS: pergunta antes.
+  const [confirmacaoCliente, setConfirmacaoCliente] = useState<InfoConfirmacaoCliente | null>(null);
 
   const {
     loading, setLoading,
@@ -292,7 +300,7 @@ export const DialogOrdemServico = ({
     }
   };
 
-  const handleSalvar = async () => {
+  const handleSalvar = async (decisaoCliente?: DecisaoAlteracaoCliente) => {
     // Data da retirada sem hora válida: não salva (nem apaga o horário que já havia).
     if (retiradaIncompleta(formData.retirada)) {
       toast({ title: t("retiradaOS.titulo"), description: t("retiradaOS.salvarIncompleto"), variant: "destructive" });
@@ -340,6 +348,7 @@ export const DialogOrdemServico = ({
         primeiraOsOnboarding,
         dispositivosAdicionais: entradaAdicionais,
         tecnicosAdicionais: entradaTecnicosAdicionais,
+        decisaoCliente,
       });
       // Gravou: se o assistente ficar aberto, salvar de novo não repete a escrita.
       if (ordem && resultado?.tecnicosAdicionaisGravados === true) {
@@ -355,6 +364,13 @@ export const DialogOrdemServico = ({
           setEstadoAdicionais(estadoAposGravacao);
         }
       }
+    } catch (erro) {
+      // Nada foi gravado: mostra o diálogo; a escolha salva de novo com a decisão.
+      if (erro instanceof ConfirmacaoClienteNecessaria) {
+        setConfirmacaoCliente(erro.info);
+        return;
+      }
+      throw erro;
     } finally {
       setLoading(false);
     }
@@ -745,6 +761,15 @@ export const DialogOrdemServico = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DialogConfirmarAlteracaoCliente
+        info={confirmacaoCliente}
+        onCancelar={() => setConfirmacaoCliente(null)}
+        onDecidir={(decisao) => {
+          setConfirmacaoCliente(null);
+          handleSalvar(decisao);
+        }}
+      />
     </Dialog>
   );
 };

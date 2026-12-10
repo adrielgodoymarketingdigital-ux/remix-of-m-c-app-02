@@ -1,4 +1,4 @@
-import { ReactNode, RefObject } from "react";
+import { ReactNode, RefObject, useId } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -61,13 +61,22 @@ export function CamposDadosCliente({
   nome,
   documento,
 }: CamposDadosClienteProps) {
+  // Contra o autopreenchimento do navegador: todo campo tem autoComplete="off" e
+  // um name com sufixo próprio desta montagem (estável enquanto o formulário está
+  // aberto), como já era no Nome e no CPF da OS. Atenção: o Chrome pode ignorar
+  // o "off" em formulário de endereço e colar um endereço salvo de outra pessoa;
+  // por isso a proteção de verdade é a confirmação antes de alterar o cadastro de
+  // cliente com outras OS (confirmacaoAlteracaoCliente.ts). A busca de CEP do app
+  // não depende disso: ela preenche pelo estado do formulário.
+  const sufixo = useId();
+  const nomeCampo = (base: string) => `${base}-${sufixo}`;
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-5">
       <div className="relative sm:col-span-2" ref={nome?.wrapperRef}>
         <CampoLabel htmlFor="clienteNome" texto="Nome" obrigatorio />
         <Input
           id="clienteNome"
-          name={nome?.name}
+          name={nome?.name ?? nomeCampo("clienteNome")}
           value={valores.nome}
           onChange={(e) => (nome?.onChange ? nome.onChange(e.target.value) : onChange({ nome: e.target.value }))}
           onFocus={nome?.onFocus}
@@ -82,6 +91,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteTelefone" texto="Telefone" />
         <Input
           id="clienteTelefone"
+          name={nomeCampo("clienteTelefone")}
+          autoComplete="off"
           value={valores.telefone}
           placeholder={placeholderTelefone}
           onChange={(e) =>
@@ -95,7 +106,7 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteCPF" texto="CPF / CNPJ" />
         <Input
           id="clienteCPF"
-          name={documento?.name}
+          name={documento?.name ?? nomeCampo("clienteCPF")}
           value={valores.documento}
           onChange={(e) =>
             documento?.onChange
@@ -117,6 +128,8 @@ export function CamposDadosCliente({
         <div className="flex gap-2">
           <Input
             id="clienteCEP"
+          name={nomeCampo("clienteCEP")}
+          autoComplete="off"
             value={valores.cep}
             placeholder="00000-000"
             maxLength={9}
@@ -134,6 +147,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteEndereco" texto="Endereço (Rua)" />
         <Input
           id="clienteEndereco"
+          name={nomeCampo("clienteEndereco")}
+          autoComplete="off"
           value={valores.endereco}
           onChange={(e) => onChange({ endereco: e.target.value })}
           className="h-10 rounded-xl"
@@ -144,6 +159,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteNumero" texto="Número" />
         <Input
           id="clienteNumero"
+          name={nomeCampo("clienteNumero")}
+          autoComplete="off"
           value={valores.numero}
           onChange={(e) => onChange({ numero: e.target.value })}
           className="h-10 rounded-xl"
@@ -153,6 +170,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteBairro" texto="Bairro" />
         <Input
           id="clienteBairro"
+          name={nomeCampo("clienteBairro")}
+          autoComplete="off"
           value={valores.bairro}
           onChange={(e) => onChange({ bairro: e.target.value })}
           className="h-10 rounded-xl"
@@ -163,6 +182,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteCidade" texto="Cidade" />
         <Input
           id="clienteCidade"
+          name={nomeCampo("clienteCidade")}
+          autoComplete="off"
           value={valores.cidade}
           onChange={(e) => onChange({ cidade: e.target.value })}
           className="h-10 rounded-xl"
@@ -172,6 +193,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteEstado" texto="Estado" />
         <Input
           id="clienteEstado"
+          name={nomeCampo("clienteEstado")}
+          autoComplete="off"
           value={valores.estado}
           placeholder="UF"
           maxLength={2}
@@ -184,6 +207,8 @@ export function CamposDadosCliente({
         <CampoLabel htmlFor="clienteDataNascimento" texto="Data de Nascimento" />
         <Input
           id="clienteDataNascimento"
+          name={nomeCampo("clienteDataNascimento")}
+          autoComplete="off"
           type="date"
           value={valores.dataNascimento}
           onChange={(e) => onChange({ dataNascimento: e.target.value })}

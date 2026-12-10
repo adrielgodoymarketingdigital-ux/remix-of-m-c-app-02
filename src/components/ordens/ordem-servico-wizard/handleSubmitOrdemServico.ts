@@ -8,6 +8,7 @@ import { formatCurrency, dataHoje } from "@/lib/formatters";
 import { resolverIdentidadeOS } from "@/lib/ordemServico/resolverIdentidadeOS";
 import { empresaIdHerdado } from "@/lib/multiempresas/resolverLojaGravacao";
 import { criarOuAtualizarCliente } from "@/lib/ordemServico/criarOuAtualizarCliente";
+import { ConfirmacaoClienteNecessaria, DecisaoAlteracaoCliente } from "@/lib/ordemServico/confirmacaoAlteracaoCliente";
 import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
 import { criarContaAReceberOS } from "@/lib/ordemServico/criarContaAReceberOS";
 import { lerContaDaOS, registrarParteAPrazoContaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
@@ -116,6 +117,12 @@ interface SalvarOrdemServicoParams {
    * Ausente = a gravação não chama a função nem toca na tabela (freio: só admin).
    */
   tecnicosAdicionais?: EntradaTecnicosAdicionais;
+  /**
+   * Resposta do diálogo "dados do cadastro do cliente" (ausente = ainda não
+   * perguntou). Sem ela, se a gravação for alterar um cliente que tem outras OS,
+   * salvarOrdemServico lança ConfirmacaoClienteNecessaria antes de gravar nada.
+   */
+  decisaoCliente?: DecisaoAlteracaoCliente;
 }
 
 /** Aviso dos adicionais para o toast; null quando não há o que avisar (sempre, sem a lista). */
@@ -630,6 +637,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
     primeiraOsOnboarding,
     dispositivosAdicionais,
     tecnicosAdicionais,
+    decisaoCliente,
   } = params;
 
   // Linhas de "Técnicos por Serviço" incompletas (sem técnico, sem serviço ou
@@ -715,7 +723,9 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
         dataNascimento: formData.clienteDataNascimento,
       },
       clienteSelecionadoId,
-      ordem?.cliente_id
+      ordem?.cliente_id,
+      // Alterar o cadastro de um cliente com outras OS pede confirmação na tela.
+      { osIdAtual: ordem?.id ?? null, decisao: decisaoCliente }
     );
 
     // Preparar dados de avarias com senha criptografada, serviços realizados, produtos e assinatura
@@ -1602,6 +1612,8 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } catch (error: any) {
     if (error?.message === "TECNICO_OBRIGATORIO") return;
+    // Nada foi gravado: a tela mostra o diálogo e salva de novo com a decisão.
+    if (error instanceof ConfirmacaoClienteNecessaria) throw error;
 
     console.error("Erro ao salvar ordem:", error);
 
