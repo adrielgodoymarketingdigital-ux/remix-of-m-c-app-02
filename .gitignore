@@ -49,6 +49,8 @@ scripts/investigacao-cliente-compartilhado/
 scripts/verificar-extrato-financeiro/
 scripts/_local/
 /_scratch/
+# SQL pontual de exclusão de um usuário (tem dados reais).
+supabase/delete_usuario_*.sql
 
 # Arquivo de contexto local do Codex (mesmo conteúdo do CLAUDE.md).
 AGENTS.md
@@ -69,3 +71,19 @@ gradlew.bat
 gradle/
 app/src/
 assetlinks.json
+# Pacotes, assinaturas e chaves (nunca versionar)
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+# Restante do projeto Android que o Bubblewrap gera na raiz
+/app/
+/.gradle/
+/gradle.properties
+/local.properties
+/manifest-checksum.txt
+/store_icon.png
+
+# Saídas temporárias de sessões do Claude
+.tmp_claude/
