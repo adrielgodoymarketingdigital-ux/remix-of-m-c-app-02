@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CreditCard, KeyRound, LogOut, Settings } from "lucide-react";
+import { CreditCard, Gift, KeyRound, LogOut, Settings } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -25,7 +25,7 @@ const iniciaisDe = (texto: string) => {
   return palavras[0]?.[0]?.toUpperCase() ?? "?";
 };
 
-/** Avatar da topbar com o menu da conta. Plano e Configurações seguem a regra do menu lateral. */
+/** Avatar da topbar com o menu da conta. Plano, Indique e ganhe e Configurações seguem a regra do menu lateral. */
 export function MenuUsuario() {
   const { t } = useTranslation("menu");
   const navigate = useNavigate();
@@ -54,7 +54,7 @@ export function MenuUsuario() {
 
   const itensVisiveis = useMemo(() => {
     if (carregandoPermissoes) return new Set<string>();
-    const itens = filtrarMenuVisivel(MENU_PRINCIPAL.filter((item) => item.url === "/plano" || item.url === "/configuracoes"), {
+    const itens = filtrarMenuVisivel(MENU_PRINCIPAL.filter((item) => item.url === "/plano" || item.url === "/indique-e-ganhe" || item.url === "/configuracoes"), {
       carregandoPermissoes,
       isFuncionario,
       carregandoAssinatura,
@@ -99,6 +99,12 @@ export function MenuUsuario() {
             <DropdownMenuItem onSelect={() => navigate("/plano")}>
               <CreditCard className="mr-2 h-4 w-4" />
               {t("conta.meuPlano")}
+            </DropdownMenuItem>
+          )}
+          {itensVisiveis.has("/indique-e-ganhe") && (
+            <DropdownMenuItem onSelect={() => navigate("/indique-e-ganhe")}>
+              <Gift className="mr-2 h-4 w-4" />
+              {t("itens.indique-e-ganhe")}
             </DropdownMenuItem>
           )}
           {itensVisiveis.has("/configuracoes") && (

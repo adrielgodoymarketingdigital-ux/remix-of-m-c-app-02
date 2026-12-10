@@ -71,6 +71,9 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
   { title: "Baixar App", url: "/baixar-app", modulo: "suporte" },
   { title: "Multi Empresas", url: "/multi-empresas", modulo: "configuracoes" },
   { title: "Precificador", url: "/precificador", modulo: "precificador" },
+  // Programa de indicação (só dono; sem trava de plano). Fase 1 só mostra a
+  // faixa, sem desconto. App Android (TWA): entra em URLS_OCULTAS_NO_APP_ANDROID.
+  { title: "Indique e ganhe", url: "/indique-e-ganhe", modulo: "plano", novoAte: "2027-01-31" },
 ];
 
 /**
@@ -83,7 +86,7 @@ export const GRUPOS_MENU: { key: string; urls: string[] }[] = [
   { key: "pessoas", urls: ["/clientes", "/fornecedores", "/equipe"] },
   { key: "marketing", urls: ["/marketing"] },
   { key: "administrativo", urls: ["/contas", "/vendas", "/financeiro", "/multi-empresas"] },
-  { key: "conta-suporte", urls: ["/plano", "/suporte", "/tutoriais", "/baixar-app"] },
+  { key: "conta-suporte", urls: ["/plano", "/indique-e-ganhe", "/suporte", "/tutoriais", "/baixar-app"] },
 ];
 
 export const ADMIN_MENU: { title: string; url: string; badgeKey: "feedbacksPendentes" | "chatsAbertos" | null }[] = [
@@ -120,14 +123,14 @@ export interface ContextoMenu {
 }
 
 // Sem controle de plano: sempre aparecem para o dono.
-const URLS_SEM_RESTRICAO = ["/plano", "/suporte", "/tutoriais", "/baixar-app"];
+const URLS_SEM_RESTRICAO = ["/plano", "/indique-e-ganhe", "/suporte", "/tutoriais", "/baixar-app"];
 // Existem em PermissoesModulos mas não em LimitesPlano (sem restrição de plano).
 // "marketing": liberado em todos os planos; funcionário só com o módulo liberado pelo dono.
 const MODULOS_SO_POR_FUNCIONARIO = ["novidades", "origem_dispositivos", "relatorios", "equipe", "remessas_corporativas", "marketing"];
 // Sempre no menu (o bloqueio acontece dentro da página via ComVerificacaoPlano).
 const MODULOS_SEMPRE_VISIVEIS = ["pedidos", "fornecedores"];
 // Funcionário nunca vê.
-const URLS_SO_DONO = ["/plano", "/equipe", "/multi-empresas"];
+const URLS_SO_DONO = ["/plano", "/indique-e-ganhe", "/equipe", "/multi-empresas"];
 export const URL_FISCAL = "/configuracoes/fiscal";
 export const URL_XML_COMPRA = "/configuracoes/fiscal/xml-compra";
 

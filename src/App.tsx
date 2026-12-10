@@ -89,6 +89,8 @@ const Tutoriais = lazy(() => import("./pages/Tutoriais"));
 const Equipe = lazy(() => import("./pages/Equipe"));
 // Marketing da loja (/marketing). O de admin é /admin/marketing (AdminMarketing).
 const Marketing = lazy(() => import("./pages/Marketing"));
+// Programa de indicação (só dono; fase 1 sem desconto).
+const IndiqueGanhe = lazy(() => import("./pages/IndiqueGanhe"));
 const Orcamentos = lazy(() => import("./pages/Orcamentos"));
 const Fidelidade = lazy(() => import("./pages/Fidelidade"));
 const MultiEmpresas = lazy(() => import("./pages/MultiEmpresas"));
@@ -366,6 +368,11 @@ function AppRoutes() {
           <Route path="/plano" element={
             <ProtectedAppRoute>
               <Plano />
+            </ProtectedAppRoute>
+          } />
+          <Route path="/indique-e-ganhe" element={
+            <ProtectedAppRoute>
+              <IndiqueGanhe />
             </ProtectedAppRoute>
           } />
           <Route path="/remessas" element={

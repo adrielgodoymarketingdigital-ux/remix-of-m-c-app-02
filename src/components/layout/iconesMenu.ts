@@ -78,6 +78,7 @@ export const ICONES_MENU: Record<string, LucideIcon> = {
   "/baixar-app": Smartphone,
   "/multi-empresas": Building2,
   "/precificador": Calculator,
+  "/indique-e-ganhe": Gift,
 };
 
 export const ICONES_ADMIN: Record<string, LucideIcon> = {

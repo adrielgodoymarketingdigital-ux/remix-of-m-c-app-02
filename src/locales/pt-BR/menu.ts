@@ -32,6 +32,7 @@ const menu = {
     "baixar-app": "Baixar App",
     "multi-empresas": "Multi Empresas",
     precificador: "Precificador",
+    "indique-e-ganhe": "Indique e ganhe",
   },
   subitens: {
     clientes: "👥 Clientes",

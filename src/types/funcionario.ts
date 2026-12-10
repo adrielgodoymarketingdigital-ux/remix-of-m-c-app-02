@@ -266,6 +266,7 @@ export const ROTA_PARA_MODULO: Record<string, keyof PermissoesModulos> = {
   "/configuracoes": "configuracoes",
   "/equipe": "equipe",
   "/plano": "plano",
+  "/indique-e-ganhe": "plano",
   "/suporte": "suporte",
   "/novidades": "novidades",
   "/tutoriais": "tutoriais",

@@ -189,7 +189,7 @@ Deno.test("Seções: ordem (marketing logo após pessoas, antes de administrativ
     estoque: ["/produtos", "/compatibilidade-pelicula", "/servicos", "/dispositivos", "/catalogo", "/origem-dispositivos", "/remessas"],
     pessoas: ["/clientes", "/fornecedores", "/equipe"],
     administrativo: ["/contas", "/vendas", "/financeiro", "/multi-empresas"],
-    "conta-suporte": ["/plano", "/suporte", "/tutoriais", "/baixar-app"],
+    "conta-suporte": ["/plano", "/indique-e-ganhe", "/suporte", "/tutoriais", "/baixar-app"],
   });
   // Os demais itens (título, url, módulo, submenus) não mudaram.
   assertEquals(MENU_PRINCIPAL.filter((i) => i.url !== "/marketing").map((i) => [i.title, i.url, i.modulo, (i.items ?? []).map((s) => s.url).join(",")]), [
@@ -205,6 +205,7 @@ Deno.test("Seções: ordem (marketing logo após pessoas, antes de administrativ
     ["Importar XML de compra", "/configuracoes/fiscal/xml-compra", "configuracoes", ""], ["Suporte", "/suporte", "suporte", ""],
     ["Plano", "/plano", "plano", ""], ["Tutoriais", "/tutoriais", "tutoriais", ""], ["Baixar App", "/baixar-app", "suporte", ""],
     ["Multi Empresas", "/multi-empresas", "configuracoes", ""], ["Precificador", "/precificador", "precificador", ""],
+    ["Indique e ganhe", "/indique-e-ganhe", "plano", ""],
   ]);
 });
 
@@ -305,8 +306,8 @@ Deno.test("etiquetaNovoVisivel: sem novoAte (ou data malformada) = sem etiqueta"
   assertEquals(etiquetaNovoVisivel({ novoAte: "2027-01-15", hoje: "27/11/2026" }), false);
 });
 
-Deno.test("Etiqueta Novo: só Avaliações do Google (/marketing) tem novoAte (2027-01-15); dia local", () => {
-  assertEquals(MENU_PRINCIPAL.filter((i) => i.novoAte).map((i) => [i.url, i.novoAte]), [["/marketing", "2027-01-15"]]);
+Deno.test("Etiqueta Novo: só Avaliações do Google (2027-01-15) e Indique e ganhe (2027-01-31) têm novoAte; dia local", () => {
+  assertEquals(MENU_PRINCIPAL.filter((i) => i.novoAte).map((i) => [i.url, i.novoAte]), [["/marketing", "2027-01-15"], ["/indique-e-ganhe", "2027-01-31"]]);
   assertEquals(diaLocalISO(new Date(2027, 0, 5, 23, 59)), "2027-01-05");
 });
 
@@ -348,3 +349,10 @@ Deno.test("Etiqueta Novo: abrir a página NÃO faz sumir (hook sem localStorage 
   }
 });
 
+
+Deno.test("Indique e ganhe: todo dono vê (qualquer plano, sem trava); funcionário nunca, nem com o módulo plano", () => {
+  for (const plano of ["free", "basico", "intermediario", "profissional", "ultra"] as const) {
+    assert(ver(dono(plano, { temAcessoPlano: () => false })).includes("/indique-e-ganhe"), plano);
+  }
+  assertEquals(ver(funcionario(["plano", "dashboard", "suporte"])).includes("/indique-e-ganhe"), false);
+});

@@ -33,6 +33,7 @@ const menu: Traducao<typeof menuPtBR> = {
     "baixar-app": "Descargar app",
     "multi-empresas": "Multiempresa",
     precificador: "Calculadora de precios",
+    "indique-e-ganhe": "Recomienda y gana",
   },
   subitens: {
     clientes: "👥 Clientes",
