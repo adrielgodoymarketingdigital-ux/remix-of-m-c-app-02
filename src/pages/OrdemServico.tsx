@@ -1895,7 +1895,9 @@ export default function OrdemServicoPage() {
 
           {/* Dialog de Configuração de Status OS */}
           <Dialog open={dialogStatusOS} onOpenChange={setDialogStatusOS}>
-            <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+            {/* Sem padding/grid próprios: o ConfiguracaoStatusOS monta cabeçalho fixo + lista rolável.
+                No celular fica em tela cheia (padrão do DialogContent); a altura máxima é só do desktop. */}
+            <DialogContent className="max-w-lg p-0 sm:p-0 gap-0 flex flex-col overflow-hidden sm:max-h-[80vh]">
               <ConfiguracaoStatusOS />
             </DialogContent>
           </Dialog>
