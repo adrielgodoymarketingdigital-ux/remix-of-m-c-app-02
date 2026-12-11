@@ -2,16 +2,17 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import {
   PRECOS_CENTAVOS,
-  PLANO_NOMES,
   type PlanoTipoPago,
 } from "../_shared/planos-config.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { avisarAdmin } from "../_shared/pagarmeAssinatura.ts";
+import { lerChaveCpfHmac } from "../_shared/cpfHmac.ts";
+import { processarPedidoPixRenovacao } from "../_shared/descontoPixRenovacao.ts";
 
 // URL do n8n para notificações
 const N8N_WEBHOOK_RENOVACAO = "https://n8n.appmec.in/webhook/renovacao-pix";
 
 const PAGARME_API = "https://api.pagar.me/core/v5";
-const PIX_EXPIRATION_SECONDS = 3600;
 
 const log = (step: string, details?: unknown) => {
   const d = details ? ` - ${JSON.stringify(details)}` : "";
@@ -73,8 +74,6 @@ serve(async (req: Request) => {
     }
 
     const plano = plan_code as PlanoTipoPago;
-    const amount = PRECOS_CENTAVOS[plano];
-    const displayName = PLANO_NOMES[plano];
 
     const pagarmeKey = Deno.env.get("PAGARME_SECRET_KEY");
     if (!pagarmeKey) throw new Error("PAGARME_SECRET_KEY não configurada.");
@@ -129,69 +128,53 @@ serve(async (req: Request) => {
     const rawPhone = sanitizeDigits(profile?.celular);
     const customerPhone = rawPhone.length >= 10 ? rawPhone : "11999999999";
 
-    log("Criando PIX renovação", { user_id, plano, amount });
-
-    // Criar order PIX na Pagar.me
+    // Valor (indicação), pedido, gravação e registro do CPF: _shared/descontoPixRenovacao.ts.
+    // Rota pública: a resposta não revela nada da indicação (só valor original e final).
     const pagarmeAuth = btoa(`${pagarmeKey}:`);
-    const orderPayload = {
-      items: [{ amount, description: `Renovação ${displayName}`, quantity: 1 }],
-      customer: {
-        name: customerName,
-        email: userEmail ?? `${user_id}@appmec.in`,
-        type: "individual",
-        document: cpfDigits,
-        phones: {
-          mobile_phone: {
-            country_code: "55",
-            area_code: customerPhone.substring(0, 2),
-            number: customerPhone.substring(2),
-          },
-        },
+    const { corpo, orderId, valorFinalCentavos } = await processarPedidoPixRenovacao(
+      {
+        userId: user_id,
+        userEmail,
+        plano,
+        cpfDigits,
+        cupom: null, // a renovação não recebe cupom
+        cliente: { nome: customerName, telefone: customerPhone },
       },
-      payments: [{ payment_method: "pix", pix: { expires_in: PIX_EXPIRATION_SECONDS } }],
-      metadata: { user_id, plano_tipo: plano, origem: "renovacao" },
-      closed: true,
-    };
-
-    const pagarmeRes = await fetch(`${PAGARME_API}/orders`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Basic ${pagarmeAuth}` },
-      body: JSON.stringify(orderPayload),
-    });
-
-    const pagarmeData = await pagarmeRes.json();
-
-    if (!pagarmeRes.ok) {
-      log("Erro Pagar.me", { status: pagarmeRes.status, erro: pagarmeData?.message ?? null });
-      throw new Error(pagarmeData?.message ?? "Erro ao criar cobrança PIX.");
-    }
-
-    const charge = pagarmeData.charges?.[0];
-    const lastTransaction = charge?.last_transaction;
-    const qrCode = lastTransaction?.qr_code ?? null;
-    const qrCodeUrl = lastTransaction?.qr_code_url ?? null;
-
-    if (!qrCode) {
-      throw new Error("QR Code PIX não foi gerado. Tente novamente.");
-    }
-
-    const pixExpiration = new Date(Date.now() + PIX_EXPIRATION_SECONDS * 1000).toISOString();
-
-    // Salvar em pagamentos_pix
-    await supabaseAdmin.from("pagamentos_pix").insert({
-      user_id,
-      plano_tipo: plano,
-      valor_centavos: amount,
-      status: "pending",
-      pagarme_order_id: pagarmeData.id,
-      pagarme_charge_id: charge?.id ?? null,
-      pagarme_transaction_id: lastTransaction?.id ?? null,
-      pix_qr_code: qrCode,
-      pix_qr_code_url: qrCodeUrl,
-      pix_expiration: pixExpiration,
-    });
-
-    log("PIX salvo", { orderId: pagarmeData.id });
+      {
+        log,
+        lerChave: () => lerChaveCpfHmac(),
+        rpc: async (nome, args) => {
+          const { data, error } = await supabaseAdmin.rpc(nome, args);
+          return { data, error };
+        },
+        criarPedidoPagarme: async (payload) => {
+          const res = await fetch(`${PAGARME_API}/orders`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Basic ${pagarmeAuth}` },
+            body: JSON.stringify(payload),
+          });
+          return { ok: res.ok, status: res.status, data: await res.json() };
+        },
+        cancelarCobrancaPagarme: async (chargeId) => {
+          try {
+            const res = await fetch(`${PAGARME_API}/charges/${encodeURIComponent(chargeId)}`, {
+              method: "DELETE",
+              headers: { Authorization: `Basic ${pagarmeAuth}` },
+            });
+            log("Cancelamento da cobrança sem registro", { chargeId, status: res.status });
+            return res.ok;
+          } catch (err) {
+            log("Cancelamento da cobrança sem registro falhou", { chargeId, erro: String(err) });
+            return false;
+          }
+        },
+        inserirPagamento: async (linha) => {
+          const { error } = await supabaseAdmin.from("pagamentos_pix").insert(linha);
+          return { error };
+        },
+        avisarAdmin: (aviso) => avisarAdmin(supabaseAdmin, aviso),
+      },
+    );
 
     // Notificar n8n (fire-and-forget)
     fetch(N8N_WEBHOOK_RENOVACAO, {
@@ -202,21 +185,14 @@ serve(async (req: Request) => {
         email: userEmail ?? "",
         nome: profile?.nome ?? "",
         telefone: profile?.celular ?? "",
-        valor: amount / 100,
+        valor: valorFinalCentavos / 100,
         plano_tipo: plano,
-        pagarme_order_id: pagarmeData.id,
+        pagarme_order_id: orderId,
       }),
     }).catch((err) => log("⚠️ Erro ao notificar n8n (não crítico)", { error: String(err) }));
 
     return new Response(
-      JSON.stringify({
-        order_id: pagarmeData.id,
-        status: pagarmeData.status,
-        qr_code: qrCode,
-        qr_code_url: qrCodeUrl,
-        pix_copy_paste: qrCode,
-        expires_at: pixExpiration,
-      }),
+      JSON.stringify(corpo),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error: unknown) {

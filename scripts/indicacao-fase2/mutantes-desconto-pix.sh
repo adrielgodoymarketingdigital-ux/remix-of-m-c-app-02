@@ -36,12 +36,13 @@ mutar() { # nome arquivo de para
 # ── indicação: chave, CPF, RPCs ──
 mutar "sem checar a chave (segue com desconto sem chave)" "$MOD" '    if (!chave || chave.length < TAMANHO_MINIMO_CHAVE) return semDesconto("sem_chave");' ""
 mutar "aceita chave curta" "$MOD" '    if (!chave || chave.length < TAMANHO_MINIMO_CHAVE) return semDesconto("sem_chave");' '    if (!chave) return semDesconto("sem_chave");'
-mutar "não registra o CPF no pedido real" "$MOD" "    if (!params.simular) {" "    if (false) {"
-mutar "registra o CPF também ao simular" "$MOD" "    if (!params.simular) {" "    if (true) {"
+mutar "não registra o CPF no pedido real" "$MOD" "    if (params.registrarCpf) {" "    if (false) {"
+mutar "registra o CPF também ao simular" "$MOD" "    if (params.registrarCpf) {" "    if (true) {"
 mutar "faixa antes de registrar o CPF" "$MOD" '    const res = await comTimeout(deps.rpc("indicacao_desconto_percentual", { p_user_id: params.userId }), ms);' '    const res = await comTimeout(deps.rpc("indicacao_desconto_percentual", { p_user_id: params.userId }), ms);
-    if (!params.simular) await deps.rpc("indicacao_registrar_cpf", { p_user_id: params.userId });'
-mutar "registra com origem errada" "$MOD" '          p_origem: "pix",' '          p_origem: "pix_renovacao",'
-mutar "ignora erro ao registrar o CPF" "$MOD" '      if (reg.error) return semDesconto("registrar_cpf_falhou", reg.error);' ""
+    if (params.registrarCpf) await deps.rpc("indicacao_registrar_cpf", { p_user_id: params.userId });'
+mutar "registra com origem errada" "$MOD" 'chave, origem: "pix", orderId: null },' 'chave, origem: "pix_renovacao", orderId: null },'
+mutar "ignora erro ao registrar o CPF" "$MOD" '      if (falha) return semDesconto(falha.motivo, falha.erro);' ""
+mutar "ignora erro do banco no registro do CPF" "$MOD" '  if (reg.error) return { motivo: "registrar_cpf_falhou", erro: reg.error };' ""
 mutar "erro da indicação derruba a venda" "$MOD" '    return semDesconto("indicacao_erro", e);' "    throw e;"
 mutar "sem timeout nas RPCs (espera para sempre)" "$MOD" "  return Promise.race([promessa, limite]).finally(() => clearTimeout(timer));" "  clearTimeout(timer); void limite.catch(() => {}); return Promise.race([promessa, new Promise<never>((_, r) => setTimeout(() => r(new Error(\"timeout\")), 60_000))]);"
 mutar "faixa pedida para outra conta" "$MOD" 'deps.rpc("indicacao_desconto_percentual", { p_user_id: params.userId })' 'deps.rpc("indicacao_desconto_percentual", { p_user_id: "outra" })'
@@ -61,8 +62,8 @@ mutar "sem nova tentativa" "$MOD" "  const segunda = await inserir(linhaBase);" 
 mutar "nova tentativa repete as colunas novas" "$MOD" "  const segunda = await inserir(linhaBase);" "  const segunda = await inserir({ ...linhaBase, ...colunasNovas });"
 mutar "CHECK (23514) não dispara nova tentativa" "$MOD" ' || erro.code === "23514") return true;' ") return true;"
 mutar "PIX sem registro devolve o QR (comportamento antigo)" "$MOD" "    throw new Error(MENSAGEM_PIX_SEM_REGISTRO);" ""
-mutar "PIX sem registro não cancela a cobrança" "$MOD" "    const cancelada = charge?.id ? await deps.cancelarCobrancaPagarme(charge.id) : false;" "    const cancelada = false;"
-mutar "PIX sem registro não avisa o admin" "$MOD" "    await deps.avisarAdmin({" "    ({"
+mutar "PIX sem registro não cancela a cobrança" "$MOD" "  const cancelada = p.chargeId ? await deps.cancelarCobrancaPagarme(p.chargeId) : false;" "  const cancelada = false;"
+mutar "PIX sem registro não avisa o admin" "$MOD" "  await deps.avisarAdmin({" "  ({"
 # ── pedido e resposta ──
 mutar "metadata sem desconto_origem" "$MOD" "      desconto_origem: calculo.descontoOrigem," ""
 mutar "metadata sem a faixa" "$MOD" "      desconto_indicacao_percent: String(calculo.descontoIndicacaoPercent)," ""

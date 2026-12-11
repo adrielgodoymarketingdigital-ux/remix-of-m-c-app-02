@@ -15,6 +15,10 @@
  * registrar o HMAC do CPF (indicacao_registrar_cpf, origem 'pix') → faixa
  * (indicacao_desconto_percentual) → valorPix → Pagar.me → pagamentos_pix.
  * Simular: mesmo cálculo, sem registrar CPF, sem Pagar.me, sem gravar nada.
+ *
+ * A renovação pública (descontoPixRenovacao.ts) reaproveita a faixa, o
+ * cálculo, a gravação e o tratamento do PIX sem registro daqui, mas registra
+ * o CPF só DEPOIS do pedido (registrarCpfAposPedido, origem 'pix_renovacao').
  */
 import { PLANO_NOMES, PRECOS_CENTAVOS, type PlanoTipoPago } from "./planos-config.ts";
 import { calcularCpfHmac, TAMANHO_MINIMO_CHAVE } from "./cpfHmac.ts";
@@ -173,8 +177,40 @@ function resumoErro(e: unknown): Record<string, string> {
   };
 }
 
+type OrigemCpf = "pix" | "pix_renovacao";
+
+/** HMAC do CPF + indicacao_registrar_cpf. null = gravou; senão, o motivo da falha. */
+async function chamarRegistrarCpf(
+  p: { userId: string; cpfDigits: string | null; chave: string; origem: OrigemCpf; orderId: string | null },
+  deps: DepsIndicacao,
+  ms: number,
+): Promise<{ motivo: string; erro?: unknown } | null> {
+  let hmac: string;
+  try {
+    hmac = await calcularCpfHmac(p.cpfDigits ?? "", p.chave);
+  } catch (e) {
+    return { motivo: "hmac_falhou", erro: e };
+  }
+  const reg = await comTimeout(
+    deps.rpc("indicacao_registrar_cpf", {
+      p_user_id: p.userId,
+      p_cpf_hmac: hmac,
+      p_origem: p.origem,
+      p_pagarme_order_id: p.orderId,
+    }),
+    ms,
+  );
+  if (reg.error) return { motivo: "registrar_cpf_falhou", erro: reg.error };
+  return null;
+}
+
+/**
+ * Faixa de indicação. registrarCpf = true (PIX logado real): grava o HMAC
+ * do CPF com origem 'pix' ANTES de pedir a faixa. false (simular, renovação):
+ * não grava nada; a faixa usa só os CPFs já registrados.
+ */
 export async function obterFaixaIndicacao(
-  params: { userId: string; cpfDigits: string | null; simular: boolean },
+  params: { userId: string; cpfDigits: string | null; registrarCpf: boolean },
   deps: DepsIndicacao,
 ): Promise<FaixaIndicacao> {
   const ms = deps.timeoutRpcMs ?? TIMEOUT_RPC_INDICACAO_MS;
@@ -187,25 +223,14 @@ export async function obterFaixaIndicacao(
     const chave = deps.lerChave();
     if (!chave || chave.length < TAMANHO_MINIMO_CHAVE) return semDesconto("sem_chave");
 
-    // Pedido real: grava o HMAC deste CPF ANTES da faixa (entra na trava já agora).
-    // Simular: não grava nada (a faixa usa só os CPFs já registrados).
-    if (!params.simular) {
-      let hmac: string;
-      try {
-        hmac = await calcularCpfHmac(params.cpfDigits ?? "", chave);
-      } catch (e) {
-        return semDesconto("hmac_falhou", e);
-      }
-      const reg = await comTimeout(
-        deps.rpc("indicacao_registrar_cpf", {
-          p_user_id: params.userId,
-          p_cpf_hmac: hmac,
-          p_origem: "pix",
-          p_pagarme_order_id: null,
-        }),
+    // Pedido real logado: grava o HMAC deste CPF ANTES da faixa (entra na trava já agora).
+    if (params.registrarCpf) {
+      const falha = await chamarRegistrarCpf(
+        { userId: params.userId, cpfDigits: params.cpfDigits, chave, origem: "pix", orderId: null },
+        deps,
         ms,
       );
-      if (reg.error) return semDesconto("registrar_cpf_falhou", reg.error);
+      if (falha) return semDesconto(falha.motivo, falha.erro);
     }
 
     const res = await comTimeout(deps.rpc("indicacao_desconto_percentual", { p_user_id: params.userId }), ms);
@@ -214,6 +239,36 @@ export async function obterFaixaIndicacao(
     return { faixa: res.data, motivo: null };
   } catch (e) {
     return semDesconto("indicacao_erro", e);
+  }
+}
+
+/**
+ * Renovação pública: grava o HMAC do CPF com origem 'pix_renovacao' e o
+ * pedido, DEPOIS que o pedido existe e o pagamento foi gravado. Só vira CPF
+ * confiável na trava quando esse pedido for pago pela mesma conta (SQL).
+ * Nunca lança; true = gravou. O log leva só o motivo.
+ */
+export async function registrarCpfAposPedido(
+  params: { userId: string; cpfDigits: string; orderId: string },
+  deps: DepsIndicacao,
+): Promise<boolean> {
+  const ms = deps.timeoutRpcMs ?? TIMEOUT_RPC_INDICACAO_MS;
+  const naoGravou = (motivo: string, e?: unknown) => {
+    deps.log("Indicação: CPF da renovação não registrado (a venda segue)", { motivo, ...(e ? resumoErro(e) : {}) });
+    return false;
+  };
+  try {
+    const chave = deps.lerChave();
+    if (!chave || chave.length < TAMANHO_MINIMO_CHAVE) return naoGravou("sem_chave");
+    const falha = await chamarRegistrarCpf(
+      { userId: params.userId, cpfDigits: params.cpfDigits, chave, origem: "pix_renovacao", orderId: params.orderId },
+      deps,
+      ms,
+    );
+    if (falha) return naoGravou(falha.motivo, falha.erro);
+    return true;
+  } catch (e) {
+    return naoGravou("indicacao_erro", e);
   }
 }
 
@@ -334,6 +389,34 @@ export async function gravarPagamentoPix(
   return { ok: false, semColunasNovas: true };
 }
 
+/**
+ * PIX criado na Pagar.me sem linha em pagamentos_pix: o pagamento não
+ * ativaria a assinatura. Cancela a cobrança e avisa o admin; quem chama
+ * lança MENSAGEM_PIX_SEM_REGISTRO (o QR não vai ao cliente).
+ */
+export async function tratarPixSemRegistro(
+  deps: Pick<DepsPedidoPix, "cancelarCobrancaPagarme" | "avisarAdmin">,
+  p: { orderId: string; chargeId: string | null; userId: string; plano: PlanoTipoPago; valorCentavos: number; origem?: string },
+): Promise<void> {
+  const cancelada = p.chargeId ? await deps.cancelarCobrancaPagarme(p.chargeId) : false;
+  await deps.avisarAdmin({
+    tipo: "pagamento_falhou",
+    titulo: "PIX gerado sem registro no banco",
+    mensagem: cancelada
+      ? `Pedido ${p.orderId}: a gravação em pagamentos_pix falhou e a cobrança foi cancelada na Pagar.me. O cliente viu um erro e pode tentar de novo.`
+      : `Pedido ${p.orderId}: a gravação em pagamentos_pix falhou e a cobrança NÃO foi cancelada. Cancele na Pagar.me ou, se for pago, libere manualmente.`,
+    dados: {
+      user_id: p.userId,
+      plano_tipo: p.plano,
+      pagarme_order_id: p.orderId,
+      pagarme_charge_id: p.chargeId,
+      valor_centavos: p.valorCentavos,
+      cobranca_cancelada: cancelada,
+      ...(p.origem ? { origem: p.origem } : {}),
+    },
+  });
+}
+
 // ─── Pedido completo ────────────────────────────────────────────────────
 export interface RespostaPagarme {
   ok: boolean;
@@ -387,7 +470,10 @@ export async function processarPedidoPix(
   const cupom = e.couponId ? await deps.buscarCupom(e.couponId) : null;
 
   // ── indicação (nunca lança) e valor final (nunca lança) ──
-  const { faixa } = await obterFaixaIndicacao({ userId: e.userId, cpfDigits: e.cpfDigits, simular: e.simular }, deps);
+  const { faixa } = await obterFaixaIndicacao(
+    { userId: e.userId, cpfDigits: e.cpfDigits, registrarCpf: !e.simular },
+    deps,
+  );
   const calculo = calcularValorComFallback({ base: proRata.amount, plano, cupom, faixa }, log);
   const amount = calculo.valorFinal;
   log("Valor do PIX calculado", {
@@ -536,21 +622,12 @@ export async function processarPedidoPix(
   if (!gravado.ok) {
     // Sem linha no banco, o pagamento não ativaria a assinatura: cancela a
     // cobrança, avisa o admin e NÃO mostra o QR ao cliente.
-    const cancelada = charge?.id ? await deps.cancelarCobrancaPagarme(charge.id) : false;
-    await deps.avisarAdmin({
-      tipo: "pagamento_falhou",
-      titulo: "PIX gerado sem registro no banco",
-      mensagem: cancelada
-        ? `Pedido ${pagarmeData.id}: a gravação em pagamentos_pix falhou e a cobrança foi cancelada na Pagar.me. O cliente viu um erro e pode tentar de novo.`
-        : `Pedido ${pagarmeData.id}: a gravação em pagamentos_pix falhou e a cobrança NÃO foi cancelada. Cancele na Pagar.me ou, se for pago, libere manualmente.`,
-      dados: {
-        user_id: e.userId,
-        plano_tipo: plano,
-        pagarme_order_id: pagarmeData.id,
-        pagarme_charge_id: charge?.id ?? null,
-        valor_centavos: amount,
-        cobranca_cancelada: cancelada,
-      },
+    await tratarPixSemRegistro(deps, {
+      orderId: pagarmeData.id,
+      chargeId: charge?.id ?? null,
+      userId: e.userId,
+      plano,
+      valorCentavos: amount,
     });
     throw new Error(MENSAGEM_PIX_SEM_REGISTRO);
   }
