@@ -7,15 +7,17 @@
  * - valor-base = preço de tabela ou o resultado do pro-rata do upgrade
  *   (já calculado por quem chama, com o mínimo de R$ 1,00).
  * - Indicação SÓ em plano MENSAL; desconto = floor(base × faixa / 100).
- * - Cupom: o mesmo cálculo de hoje (percent: Math.round(base × valor/100);
- *   flat: valor em centavos) — os cupons não mudam de preço.
+ * - Cupom: o mesmo cálculo de hoje (percent: Math.round(base × valor/100),
+ *   aceitando percentual decimal; flat: valor em centavos, inteiro) — os
+ *   cupons não mudam de preço.
  * - Cupom e indicação NÃO somam: cada um é limitado a base − 100 e vale o
  *   MAIOR; empate = cupom (o validar-cupom já gastou o uso dele).
  * - Valor final nunca abaixo de 100 centavos.
  * - Faixa fora de {0, 10, 15, 20} é saneada para a faixa válida logo abaixo
  *   (25 → 20, 12 → 10, negativo/NaN/infinito → 0). Entradas inválidas
  *   (valor-base negativo, decimal ou abaixo de 100, plano desconhecido,
- *   cupom com tipo desconhecido ou valor negativo/decimal) lançam erro.
+ *   cupom com tipo desconhecido, valor negativo/não finito ou flat decimal)
+ *   lançam erro.
  */
 import { PRECOS_CENTAVOS, type PlanoTipoPago } from "./planos-config.ts";
 
@@ -35,7 +37,7 @@ export type TipoCupom = "percent" | "flat";
 
 export interface CupomDesconto {
   tipo: TipoCupom;
-  /** percent: 1–100 (inteiro); flat: centavos (inteiro). */
+  /** percent: 0–100 (pode ser decimal); flat: centavos (inteiro). */
   valor: number;
 }
 
@@ -72,11 +74,14 @@ export function sanearFaixa(faixa: number | null | undefined): number {
 
 function descontoDoCupom(base: number, cupom: CupomDesconto | null): number {
   if (!cupom) return 0;
-  if (!Number.isSafeInteger(cupom.valor) || cupom.valor < 0) {
+  if (typeof cupom.valor !== "number" || !Number.isFinite(cupom.valor) || cupom.valor < 0) {
     throw new Error("Cupom com valor inválido.");
   }
   if (cupom.tipo === "percent") return Math.round(base * (cupom.valor / 100));
-  if (cupom.tipo === "flat") return cupom.valor;
+  if (cupom.tipo === "flat") {
+    if (!Number.isSafeInteger(cupom.valor)) throw new Error("Cupom com valor inválido.");
+    return cupom.valor;
+  }
   throw new Error("Cupom com tipo desconhecido.");
 }
 

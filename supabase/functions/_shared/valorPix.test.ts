@@ -141,6 +141,22 @@ Deno.test("cupom sozinho (faixa 0): mesmo preço de hoje", () => {
   }
 });
 
+Deno.test("cupom percentual decimal: aceito, com o Math.round de hoje", () => {
+  // 12,5% de 19,90 = 2,4875 → 2,49 (mesmo cálculo do create-pix-order antigo)
+  assertEquals(pix(1990, "basico_mensal", 0, { tipo: "percent", valor: 12.5 }), {
+    valorFinal: 1741, valorBase: 1990, descontoOrigem: "cupom", descontoCentavos: 249,
+    descontoIndicacaoPercent: 0, descontoIndicacaoCentavos: 0,
+  });
+  // 1,5% de 19,90 = 0,2985 → 0,30
+  assertEquals(pix(1990, "basico_mensal", 0, { tipo: "percent", valor: 1.5 }).descontoCentavos, 30);
+  // 10,5% (2,0895 → 2,09) perde para a indicação de 15% (2,98)
+  const r = pix(1990, "basico_mensal", 15, { tipo: "percent", valor: 10.5 });
+  assertEquals([r.descontoOrigem, r.descontoCentavos], ["indicacao", 298]);
+  // 15,05% (2,99495 → 2,99) ganha da indicação de 15% (2,98)
+  const c = pix(1990, "basico_mensal", 15, { tipo: "percent", valor: 15.05 });
+  assertEquals([c.descontoOrigem, c.descontoCentavos], ["cupom", 299]);
+});
+
 Deno.test("cupom de 0% não é desconto (origem nenhum)", () => {
   assertEquals(pix(1990, "basico_mensal", 0, { tipo: "percent", valor: 0 }).descontoOrigem, "nenhum");
 });
@@ -185,8 +201,11 @@ Deno.test("plano desconhecido lança erro", () => {
 
 Deno.test("cupom inválido lança erro", () => {
   assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "percent", valor: -1 }), Error, "valor inválido");
-  assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "percent", valor: 1.5 }), Error, "valor inválido");
+  assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "percent", valor: Number.NaN }), Error, "valor inválido");
+  assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "percent", valor: Number.POSITIVE_INFINITY }), Error, "valor inválido");
+  assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "percent", valor: null as unknown as number }), Error, "valor inválido");
   assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "flat", valor: -100 }), Error, "valor inválido");
+  assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "flat", valor: 150.5 }), Error, "valor inválido");
   assertThrows(() => pix(1990, "basico_mensal", 0, { tipo: "fixo", valor: 100 } as unknown as CupomDesconto), Error, "tipo desconhecido");
 });
 
