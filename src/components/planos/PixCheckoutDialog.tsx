@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { useCupom } from "@/hooks/useCupom";
 import { CupomField } from "@/components/planos/CupomField";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
+import { exibicaoValorPix } from "@/lib/indicacao/exibicaoValorPix";
 
 interface PixCheckoutDialogProps {
   open: boolean;
@@ -58,6 +59,11 @@ interface PixData {
     name: string;
     amount_cents: number;
   };
+  // Fase 2 da indicação. Podem faltar (função antiga ou em cache): a leitura
+  // fica em exibicaoValorPix, que nunca lança.
+  desconto?: unknown;
+  valor_original_centavos?: unknown;
+  valor_final_centavos?: unknown;
 }
 
 export function PixCheckoutDialog({
@@ -87,6 +93,10 @@ export function PixCheckoutDialog({
   // edge function (create-pix-order-renovacao), fora do escopo desta
   // mitigação — o Turnstile só se aplica ao fluxo normal autenticado.
   const isRenovacao = !!(userId && userEmail);
+
+  // Depois de gerar o PIX: o valor que o cliente VAI pagar (com pro-rata,
+  // cupom ou indicação). null = resposta sem o campo → preço de tabela, como antes.
+  const valorPix = pixData ? exibicaoValorPix(pixData, isRenovacao ? "renovacao" : "logado") : null;
 
   useEffect(() => {
     if (open && cupomInicial) cupom.validarCodigo(cupomInicial);
@@ -285,10 +295,22 @@ export function PixCheckoutDialog({
                 {planoNome} · pagamento à vista
               </DialogDescription>
             </DialogHeader>
-            <div className="mt-4 flex items-baseline gap-1.5">
-              <span className="text-3xl font-bold">{formatCurrency(planoPreco)}</span>
+            {valorPix?.desconto && (
+              <p className="mt-4 text-sm text-white/75">
+                <span className="sr-only">Valor original: </span>
+                <span className="line-through">{valorPix.desconto.original}</span>
+              </p>
+            )}
+            <div className={cn("flex items-baseline gap-1.5", valorPix?.desconto ? "mt-0.5" : "mt-4")}>
+              <span className="text-3xl font-bold">{valorPix ? valorPix.valorFinal : formatCurrency(planoPreco)}</span>
               <span className="text-sm text-white/80">à vista</span>
             </div>
+            {valorPix?.desconto && (
+              <p className="mt-1.5 inline-flex flex-wrap items-center gap-x-1.5 rounded-md bg-white/15 px-2 py-1 text-xs font-medium text-white">
+                <span>{valorPix.desconto.texto}</span>
+                <span className="font-semibold">−{valorPix.desconto.valor}</span>
+              </p>
+            )}
           </div>
         </div>
 

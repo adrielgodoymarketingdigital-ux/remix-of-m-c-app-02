@@ -4060,6 +4060,9 @@ export type Database = {
       pagamentos_pix: {
         Row: {
           created_at: string
+          desconto_indicacao_centavos: number | null
+          desconto_indicacao_percent: number | null
+          desconto_origem: string | null
           expired_at: string | null
           id: string
           pagarme_charge_id: string | null
@@ -4074,9 +4077,13 @@ export type Database = {
           updated_at: string
           user_id: string
           valor_centavos: number
+          valor_original_centavos: number | null
         }
         Insert: {
           created_at?: string
+          desconto_indicacao_centavos?: number | null
+          desconto_indicacao_percent?: number | null
+          desconto_origem?: string | null
           expired_at?: string | null
           id?: string
           pagarme_charge_id?: string | null
@@ -4091,9 +4098,13 @@ export type Database = {
           updated_at?: string
           user_id: string
           valor_centavos: number
+          valor_original_centavos?: number | null
         }
         Update: {
           created_at?: string
+          desconto_indicacao_centavos?: number | null
+          desconto_indicacao_percent?: number | null
+          desconto_origem?: string | null
           expired_at?: string | null
           id?: string
           pagarme_charge_id?: string | null
@@ -4108,6 +4119,7 @@ export type Database = {
           updated_at?: string
           user_id?: string
           valor_centavos?: number
+          valor_original_centavos?: number | null
         }
         Relationships: []
       }
