@@ -148,16 +148,78 @@ export function Depoimentos({ cta = false }: { cta?: boolean }) {
       origem: "Lojista, pelo WhatsApp",
       midia: <Print src="/img/depo-whatsapp-3.webp" w={700} h={75} alt="Conversa no WhatsApp: cliente diz que já usa o sistema e recomenda o suporte" />,
     },
+    {
+      frase: "Vocês são demaisssss. Salvou minha vida. Muito obrigado.",
+      origem: "Lojista, pelo WhatsApp",
+      midia: <Print src="/img/depo-whatsapp-6.webp" w={812} h={264} alt="Conversa no WhatsApp: cliente diz que a equipe é demais, que salvou a vida dele e agradece" />,
+    },
+    {
+      frase: "Cara que sistema perfeito.",
+      origem: "Lojista, pelo WhatsApp",
+      midia: (
+        <Print
+          src="/img/depo-whatsapp-7.webp"
+          w={744}
+          h={592}
+          alt="Conversa no WhatsApp: cliente elogia o sistema e manda foto do MécApp aberto no computador da loja"
+        />
+      ),
+    },
+    {
+      frase: "Nunca vi um aplicativo tão simples e fácil que ajuda em tudo assim.",
+      origem: "Lojista, pelo WhatsApp",
+      midia: (
+        <Print
+          src="/img/depo-whatsapp-8.webp"
+          w={790}
+          h={478}
+          alt="Conversa no WhatsApp: cliente diz que gostou muito e que nunca viu um aplicativo tão simples e fácil"
+        />
+      ),
+    },
+    {
+      frase:
+        "Minha experiência com o Mec tem sido excepcional, ele é muito prático, e tem todos os pontos que nós que trabalhamos com assistência precisa.",
+      origem: "Lojista, pelo WhatsApp",
+      midia: (
+        <Print
+          src="/img/depo-whatsapp-9.webp"
+          w={792}
+          h={374}
+          alt="Mensagem no WhatsApp: cliente conta que a experiência com o MécApp é excepcional e que usa no PC e no celular"
+        />
+      ),
+    },
+    {
+      frase: "Nada muito bom o aplicativo, amei. Tudo que preciso.",
+      origem: "Lojista, pelo WhatsApp",
+      midia: <Print src="/img/depo-whatsapp-10.webp" w={828} h={184} alt="Conversa no WhatsApp: cliente diz que o aplicativo é muito bom, que amou e que tem tudo o que precisa" />,
+    },
+    {
+      frase: "Mano, você é o melhor. Você merece top 1.",
+      origem: "Lojista, pelo WhatsApp",
+      midia: (
+        <Print
+          src="/img/depo-whatsapp-11.webp"
+          w={540}
+          h={944}
+          alt="Conversa no WhatsApp: cliente manda print da tela de compatibilidade de películas do MécApp e diz que merece top 1"
+        />
+      ),
+    },
   ];
 
-  // índices de depoimentos em cada coluna (story + "fácil de mexer" | vídeo + "recomendo" | "tudo que preciso" + "respondem rápido" + card de chamada)
+  // índices de depoimentos em cada coluna (story + "fácil de mexer" | vídeo + "recomendo" | "tudo que preciso" + "respondem rápido" + card de chamada);
+  // os prints 6 a 11 entram no fim das colunas, divididos para as alturas ficarem parecidas
   const colunas = [
-    [0, 4],
-    [2, 5],
-    [1, 3],
+    [0, 4, 11],
+    [2, 5, 6, 9, 10],
+    [1, 3, 7, 8],
   ];
-  // ordem em que aparecem no celular (coluna por coluna); os 3 primeiros ficam visíveis
-  const ordemCelular = colunas.flat();
+  // ordem em que aparecem no celular: os 6 de antes (coluna por coluna) e depois os novos, de 6 a 11;
+  // os 3 primeiros ficam visíveis. No celular o mural é flex e cada card recebe "order" com essa posição
+  // (nas colunas do desktop a ordem dentro de cada coluna continua a mesma).
+  const ordemCelular = [0, 4, 2, 5, 1, 3, 6, 7, 8, 9, 10, 11];
 
   return (
     <section aria-labelledby="depo-titulo" className="bg-white py-24 md:py-32">
@@ -185,7 +247,7 @@ export function Depoimentos({ cta = false }: { cta?: boolean }) {
 
         {/* Mural em 3 colunas montadas à mão para ficarem com alturas parecidas.
             Abaixo de 1024px as colunas viram "contents" e os cards fluem em 2 colunas (ou 1 no celular). */}
-        <div className="mt-14 sm:columns-2 sm:gap-4 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4">
+        <div className="mt-14 flex flex-col sm:block sm:columns-2 sm:gap-4 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4">
           {colunas.map((col, c) => (
             <div key={c} className="contents lg:flex lg:flex-col lg:gap-4">
               {col.map((n, r) => {
@@ -194,7 +256,7 @@ export function Depoimentos({ cta = false }: { cta?: boolean }) {
                   <article
                     key={d.frase}
                     data-reveal="zoom"
-                    style={{ "--i": c + r * 2 } as CSSProperties}
+                    style={{ "--i": r < 2 ? c + r * 2 : c, order: ordemCelular.indexOf(n) } as CSSProperties}
                     className={`mb-4 break-inside-avoid overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 transition-transform duration-300 hover:-translate-y-1 lg:mb-0 ${
                       ordemCelular.indexOf(n) >= 3 && !todos ? "hidden sm:block" : "block"
                     }`}
@@ -216,7 +278,7 @@ export function Depoimentos({ cta = false }: { cta?: boolean }) {
                 // card de chamada no fim da 3ª coluna (no celular aparece depois de todos os depoimentos)
                 <div
                   data-reveal="zoom"
-                  style={{ "--i": 5 } as CSSProperties}
+                  style={{ "--i": 5, order: depoimentos.length } as CSSProperties}
                   className={`relative mb-4 break-inside-avoid overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 via-blue-600 to-indigo-700 p-6 text-white shadow-[0_24px_48px_-24px_rgba(37,99,235,0.7)] sm:p-7 lg:mb-0 ${
                     todos ? "block" : "hidden sm:block"
                   }`}
