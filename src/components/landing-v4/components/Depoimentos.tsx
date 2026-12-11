@@ -179,7 +179,7 @@ export function Depoimentos({ cta = false }: { cta?: boolean }) {
     },
     {
       frase:
-        "Minha experiência com o Mec tem sido excepcional, ele é muito prático, e tem todos os pontos que nós que trabalhamos com assistência precisa.",
+        "Minha experiência com o Mec tem sido excepcional, ele é muito prático.",
       origem: "Lojista, pelo WhatsApp",
       midia: (
         <Print
@@ -191,7 +191,7 @@ export function Depoimentos({ cta = false }: { cta?: boolean }) {
       ),
     },
     {
-      frase: "Nada muito bom o aplicativo, amei. Tudo que preciso.",
+      frase: "Amei o aplicativo. Tudo que preciso.",
       origem: "Lojista, pelo WhatsApp",
       midia: <Print src="/img/depo-whatsapp-10.webp" w={828} h={184} alt="Conversa no WhatsApp: cliente diz que o aplicativo é muito bom, que amou e que tem tudo o que precisa" />,
     },
