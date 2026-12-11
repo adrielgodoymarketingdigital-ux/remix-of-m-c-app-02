@@ -167,7 +167,7 @@ export const termos: Documento = {
 
 export const privacidade: Documento = {
   titulo: "Política de privacidade",
-  atualizado: "6 de dezembro de 2026",
+  atualizado: "11 de dezembro de 2026",
   resumo:
     "Quais dados o MécApp coleta, para que usa, com quem compartilha, por quanto tempo guarda e como você pode pedir acesso, correção ou exclusão. De acordo com a LGPD.",
   secoes: [
@@ -327,6 +327,7 @@ export const privacidade: Documento = {
       titulo: "9. Segurança",
       blocos: [
         `Usamos conexão criptografada (HTTPS), login com senha, verificação contra robôs, controle de acesso por funcionário e cópias de segurança. Nenhum sistema é 100% seguro. Se acontecer um incidente que possa trazer risco a você, avisaremos você e a ANPD, como manda a lei.`,
+        `Para evitar fraudes no programa de indicação, guardamos um código gerado a partir do seu CPF com uma chave secreta, e não o CPF em si: sem essa chave, não é possível chegar ao número a partir do código.`,
         `Você também ajuda: não compartilhe sua senha e dê aos funcionários só as permissões de que eles precisam.`,
       ],
     },

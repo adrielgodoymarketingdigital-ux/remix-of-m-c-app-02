@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { ChevronRight, Copy, Gift, House, Info, RefreshCw } from "lucide-react";
+import { CheckCircle2, ChevronRight, Copy, Gift, House, RefreshCw } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,9 +20,10 @@ import {
 } from "@/lib/indicacao/resumo";
 
 /**
- * Indique e ganhe (/indique-e-ganhe) — programa de indicação, FASE 1:
- * mostra o link, os indicados (só "ativo/inativo", nunca dados deles) e a
- * faixa calculada. NENHUM desconto é aplicado ainda.
+ * Indique e ganhe (/indique-e-ganhe) — programa de indicação: mostra o
+ * link, os indicados (só "ativo/inativo", nunca dados deles) e a faixa.
+ * Fase 2: o desconto da faixa vale no PIX dos planos mensais (calculado no
+ * servidor, create-pix-order / create-pix-order-renovacao). Cartão: fase 3.
  * App Android (TWA, fase 3): esta rota entra em URLS_OCULTAS_NO_APP_ANDROID e
  * ROTAS_TELA_NEUTRA_NO_APP quando feat/twa-sem-preco for integrada.
  */
@@ -69,11 +70,10 @@ export default function IndiqueGanhe() {
           </div>
         </div>
 
-        <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900 dark:text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
-            Prévia do programa: a faixa abaixo já é calculada, mas o desconto <strong>ainda não é aplicado</strong> nas
-            suas cobranças. Avisaremos quando começar a valer.
+            <strong>Desconto ativo:</strong> vale nos planos mensais pagos por PIX. Pagamento por cartão em breve.
           </p>
         </div>
 
@@ -164,9 +164,7 @@ export default function IndiqueGanhe() {
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle className="text-lg">Seus indicados</CardTitle>
-                <CardDescription>
-                  Conta como ativo quem tem assinatura paga e em dia. Teste grátis, assinatura cancelada ou vencida não conta.
-                </CardDescription>
+                <CardDescription>Quem se cadastrou pelo seu link. Veja em "Como funciona" quem conta como ativo.</CardDescription>
               </CardHeader>
               <CardContent>
                 {data.indicados.length === 0 ? (
@@ -187,6 +185,24 @@ export default function IndiqueGanhe() {
                     ))}
                   </ul>
                 )}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle className="text-lg">Como funciona</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground marker:text-primary">
+                  <li>O desconto vale só para planos mensais pagos por PIX.</li>
+                  <li>
+                    Indicado ativo é quem tem plano pago e em dia. Teste grátis, plano cancelado ou vencido e acesso
+                    de cortesia não contam.
+                  </li>
+                  <li>Cupom e desconto de indicação não se somam: vale o maior.</li>
+                  <li>Indicações feitas com o mesmo CPF da sua conta não contam.</li>
+                  <li>O valor final, já com o desconto, aparece quando você gera o PIX.</li>
+                </ul>
               </CardContent>
             </Card>
           </div>
