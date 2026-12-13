@@ -108,6 +108,12 @@ export interface FormularioCompraDispositivo {
    * tira do insert e grava dispositivos.compra_id em todos, junto com o principal.
    */
   dispositivos_adicionais?: string[];
+  /**
+   * Cópias de aparelhos já vendidos criadas para esta compra (ver
+   * src/lib/origem/aparelhoVendido.ts). Não é coluna: o hook tira do insert e
+   * põe essas cópias no estoque no mesmo update que grava o compra_id.
+   */
+  copias_de_vendidos?: string[];
   data_compra: string;
   valor_pago: number;
   forma_pagamento: FormaPagamentoCompra;

@@ -21,6 +21,12 @@ import {
 export interface OpcoesCriarDispositivo {
   /** false quando o cadastro está aninhado em outro formulário (ver deveIrParaOSAposCadastrarDispositivo). */
   redirecionarOnboarding?: boolean;
+  /**
+   * true = cadastro feito por outra tela como parte de um registro maior (ex.: a
+   * cópia de aparelho vendido na compra): sem toast de sucesso, confete,
+   * onboarding nem evento de "dispositivo cadastrado". Limite do plano e erros iguais.
+   */
+  silencioso?: boolean;
 }
 
 export function useDispositivos() {
@@ -91,7 +97,7 @@ export function useDispositivos() {
 
   const criarDispositivo = async (
     dados: any,
-    { redirecionarOnboarding = true }: OpcoesCriarDispositivo = {},
+    { redirecionarOnboarding = true, silencioso = false }: OpcoesCriarDispositivo = {},
   ): Promise<Dispositivo | null> => {
     try {
       // Obter user_id do usuário autenticado
@@ -158,13 +164,15 @@ export function useDispositivos() {
         }
       }
 
-      toast({
-        title: "Dispositivo cadastrado",
-        description: "O dispositivo foi cadastrado com sucesso.",
-      });
+      if (!silencioso) {
+        toast({
+          title: "Dispositivo cadastrado",
+          description: "O dispositivo foi cadastrado com sucesso.",
+        });
+      }
 
       // Tracking de evento e atualização do onboarding
-      if (data?.id) {
+      if (data?.id && !silencioso) {
         trackDispositivoCadastrado(data.id);
         // Verificar se precisa navegar para próximo passo
         const { data: onboardingData } = await supabase

@@ -7,6 +7,7 @@ import { useFuncionarioPermissoes } from "./useFuncionarioPermissoes";
 import { resolverEmpresaGravacaoSegura } from "@/lib/multiempresas/identidadeGravacao";
 import { filtroEmpresaCompras, montarDadosInsercaoCompra } from "@/lib/origem/comprasDispositivos";
 import { idsDispositivosDaCompra } from "@/lib/origem/itensCompra";
+import { gravarCompraEVincularCore } from "@/lib/origem/aparelhoVendidoBanco.core";
 import {
   ResultadoCompra,
   comLimiteDeTempo,
@@ -97,7 +98,7 @@ export function useComprasDispositivos() {
       if (!user) throw new Error("Usuário não autenticado");
 
       // Uma linha de compra (valor_pago = total) para todos os aparelhos; os adicionais só ganham o compra_id.
-      const { dispositivos_adicionais: adicionais, ...dadosCompra } = dados;
+      const { dispositivos_adicionais: adicionais, copias_de_vendidos: copiasDeVendidos, ...dadosCompra } = dados;
       const idsVinculo = idsDispositivosDaCompra(dados.dispositivo_id, adicionais);
       // Loja da compra: dono e gerente seguem a loja da visão (como antes);
       // funcionário grava na loja dele (sem loja = matriz). Só o empresa_id
@@ -116,25 +117,15 @@ export function useComprasDispositivos() {
       payloadKB = tamanhoPayloadKB([dadosInsercao]);
 
       etapa = "criar compra";
-      const { data, error } = await supabase
-        .from("compras_dispositivos")
-        .insert([dadosInsercao])
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      // A compra já está gravada: falha aqui só fica registrada (não desfaz nem repete o insert).
-      if (data && idsVinculo.length > 0) {
-        etapa = "vincular dispositivo";
-        const { error: erroVinculo } = await supabase
-          .from("dispositivos")
-          .update({ compra_id: data.id })
-          .in("id", idsVinculo);
-        if (erroVinculo) {
-          console.error("[compra] etapa=vincular dispositivo", { codigo: erroVinculo.code, mensagem: erroVinculo.message, compraId: data.id, dispositivos: idsVinculo });
-        }
-      }
+      // Insert + vínculo (a cópia de aparelho vendido só entra no estoque depois da compra gravada).
+      const gravacao = await gravarCompraEVincularCore<CompraDispositivo>(supabase, {
+        dadosInsercao,
+        idsVinculo,
+        copiasDeVendidos: copiasDeVendidos ?? [],
+      });
+      if (gravacao.ok === false) throw gravacao.erro;
+      const data = gravacao.compra;
+      if (gravacao.avisoEstoque) toast.warning(gravacao.avisoEstoque, { duration: 10000 });
 
       toast.success("Compra registrada com sucesso!");
       await carregarCompras();
