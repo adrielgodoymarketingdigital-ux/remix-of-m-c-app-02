@@ -5,7 +5,13 @@ import { OrigemPessoa, FormularioOrigemPessoa } from "@/types/origem";
 import { useEmpresaInfo } from "./useResolvedUserId";
 import { filtroEmpresaCompras } from "@/lib/origem/comprasDispositivos";
 
-export function useOrigemPessoas() {
+interface OpcoesOrigemPessoas {
+  /** Também traz os inativos (ativo = false): só a lista de vendedores usa; os seletores continuam só com ativos. */
+  incluirInativos?: boolean;
+}
+
+export function useOrigemPessoas(opcoes: OpcoesOrigemPessoas = {}) {
+  const incluirInativos = !!opcoes.incluirInativos;
   const [pessoas, setPessoas] = useState<OrigemPessoa[]>([]);
   const [loading, setLoading] = useState(true);
   // Mesma regra de empresa das compras (filtroEmpresaCompras): matriz inclui as
@@ -24,9 +30,9 @@ export function useOrigemPessoas() {
       let query = supabase
         .from("origem_pessoas")
         .select("*")
-        .eq("user_id", user.id)
-        .eq("ativo", true)
-        .order("nome");
+        .eq("user_id", user.id);
+      if (!incluirInativos) query = query.eq("ativo", true);
+      query = query.order("nome");
       const filtro = filtroEmpresaCompras(empresaId, isFilial);
       if (filtro.tipo === "eq") query = query.eq("empresa_id", filtro.empresaId);
       else if (filtro.tipo === "eq_ou_nulo") query = query.or(filtro.expressaoOr);
@@ -34,15 +40,16 @@ export function useOrigemPessoas() {
 
       if (error) throw error;
       setPessoas((data || []) as OrigemPessoa[]);
-    } catch (error: any) {
-      console.error("Erro ao carregar pessoas:", error);
+    } catch (erro: unknown) {
+      const error = erro as { message?: string } | null;
+      console.error("Erro ao carregar pessoas:", erro);
       if (!error?.message?.includes("Auth") && !error?.message?.includes("JWT") && !error?.message?.includes("refresh_token")) {
         toast.error("Erro ao carregar pessoas de origem");
       }
     } finally {
       setLoading(false);
     }
-  }, [empresaId, isFilial]);
+  }, [empresaId, isFilial, incluirInativos]);
 
   const criarPessoa = async (dados: FormularioOrigemPessoa) => {
     try {
@@ -68,8 +75,9 @@ export function useOrigemPessoas() {
       toast.success("Pessoa cadastrada com sucesso!");
       await carregarPessoas();
       return data as OrigemPessoa;
-    } catch (error: any) {
-      console.error("Erro ao criar pessoa:", error);
+    } catch (erro: unknown) {
+      const error = erro as { code?: string; message?: string } | null;
+      console.error("Erro ao criar pessoa:", erro);
       
       let mensagem = "Erro ao cadastrar pessoa";
       
@@ -86,10 +94,10 @@ export function useOrigemPessoas() {
     }
   };
 
-  const atualizarPessoa = async (id: string, dados: Partial<FormularioOrigemPessoa>) => {
+  const atualizarPessoa = async (id: string, dados: Partial<FormularioOrigemPessoa>): Promise<boolean> => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) return false;
 
       const { error } = await supabase
         .from("origem_pessoas")
@@ -101,9 +109,39 @@ export function useOrigemPessoas() {
 
       toast.success("Pessoa atualizada com sucesso!");
       await carregarPessoas();
+      return true;
     } catch (error) {
       console.error("Erro ao atualizar pessoa:", error);
       toast.error("Erro ao atualizar pessoa");
+      return false;
+    }
+  };
+
+  /**
+   * Inativa ou reativa o vendedor (coluna ativo). Nunca apaga a linha: as compras
+   * e os recibos continuam apontando para o cadastro. Mesmo filtro de dono do
+   * atualizarPessoa.
+   */
+  const definirAtivo = async (id: string, ativo: boolean): Promise<boolean> => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return false;
+
+      const { error } = await supabase
+        .from("origem_pessoas")
+        .update({ ativo })
+        .eq("id", id)
+        .eq("user_id", user.id);
+
+      if (error) throw error;
+
+      toast.success(ativo ? "Vendedor reativado" : "Vendedor inativado");
+      await carregarPessoas();
+      return true;
+    } catch (error) {
+      console.error("Erro ao alterar situação do vendedor:", error);
+      toast.error(ativo ? "Erro ao reativar vendedor" : "Erro ao inativar vendedor");
+      return false;
     }
   };
 
@@ -138,6 +176,7 @@ export function useOrigemPessoas() {
     carregarPessoas,
     criarPessoa,
     atualizarPessoa,
+    definirAtivo,
     excluirPessoa,
   };
 }

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Search, Plus, X, Calendar, SlidersHorizontal, Smartphone, Package, Users } from "lucide-react";
+import { Search, Plus, X, Calendar, SlidersHorizontal, Smartphone, Package, Users, ChevronRight } from "lucide-react";
 import { useComprasDispositivos } from "@/hooks/useComprasDispositivos";
 import { useOrigemPessoas } from "@/hooks/useOrigemPessoas";
 import { useDispositivos } from "@/hooks/useDispositivos";
@@ -18,6 +18,7 @@ import { ListaComprasMobile } from "@/components/origem/ListaComprasMobile";
 import { TopoComprasDesktop } from "@/components/origem/TopoComprasDesktop";
 import { TabelaComprasDesktop } from "@/components/origem/TabelaComprasDesktop";
 import { DialogVisualizacaoCompra } from "@/components/origem/DialogVisualizacaoCompra";
+import { DialogVendedores } from "@/components/origem/DialogVendedores";
 import { DialogCadastroDispositivo } from "@/components/dispositivos/DialogCadastroDispositivo";
 import { CompraDispositivo, FormularioCompraDispositivo } from "@/types/origem";
 import { gerarReciboLegalPDF, salvarReciboStorage } from "@/lib/gerarReciboLegalPDF";
@@ -32,6 +33,7 @@ import { formatDate } from "@/lib/formatters";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { compraNoPeriodo, contarHojeEMes } from "@/lib/origem/comprasDispositivos";
 import { buscarNaCompra, type AparelhoEncontrado } from "@/lib/origem/buscaCompras";
+import { vendedorAtivo } from "@/lib/origem/vendedores";
 import type { ResultadoCompra } from "@/lib/origem/fluxoCompra";
 import {
   comprasParaExportar,
@@ -86,10 +88,19 @@ export default function OrigemDispositivos() {
   const [ordemDesktop, setOrdemDesktop] = useState<OrdenacaoCompras>(null);
   const [paginaDesktop, setPaginaDesktop] = useState(1);
   const [selecionadasDesktop, setSelecionadasDesktop] = useState<Set<string>>(() => new Set());
+  const [dialogVendedoresAberto, setDialogVendedoresAberto] = useState(false);
 
   const { t } = useTranslation("comum");
   const { compras, loading, criarCompra, atualizarCompra, excluirCompra, carregarCompras } = useComprasDispositivos();
-  const { pessoas } = useOrigemPessoas();
+  // Vendedores (origem_pessoas) ativos e inativos: a lista de vendedores mostra os dois;
+  // o card e o resto da tela contam só os ativos (como antes).
+  const {
+    pessoas: todasPessoas,
+    loading: carregandoPessoas,
+    atualizarPessoa,
+    definirAtivo,
+  } = useOrigemPessoas({ incluirInativos: true });
+  const pessoas = useMemo(() => todasPessoas.filter(vendedorAtivo), [todasPessoas]);
   const { dispositivos, excluirDispositivo, atualizarDispositivo } = useDispositivos();
   const { config } = useConfiguracaoLoja();
 
@@ -201,11 +212,11 @@ export default function OrigemDispositivos() {
 
   // Só usado no layout mobile (ver render abaixo) — os 3 cards de métrica não
   // existiam antes no desktop, então não afetam o layout desktop de forma
-  // nenhuma. "Total de origens" = pessoas cadastradas em Origem (useOrigemPessoas),
-  // não contagem de compras.
+  // nenhuma. "Vendedores cadastrados" = pessoas ativas de Origem (origem_pessoas,
+  // quem vendeu aparelho usado; não são fornecedores), não contagem de compras.
   const metricas = useMemo(() => {
     const { hoje, esteMes } = contarHojeEMes(compras.map((c) => c.data_compra), dataBrasiliaISO());
-    return { hoje, esteMes, totalOrigens: pessoas.length };
+    return { hoje, esteMes, totalVendedores: pessoas.length };
   }, [compras, pessoas]);
 
   // Só fecha o diálogo quando a compra foi gravada; se falhar, devolve o erro e o
@@ -450,13 +461,22 @@ export default function OrigemDispositivos() {
                   <div className="text-xl font-bold leading-none mb-1">{metricas.esteMes}</div>
                   <div className="text-[11px] text-muted-foreground leading-tight">Este mês</div>
                 </div>
-                <div className="bg-card border rounded-2xl p-3">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 grid place-items-center mb-2">
-                    <Users className="h-4 w-4 text-primary" />
+                <button
+                  type="button"
+                  onClick={() => setDialogVendedoresAberto(true)}
+                  className="bg-card border rounded-2xl p-3 text-left cursor-pointer transition-colors hover:bg-muted/50 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={`Vendedores cadastrados: ${metricas.totalVendedores}. Ver lista de vendedores`}
+                  data-testid="card-vendedores"
+                >
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 grid place-items-center">
+                      <Users className="h-4 w-4 text-primary" />
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   </div>
-                  <div className="text-xl font-bold leading-none mb-1">{metricas.totalOrigens}</div>
-                  <div className="text-[11px] text-muted-foreground leading-tight">Total de origens</div>
-                </div>
+                  <div className="text-xl font-bold leading-none mb-1">{metricas.totalVendedores}</div>
+                  <div className="text-[11px] text-muted-foreground leading-tight">Vendedores cadastrados</div>
+                </button>
               </div>
 
               <div className="flex items-center justify-between">
@@ -487,6 +507,7 @@ export default function OrigemDispositivos() {
                 resumo={resumoDesktop}
                 loading={loading}
                 onNovaCompra={() => setDialogAberto(true)}
+                onAbrirVendedores={() => setDialogVendedoresAberto(true)}
                 opcoesPagamento={OPCOES_PAGAMENTO}
                 busca={busca}
                 onBusca={setBusca}
@@ -622,10 +643,16 @@ export default function OrigemDispositivos() {
                   </div>
                 )}
 
-                <p className="text-sm text-muted-foreground">
-                  {comprasFiltradas.length} {comprasFiltradas.length === 1 ? 'compra encontrada' : 'compras encontradas'}
-                  {temFiltrosAtivos && ` (de ${compras.length} total)`}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">
+                    {comprasFiltradas.length} {comprasFiltradas.length === 1 ? 'compra encontrada' : 'compras encontradas'}
+                    {temFiltrosAtivos && ` (de ${compras.length} total)`}
+                  </p>
+                  <Button variant="outline" onClick={() => setDialogVendedoresAberto(true)} className="h-11 gap-2">
+                    <Users className="h-4 w-4" />
+                    Vendedores cadastrados ({pessoas.length})
+                  </Button>
+                </div>
               </div>
 
               <TabelaCompras
@@ -668,6 +695,16 @@ export default function OrigemDispositivos() {
             }}
             compra={compraSelecionada}
             onReciboGerado={carregarCompras}
+          />
+
+          <DialogVendedores
+            open={dialogVendedoresAberto}
+            onOpenChange={setDialogVendedoresAberto}
+            pessoas={todasPessoas}
+            compras={compras}
+            loading={carregandoPessoas || loading}
+            onAtualizarPessoa={atualizarPessoa}
+            onDefinirAtivo={definirAtivo}
           />
 
           <DialogCadastroDispositivo

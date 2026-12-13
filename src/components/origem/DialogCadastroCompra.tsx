@@ -29,7 +29,8 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FormularioCompraDispositivo, OrigemPessoa } from "@/types/origem";
+import { FormularioCompraDispositivo, FormularioOrigemPessoa, OrigemPessoa } from "@/types/origem";
+import type { FormularioFornecedor } from "@/types/fornecedor";
 import type { Dispositivo } from "@/types/dispositivo";
 import { ComboboxBusca, type ItemComboboxBusca } from "@/components/busca/ComboboxBusca";
 import {
@@ -359,6 +360,12 @@ export function DialogCadastroCompra({
     }
   }, [dispositivoId, form]);
 
+  // Vendedor editado, inativado ou reativado na lista de vendedores aparece certo no
+  // campo "Pessoa" (este hook só carregava ao montar a página).
+  useEffect(() => {
+    if (open) void carregarPessoas();
+  }, [open, carregarPessoas]);
+
   // Reset quando dialog fecha
   useEffect(() => {
     if (!open) {
@@ -493,7 +500,7 @@ export function DialogCadastroCompra({
     });
   }, [form]);
 
-  const handleNovaPessoa = async (dadosPessoa: any) => {
+  const handleNovaPessoa = async (dadosPessoa: FormularioOrigemPessoa) => {
     const pessoa = await criarPessoa(dadosPessoa);
     if (!pessoa) console.error("[compra] etapa=criar pessoa: não criada (ver erro acima)");
     if (pessoa) {
@@ -505,7 +512,7 @@ export function DialogCadastroCompra({
     }
   };
 
-  const handleNovoFornecedor = async (dadosFornecedor: any): Promise<boolean> => {
+  const handleNovoFornecedor = async (dadosFornecedor: FormularioFornecedor): Promise<boolean> => {
     const ok = await criarFornecedor(dadosFornecedor);
     if (ok) {
       // Buscar o id do fornecedor recém-criado diretamente do DB

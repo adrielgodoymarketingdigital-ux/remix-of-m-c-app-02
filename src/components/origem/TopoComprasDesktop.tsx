@@ -2,7 +2,7 @@
 // indicadores, painel de filtros e a linha "N compras encontradas" + Exportar.
 // Só visual: recebe o estado e os handlers da página (busca e filtros em memória,
 // como sempre). Abaixo de 1024px a página não usa este componente.
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Calendar,
@@ -31,6 +31,8 @@ interface TopoComprasDesktopProps {
   resumo: ResumoCompras;
   loading: boolean;
   onNovaCompra: () => void;
+  /** Abre a lista de vendedores (origem_pessoas) pelo indicador "Vendedores". */
+  onAbrirVendedores?: () => void;
   opcoesPagamento: { value: string; label: string }[];
   busca: string;
   onBusca: (v: string) => void;
@@ -65,6 +67,9 @@ interface Indicador {
   Icone: LucideIcon;
   cor: string;
   corValor?: string;
+  /** Indicador clicável (abre uma lista). */
+  onClick?: () => void;
+  rotuloAcao?: string;
 }
 
 // Largura média de um caractere do valor (Inter bold, números), em em. Mesma regra do
@@ -89,7 +94,16 @@ export function TopoComprasDesktop(p: TopoComprasDesktopProps) {
       corValor: "text-emerald-600 dark:text-emerald-400",
     },
     { rotulo: "Dispositivos", ...numero(p.resumo.dispositivos), legenda: "unidades", Icone: Smartphone, cor: "bg-sky-500/10 text-sky-600 dark:text-sky-400" },
-    { rotulo: "Fornecedores", ...numero(p.resumo.fornecedores), legenda: "cadastrados", Icone: Users, cor: "bg-violet-500/10 text-violet-600 dark:text-violet-400" },
+    // Pessoas de origem (quem vendeu aparelho usado), não a tabela de fornecedores.
+    {
+      rotulo: "Vendedores",
+      ...numero(p.resumo.fornecedores),
+      legenda: "cadastrados · ver lista",
+      Icone: Users,
+      cor: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+      onClick: p.onAbrirVendedores,
+      rotuloAcao: `Vendedores cadastrados: ${p.resumo.fornecedores}. Ver lista de vendedores`,
+    },
   ];
 
   return (
@@ -113,8 +127,25 @@ export function TopoComprasDesktop(p: TopoComprasDesktopProps) {
       </div>
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {indicadores.map(({ rotulo, valor, textoValor, legenda, Icone, cor, corValor }) => (
-          <Card key={rotulo} className="flex min-w-0 items-center gap-4 rounded-2xl p-5 shadow-sm">
+        {indicadores.map(({ rotulo, valor, textoValor, legenda, Icone, cor, corValor, onClick, rotuloAcao }) => (
+          <Card
+            key={rotulo}
+            className={`flex min-w-0 items-center gap-4 rounded-2xl p-5 shadow-sm ${onClick ? "cursor-pointer transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : ""}`}
+            {...(onClick
+              ? {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-label": rotuloAcao ?? rotulo,
+                  onClick,
+                  onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onClick();
+                    }
+                  },
+                }
+              : {})}
+          >
             <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${cor}`}>
               <Icone className="h-6 w-6" aria-hidden="true" />
             </div>
