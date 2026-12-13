@@ -64,6 +64,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Plus, Save, Loader2, AlertCircle, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   CriadosNaSessao,
@@ -86,6 +87,15 @@ import {
   type UnidadeIdentificada,
 } from "@/lib/origem/itensCompra";
 import type { FormularioDispositivo } from "@/types/dispositivo";
+import {
+  CAMPOS_OBRIGATORIOS_COMPRA,
+  PERGUNTA_SAIR_SEM_COMPRA,
+  abasComPendencia,
+  camposFaltando,
+  deveConfirmarSaida,
+  listarRotulos,
+  type AbaCompra,
+} from "@/lib/origem/formularioCompra";
 
 const pessoaParaItem = (p: OrigemPessoa): ItemComboboxBusca => ({
   id: p.id,
@@ -131,16 +141,13 @@ function BotoesUnidade({ onAdicionar, onRemover }: { onAdicionar?: () => void; o
   );
 }
 
-// Campos obrigatórios na ordem da tela: rótulo do aviso e aba onde ficam.
-const CAMPOS_OBRIGATORIOS: { campo: string; rotulo: string; aba?: string }[] = [
-  { campo: "tipo_origem", rotulo: "Origem" },
-  { campo: "pessoa_id", rotulo: "Pessoa" },
-  { campo: "fornecedor_id", rotulo: "Fornecedor" },
-  { campo: "dispositivo_id", rotulo: "Dispositivo" },
-  { campo: "data_compra", rotulo: "Data da compra", aba: "compra" },
-  { campo: "valor_pago", rotulo: "Valor pago", aba: "compra" },
-  { campo: "forma_pagamento", rotulo: "Forma de pagamento", aba: "compra" },
-  { campo: "condicao_aparelho", rotulo: "Condição do aparelho", aba: "compra" },
+// Abas do formulário (o rótulo curto cabe em 5 colunas no celular).
+const ABAS_COMPRA: { valor: AbaCompra; rotulo: string }[] = [
+  { valor: "compra", rotulo: "Dados" },
+  { valor: "documentos", rotulo: "Doc." },
+  { valor: "fotos", rotulo: "Fotos" },
+  { valor: "assinaturas", rotulo: "Assin." },
+  { valor: "observacoes", rotulo: "Obs." },
 ];
 
 const createFormSchema = (modoInline: boolean) => z.object({
@@ -152,7 +159,9 @@ const createFormSchema = (modoInline: boolean) => z.object({
   // Texto livre (permite colar valores formatados como "1.500,00" ou "R$ 1.500,00"
   // sem que o navegador zere o campo, como acontecia com type="number" — ver
   // parseValorMonetarioBR). O parse para number acontece em handleSubmit.
-  valor_pago: z.string(),
+  // Obrigatório (o rótulo sempre teve *): vazio gravava a compra com R$ 0,00 sem
+  // avisar; "0" digitado continua aceito.
+  valor_pago: z.string().trim().min(1, "Informe o valor pago"),
   forma_pagamento: z.enum(['pix', 'dinheiro', 'cartao_debito', 'cartao_credito', 'transferencia', 'boleto']),
   funcionario_responsavel: z.string().optional(),
   unidade: z.string().optional(),
@@ -197,7 +206,13 @@ export function DialogCadastroCompra({
   // Aparelhos escolhidos que já têm compra: o envio espera o "Registrar mesmo assim".
   const [confirmarComCompra, setConfirmarComCompra] = useState<string[] | null>(null);
   const confirmouComCompra = useRef(false);
-  const [abaAtiva, setAbaAtiva] = useState("compra");
+  const [abaAtiva, setAbaAtiva] = useState<string>("compra");
+  // Depois da 1ª tentativa com campo vazio: aviso perto do botão, aba e campos marcados.
+  const [mostrarPendencias, setMostrarPendencias] = useState(false);
+  // "Sair mesmo assim?" quando há vendedor/aparelho criado e a compra não foi gravada.
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+  // Cada clique em "Cancelar envio" no rodapé incrementa: o envio de foto/documento é descartado.
+  const [sinalCancelarEnvio, setSinalCancelarEnvio] = useState(0);
   const [enviandoFotos, setEnviandoFotos] = useState(false);
   const [enviandoDocumentos, setEnviandoDocumentos] = useState(false);
   const [processandoAssinaturaVendedor, setProcessandoAssinaturaVendedor] = useState(false);
@@ -259,6 +274,19 @@ export function DialogCadastroCompra({
 
   const tipoOrigemWatch = form.watch("tipo_origem");
   const dispositivoSelecionado = form.watch("dispositivo_id");
+  // Campos obrigatórios vazios agora (a lista diminui conforme o usuário preenche).
+  const valoresObrigatorios = form.watch(["tipo_origem", "pessoa_id", "fornecedor_id", "dispositivo_id", "data_compra", "valor_pago", "forma_pagamento", "condicao_aparelho"]);
+  const [tipo_origem, pessoa_id, fornecedor_id, dispositivo_id, data_compra, valor_pago, forma_pagamento, condicao_aparelho] = valoresObrigatorios;
+  const faltando = camposFaltando(
+    { tipo_origem, pessoa_id, fornecedor_id, dispositivo_id, data_compra, valor_pago, forma_pagamento, condicao_aparelho },
+    { modoInline },
+  );
+  const pendenciasVisiveis = mostrarPendencias ? faltando : [];
+  const abasPendentes = abasComPendencia(pendenciasVisiveis);
+  const campoPendente = (campo: string) => pendenciasVisiveis.some((c) => c.campo === campo);
+  // Destaque do campo vazio (Select e busca não pintam a borda sozinhos).
+  const destaque = (campo: string) =>
+    campoPendente(campo) ? "rounded-md ring-2 ring-destructive/70 ring-offset-2 ring-offset-background" : undefined;
 
   const opcoesPessoas = useMemo(() => garantirNaLista(pessoas, pessoaRecemCriada), [pessoas, pessoaRecemCriada]);
   // Só aparelhos sem compra, não vendidos e não excluídos; o pré-selecionado
@@ -380,6 +408,13 @@ export function DialogCadastroCompra({
       setConfirmarComCompra(null);
       confirmouComCompra.current = false;
       setAbaAtiva("compra");
+      setMostrarPendencias(false);
+      setConfirmarSaida(false);
+      // Envio que ficou para trás ao fechar não pode travar o Registrar na próxima abertura.
+      setEnviandoFotos(false);
+      setEnviandoDocumentos(false);
+      setProcessandoAssinaturaVendedor(false);
+      setProcessandoAssinaturaCliente(false);
       criadosNaSessao.current = {};
       setPessoaRecemCriada(null);
       setDispositivoRecemCriado(null);
@@ -490,15 +525,31 @@ export function DialogCadastroCompra({
     const comErro = new Set(Object.keys(erros));
     // O refine de origem marca pessoa_id mesmo quando a origem é fornecedor.
     if (tipo === "fornecedor" && comErro.delete("pessoa_id")) comErro.add("fornecedor_id");
-    const faltando = CAMPOS_OBRIGATORIOS.filter((c) => comErro.has(c.campo));
-    if (faltando.length === 0) return;
-    toast.error(`Preencha os campos obrigatórios: ${faltando.map((c) => c.rotulo).join(", ")}`, { id: "compra-campos-obrigatorios" });
-    const primeiro = faltando[0];
+    const comErroNaOrdem = CAMPOS_OBRIGATORIOS_COMPRA.filter((c) => comErro.has(c.campo));
+    if (comErroNaOrdem.length === 0) return;
+    setMostrarPendencias(true);
+    toast.error(`Preencha os campos obrigatórios: ${comErroNaOrdem.map((c) => c.rotulo).join(", ")}`, { id: "compra-campos-obrigatorios" });
+    const primeiro = comErroNaOrdem[0];
     if (primeiro.aba) setAbaAtiva(primeiro.aba);
     requestAnimationFrame(() => {
       document.querySelector(`[data-campo-compra="${primeiro.campo}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   }, [form]);
+
+  /**
+   * Fechar pelo X, Esc, Cancelar ou toque fora: se nesta sessão foi criado vendedor
+   * ou aparelho e a compra ainda não foi gravada, pergunta antes. Durante o envio
+   * fecha como antes (a compra pode já estar gravada e o termo sendo gerado).
+   */
+  const pedirFechar = () => {
+    const precisaConfirmar = !isSubmitting && deveConfirmarSaida({
+      pessoaCriadaId: criadosNaSessao.current.pessoaId,
+      dispositivosCriados: Object.keys(criadosPorIdRef.current).length,
+      compraGravada: false,
+    });
+    if (precisaConfirmar) setConfirmarSaida(true);
+    else onOpenChange(false);
+  };
 
   const handleNovaPessoa = async (dadosPessoa: FormularioOrigemPessoa) => {
     const pessoa = await criarPessoa(dadosPessoa);
@@ -572,14 +623,16 @@ export function DialogCadastroCompra({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-4xl sm:max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+      <Dialog open={open} onOpenChange={(aberto) => (aberto ? onOpenChange(true) : pedirFechar())}>
+        {/* Cabeçalho fixo, corpo rolável e rodapé fixo com o Registrar (no celular ocupa a tela toda). */}
+        <DialogContent className="p-0 sm:p-0 gap-0 flex flex-col overflow-hidden sm:max-w-4xl sm:max-h-[90vh]">
+          <DialogHeader className="shrink-0 border-b py-4 pl-4 pr-12 text-left sm:pl-6 sm:pr-14">
             <DialogTitle>Registrar Nova Compra</DialogTitle>
           </DialogHeader>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleSubmit, handleInvalido)} className="space-y-6">
+            <form onSubmit={form.handleSubmit(handleSubmit, handleInvalido)} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6" data-testid="corpo-compra">
               {/* Tipo de Origem */}
               <FormField
                 control={form.control}
@@ -631,7 +684,7 @@ export function DialogCadastroCompra({
                     control={form.control}
                     name="pessoa_id"
                     render={({ field }) => (
-                      <FormItem data-campo-compra="pessoa_id">
+                      <FormItem data-campo-compra="pessoa_id" className={destaque("pessoa_id")}>
                         <ComboboxBusca
                           id="compra-pessoa"
                           opcoes={opcoesPessoas}
@@ -666,7 +719,7 @@ export function DialogCadastroCompra({
                     control={form.control}
                     name="fornecedor_id"
                     render={({ field }) => (
-                      <FormItem data-campo-compra="fornecedor_id">
+                      <FormItem data-campo-compra="fornecedor_id" className={destaque("fornecedor_id")}>
                         <Select onValueChange={field.onChange} value={field.value}>
                           <FormControl>
                             <SelectTrigger>
@@ -708,7 +761,7 @@ export function DialogCadastroCompra({
                     control={form.control}
                     name="dispositivo_id"
                     render={({ field }) => (
-                      <FormItem data-campo-compra="dispositivo_id">
+                      <FormItem data-campo-compra="dispositivo_id" className={destaque("dispositivo_id")}>
                         <div className="flex items-start gap-2">
                           <div className="flex-1 min-w-0">
                             <ComboboxBusca
@@ -781,11 +834,23 @@ export function DialogCadastroCompra({
 
               <Tabs value={abaAtiva} onValueChange={setAbaAtiva} className="w-full">
                 <TabsList className="grid w-full grid-cols-5">
-                  <TabsTrigger value="compra">Dados</TabsTrigger>
-                  <TabsTrigger value="documentos">Doc.</TabsTrigger>
-                  <TabsTrigger value="fotos">Fotos</TabsTrigger>
-                  <TabsTrigger value="assinaturas">Assin.</TabsTrigger>
-                  <TabsTrigger value="observacoes">Obs.</TabsTrigger>
+                  {ABAS_COMPRA.map(({ valor, rotulo }) => {
+                    const pendente = abasPendentes.has(valor);
+                    return (
+                      <TabsTrigger
+                        key={valor}
+                        value={valor}
+                        className={cn("relative px-1", pendente && "text-destructive data-[state=active]:text-destructive")}
+                        aria-label={pendente ? `${rotulo} (tem campo obrigatório vazio)` : undefined}
+                        data-pendente={pendente ? "true" : undefined}
+                      >
+                        {rotulo}
+                        {pendente && (
+                          <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" aria-hidden="true" />
+                        )}
+                      </TabsTrigger>
+                    );
+                  })}
                 </TabsList>
 
                 <TabsContent value="compra" className="space-y-4">
@@ -794,7 +859,7 @@ export function DialogCadastroCompra({
                       control={form.control}
                       name="data_compra"
                       render={({ field }) => (
-                        <FormItem data-campo-compra="data_compra">
+                        <FormItem data-campo-compra="data_compra" className={destaque("data_compra")}>
                           <FormLabel>Data da Compra *</FormLabel>
                           <FormControl>
                             <Input type="date" {...field} />
@@ -808,7 +873,7 @@ export function DialogCadastroCompra({
                       control={form.control}
                       name="valor_pago"
                       render={({ field }) => (
-                        <FormItem data-campo-compra="valor_pago">
+                        <FormItem data-campo-compra="valor_pago" className={destaque("valor_pago")}>
                           <FormLabel>Valor Pago (R$) *</FormLabel>
                           <FormControl>
                             <Input
@@ -842,7 +907,7 @@ export function DialogCadastroCompra({
                       control={form.control}
                       name="forma_pagamento"
                       render={({ field }) => (
-                        <FormItem data-campo-compra="forma_pagamento">
+                        <FormItem data-campo-compra="forma_pagamento" className={destaque("forma_pagamento")}>
                           <FormLabel>Forma de Pagamento *</FormLabel>
                           <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
@@ -868,7 +933,7 @@ export function DialogCadastroCompra({
                       control={form.control}
                       name="condicao_aparelho"
                       render={({ field }) => (
-                        <FormItem data-campo-compra="condicao_aparelho">
+                        <FormItem data-campo-compra="condicao_aparelho" className={destaque("condicao_aparelho")}>
                           <FormLabel>Condição do Aparelho *</FormLabel>
                           <FormControl>
                             <Input {...field} placeholder="Ex: Perfeito estado, Pequenos riscos..." />
@@ -924,22 +989,26 @@ export function DialogCadastroCompra({
                   />
                 </TabsContent>
 
-                <TabsContent value="documentos" className="space-y-4">
+                {/* Sempre montadas (só escondidas): trocar de aba no meio do envio desmontava o
+                    componente e o Registrar ficava preso em "Aguarde o envio da foto...". */}
+                <TabsContent value="documentos" forceMount className="space-y-4 data-[state=inactive]:hidden">
                   <UploadDocumentosVendedor
                     documentoFrente={documentoFrente}
                     documentoVerso={documentoVerso}
                     onDocumentoFrenteChange={setDocumentoFrente}
                     onDocumentoVersoChange={setDocumentoVerso}
                     onEnviandoChange={setEnviandoDocumentos}
+                    sinalCancelar={sinalCancelarEnvio}
                   />
                 </TabsContent>
 
-                <TabsContent value="fotos" className="space-y-4">
+                <TabsContent value="fotos" forceMount className="space-y-4 data-[state=inactive]:hidden">
                   <UploadFotosCompra
                     fotos={fotos}
                     onFotosChange={setFotos}
                     maxFotos={5}
                     onEnviandoChange={setEnviandoFotos}
+                    sinalCancelar={sinalCancelarEnvio}
                   />
                 </TabsContent>
 
@@ -999,42 +1068,75 @@ export function DialogCadastroCompra({
                 </div>
               )}
 
-              {erroEnvio && (
-                <Alert variant="destructive" data-testid="erro-envio-compra">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>{erroEnvio.mensagem}</AlertTitle>
-                  {erroEnvio.detalhe && <AlertDescription>Motivo: {erroEnvio.detalhe}</AlertDescription>}
-                </Alert>
-              )}
+              </div>
 
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto"
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={isSubmitting || enviandoArquivos} className="w-full sm:w-auto">
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Processando...
-                    </>
-                  ) : enviandoArquivos ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Aguarde o envio da foto...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4 mr-2" />
-                      {gerarPDF && tipoOrigemWatch === 'terceiro' ? 'Registrar e Gerar Termo PDF' : 'Registrar Compra'}
-                    </>
-                  )}
-                </Button>
+              {/* Rodapé fixo: sempre visível no celular, sem cobrir campos (o corpo rola acima dele). */}
+              <div className="shrink-0 space-y-2 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-4" data-testid="rodape-compra">
+                {pendenciasVisiveis.length > 0 && (
+                  <div role="alert" className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive" data-testid="pendencias-compra">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p>
+                      <strong>Falta preencher:</strong> {listarRotulos(pendenciasVisiveis)}.
+                    </p>
+                  </div>
+                )}
+
+                {erroEnvio && (
+                  <Alert variant="destructive" data-testid="erro-envio-compra" className="max-h-32 overflow-y-auto py-2">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>{erroEnvio.mensagem}</AlertTitle>
+                    {erroEnvio.detalhe && <AlertDescription>Motivo: {erroEnvio.detalhe}</AlertDescription>}
+                  </Alert>
+                )}
+
+                {enviandoArquivos && !isSubmitting && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" data-testid="aviso-enviando-arquivo">
+                    <span>Enviando foto ou documento. Se demorar, cancele o envio e registre sem ele.</span>
+                    {(enviandoFotos || enviandoDocumentos) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9"
+                        onClick={() => setSinalCancelarEnvio((n) => n + 1)}
+                      >
+                        Cancelar envio
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex gap-2 sm:justify-end sm:gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={pedirFechar}
+                    disabled={isSubmitting}
+                    className="h-11 shrink-0 sm:w-auto"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" disabled={isSubmitting || enviandoArquivos} className="h-11 min-w-0 flex-1 sm:flex-none">
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 shrink-0 animate-spin" />
+                        Processando...
+                      </>
+                    ) : enviandoArquivos ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 shrink-0 animate-spin" />
+                        Aguarde o envio da foto...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4 mr-2 shrink-0" />
+                        <span className="truncate">
+                          {gerarPDF && tipoOrigemWatch === 'terceiro' ? 'Registrar e Gerar Termo PDF' : 'Registrar Compra'}
+                        </span>
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
             </form>
           </Form>
@@ -1090,6 +1192,26 @@ export function DialogCadastroCompra({
               }}
             >
               Registrar mesmo assim
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmarSaida} onOpenChange={setConfirmarSaida}>
+        <AlertDialogContent data-testid="confirmar-sair-sem-compra">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Compra não registrada</AlertDialogTitle>
+            <AlertDialogDescription>{PERGUNTA_SAIR_SEM_COMPRA}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Continuar preenchendo</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmarSaida(false);
+                onOpenChange(false);
+              }}
+            >
+              Sair
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
