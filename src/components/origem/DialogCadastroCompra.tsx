@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import { FormularioCompraDispositivo, FormularioOrigemPessoa, OrigemPessoa } from "@/types/origem";
 import type { FormularioFornecedor } from "@/types/fornecedor";
 import type { Dispositivo } from "@/types/dispositivo";
@@ -46,6 +47,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrigemPessoas } from "@/hooks/useOrigemPessoas";
 import { useFornecedores } from "@/hooks/useFornecedores";
 import { useDispositivos } from "@/hooks/useDispositivos";
+import { useAparelhosVendidosCompra, type AparelhoVendidoCompra } from "@/hooks/useAparelhosVendidosCompra";
+import {
+  avisoAparelhoVendido,
+  confirmacaoAntesDeGravar,
+  custoDaCopia,
+  ehAparelhoVendido,
+  etiquetaVendido,
+  montarCopiaAparelhoVendido,
+  opcoesComVendidos,
+  trocarVendidosPorCopias,
+} from "@/lib/origem/aparelhoVendido";
 import { DialogCadastroPessoa } from "./DialogCadastroPessoa";
 import { DialogCadastroDispositivo } from "@/components/dispositivos/DialogCadastroDispositivo";
 import { DialogCadastroFornecedor } from "@/components/fornecedores/DialogCadastroFornecedor";
@@ -103,11 +115,14 @@ const pessoaParaItem = (p: OrigemPessoa): ItemComboboxBusca => ({
   sublinha: [p.cpf_cnpj, p.telefone].filter(Boolean).join(" · ") || null,
 });
 
-const dispositivoParaItem = (d: Dispositivo): ItemComboboxBusca => ({
+/** Aparelho da lista: os vendidos (opção "Incluir aparelhos já vendidos") trazem a última venda. */
+type OpcaoDispositivo = Dispositivo & Partial<Pick<AparelhoVendidoCompra, "ultima_venda_data" | "ultima_venda_imei">>;
+
+const dispositivoParaItem = (d: OpcaoDispositivo): ItemComboboxBusca => ({
   id: d.id,
   rotulo: `${d.marca ?? ""} ${d.modelo ?? ""}`.trim() || "Dispositivo",
   sublinha: [d.imei && `IMEI ${d.imei}`, d.numero_serie && `Série ${d.numero_serie}`].filter(Boolean).join(" · ") || null,
-  etiqueta: jaTemCompra(d) ? "já tem compra" : null,
+  etiqueta: ehAparelhoVendido(d) ? etiquetaVendido(d.ultima_venda_data) : jaTemCompra(d) ? "já tem compra" : null,
 });
 
 /** "+" (mais uma unidade igual) e remover, ao lado de cada dispositivo da compra. */
@@ -203,8 +218,12 @@ export function DialogCadastroCompra({
   const [gerarPDF, setGerarPDF] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<{ mensagem: string; detalhe: string | null } | null>(null);
-  // Aparelhos escolhidos que já têm compra: o envio espera o "Registrar mesmo assim".
-  const [confirmarComCompra, setConfirmarComCompra] = useState<string[] | null>(null);
+  // Aparelhos escolhidos que já têm compra ou já foram vendidos: o envio espera a confirmação.
+  const [confirmarComCompra, setConfirmarComCompra] = useState<{ comCompra: string[]; vendidos: string[] } | null>(null);
+  // "Incluir aparelhos já vendidos" no campo Dispositivo (desligado = lista de sempre).
+  const [incluirVendidos, setIncluirVendidos] = useState(false);
+  // Aparelho vendido escolhido → cópia criada nesta sessão (id original → id da cópia), reaproveitada na nova tentativa.
+  const copiasNaSessao = useRef<Record<string, string>>({});
   const confirmouComCompra = useRef(false);
   const [abaAtiva, setAbaAtiva] = useState<string>("compra");
   // Depois da 1ª tentativa com campo vazio: aviso perto do botão, aba e campos marcados.
@@ -250,6 +269,22 @@ export function DialogCadastroCompra({
   const { pessoas, carregarPessoas, criarPessoa } = useOrigemPessoas();
   const { fornecedores, criarFornecedor } = useFornecedores();
   const { dispositivos, criarDispositivo, carregarDispositivos } = useDispositivos();
+  const consultaVendidos = useAparelhosVendidosCompra(open && incluirVendidos && !modoInline && !dispositivoId);
+  const vendidos = useMemo<AparelhoVendidoCompra[]>(
+    () => (incluirVendidos ? consultaVendidos.data ?? [] : []),
+    [incluirVendidos, consultaVendidos.data],
+  );
+  // Vendidos já carregados nesta sessão do diálogo: o escolhido continua conhecido
+  // (aviso, confirmação, cópia) mesmo se a opção for desligada depois.
+  const [vendidosConhecidos, setVendidosConhecidos] = useState<Record<string, AparelhoVendidoCompra>>({});
+  useEffect(() => {
+    if (!consultaVendidos.data?.length) return;
+    setVendidosConhecidos((atual) => {
+      const novo = { ...atual };
+      for (const d of consultaVendidos.data ?? []) novo[d.id] = d;
+      return novo;
+    });
+  }, [consultaVendidos.data]);
 
   const formSchema = createFormSchema(modoInline);
   type FormValues = z.infer<typeof formSchema>;
@@ -292,18 +327,30 @@ export function DialogCadastroCompra({
   // Só aparelhos sem compra, não vendidos e não excluídos; o pré-selecionado
   // (?dispositivo=, recém-criado ou já escolhido) entra sempre.
   // Os que já estão na lista como adicionais não aparecem para o 1º.
-  const opcoesDispositivos = useMemo(
+  const padraoDispositivos = useMemo(
     () => dispositivosDisponiveisParaCompra(
       garantirNaLista(dispositivos, dispositivoRecemCriado),
       dispositivoId || dispositivoSelecionado || dispositivoRecemCriado?.id,
     ).filter((d) => !adicionais.includes(d.id)),
     [dispositivos, dispositivoRecemCriado, dispositivoId, dispositivoSelecionado, adicionais],
   );
+  // Aparelho vendido escolhido continua na lista mesmo se a opção for desligada depois.
+  const vendidoEscolhido = useMemo(
+    () => (dispositivoSelecionado ? vendidosConhecidos[dispositivoSelecionado] ?? null : null),
+    [vendidosConhecidos, dispositivoSelecionado],
+  );
+  // Opção desligada (e nenhum vendido escolhido) = exatamente a lista de sempre.
+  const opcoesDispositivos = useMemo<OpcaoDispositivo[]>(
+    () => garantirNaLista<OpcaoDispositivo>(opcoesComVendidos<OpcaoDispositivo>(padraoDispositivos, vendidos, incluirVendidos, adicionais), vendidoEscolhido),
+    [padraoDispositivos, vendidos, incluirVendidos, adicionais, vendidoEscolhido],
+  );
 
   const buscarDispositivo = useCallback(
-    (id: string | null | undefined): Dispositivo | undefined =>
-      id ? (criadosPorIdRef.current[id] ?? criadosPorId[id] ?? dispositivos.find((d) => d.id === id)) : undefined,
-    [criadosPorId, dispositivos],
+    (id: string | null | undefined): OpcaoDispositivo | undefined =>
+      id
+        ? (criadosPorIdRef.current[id] ?? criadosPorId[id] ?? dispositivos.find((d) => d.id === id) ?? vendidosConhecidos[id])
+        : undefined,
+    [criadosPorId, dispositivos, vendidosConhecidos],
   );
 
   const paraIdentificada = useCallback((id: string): UnidadeIdentificada => {
@@ -407,6 +454,9 @@ export function DialogCadastroCompra({
       setErroEnvio(null);
       setConfirmarComCompra(null);
       confirmouComCompra.current = false;
+      setIncluirVendidos(false);
+      setVendidosConhecidos({});
+      copiasNaSessao.current = {};
       setAbaAtiva("compra");
       setMostrarPendencias(false);
       setConfirmarSaida(false);
@@ -453,10 +503,11 @@ export function DialogCadastroCompra({
       return;
     }
 
-    // Aparelho que já tem compra (troca no PDV ou compra anterior): confirma antes de duplicar.
-    const comCompra = idsEscolhidos.filter((id) => jaTemCompra(buscarDispositivo(id)));
-    if (comCompra.length > 0 && !confirmouComCompra.current) {
-      setConfirmarComCompra(comCompra.map((id) => paraIdentificada(id).rotulo ?? "Dispositivo"));
+    // Aparelho já vendido (volta ao estoque como cadastro novo) ou que já tem compra
+    // (troca no PDV ou compra anterior): uma só confirmação antes de gravar.
+    const pendente = confirmacaoAntesDeGravar(idsEscolhidos, buscarDispositivo, (id) => paraIdentificada(id).rotulo ?? "Dispositivo");
+    if (pendente && !confirmouComCompra.current) {
+      setConfirmarComCompra(pendente);
       return;
     }
     confirmouComCompra.current = false;
@@ -467,13 +518,38 @@ export function DialogCadastroCompra({
 
     try {
       const { pessoaId, dispositivoId } = idsParaTentativa(dados, criadosNaSessao.current);
+      const valorPago = parseValorMonetarioBR(dados.valor_pago);
+      // Aparelho vendido: a compra vai para um cadastro NOVO (cópia), criado fora do
+      // estoque; o registro vendido e a venda antiga não mudam. Ver aparelhoVendido.ts.
+      const idsTentativa = [dispositivoId, ...adicionaisRef.current].filter((id): id is string => !!id);
+      const unicoNaCompra = idsTentativa.length === 1;
+      const trocados = await trocarVendidosPorCopias(idsTentativa, {
+        ehVendido: (id) => ehAparelhoVendido(buscarDispositivo(id)),
+        copias: copiasNaSessao.current,
+        criarCopia: async (idOriginal) => {
+          const original = buscarDispositivo(idOriginal);
+          if (!original) return null;
+          const copia = montarCopiaAparelhoVendido(original, { valorPago, unicoNaCompra, imeiDaVenda: original.ultima_venda_imei });
+          const criado = await criarDispositivo(copia, { redirecionarOnboarding: false, silencioso: true });
+          if (!criado) console.error("[compra] etapa=copiar aparelho vendido: não criado (ver erro acima)");
+          return criado?.id ?? null;
+        },
+        // Nova tentativa: a cópia (ainda fora do estoque) acompanha o valor pago corrigido.
+        aoReaproveitar: async (idOriginal, idCopia) => {
+          const custo = custoDaCopia(buscarDispositivo(idOriginal)?.custo, { valorPago, unicoNaCompra });
+          const { error } = await supabase.from("dispositivos").update({ custo }).eq("id", idCopia).eq("vendido", true).is("compra_id", null);
+          if (error) throw error;
+        },
+      });
+      const [principal, ...demais] = trocados.ids;
       const dadosCompra: FormularioCompraDispositivo = {
         pessoa_id: pessoaId ?? undefined,
         fornecedor_id: dados.tipo_origem === 'fornecedor' ? dados.fornecedor_id : undefined,
-        dispositivo_id: dispositivoId ?? '',
-        dispositivos_adicionais: adicionaisRef.current.length > 0 ? [...adicionaisRef.current] : undefined,
+        dispositivo_id: principal ?? '',
+        dispositivos_adicionais: demais.length > 0 ? demais : undefined,
+        copias_de_vendidos: trocados.copias.length > 0 ? trocados.copias : undefined,
         data_compra: dados.data_compra,
-        valor_pago: parseValorMonetarioBR(dados.valor_pago),
+        valor_pago: valorPago,
         forma_pagamento: dados.forma_pagamento,
         funcionario_responsavel: dados.funcionario_responsavel,
         unidade: dados.unidade,
@@ -507,6 +583,7 @@ export function DialogCadastroCompra({
       setAssinaturaCliente('');
       setAssinaturaClienteIP('');
       criadosNaSessao.current = {};
+      copiasNaSessao.current = {};
       definirAdicionais([]);
       onOpenChange(false);
     } catch (error) {
@@ -757,6 +834,33 @@ export function DialogCadastroCompra({
                       Novo Dispositivo
                     </Button>
                   </div>
+                  {!dispositivoId && (
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="compra-incluir-vendidos"
+                        className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md border border-input px-3 py-2 text-sm"
+                      >
+                        <span className="min-w-0 break-words">Incluir aparelhos já vendidos</span>
+                        <Switch
+                          id="compra-incluir-vendidos"
+                          checked={incluirVendidos}
+                          onCheckedChange={setIncluirVendidos}
+                          data-testid="compra-incluir-vendidos"
+                        />
+                      </label>
+                      {incluirVendidos && (
+                        <p className="text-xs text-muted-foreground break-words" data-testid="compra-vendidos-estado" aria-live="polite">
+                          {consultaVendidos.isLoading
+                            ? "Carregando aparelhos vendidos..."
+                            : consultaVendidos.isError
+                              ? "Não foi possível carregar os aparelhos vendidos. Desligue e ligue a opção para tentar de novo."
+                              : vendidos.length === 0
+                                ? "Nenhum aparelho vendido encontrado."
+                                : "Os aparelhos vendidos aparecem na lista com a etiqueta \"vendido\"."}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <FormField
                     control={form.control}
                     name="dispositivo_id"
@@ -772,7 +876,7 @@ export function DialogCadastroCompra({
                               valor={field.value ?? ""}
                               onChange={field.onChange}
                               placeholder="Selecione um dispositivo"
-                              placeholderBusca="Buscar por modelo, IMEI ou série..."
+                              placeholderBusca={incluirVendidos ? "Buscar por marca, modelo, IMEI ou série..." : "Buscar por modelo, IMEI ou série..."}
                               disabled={!!dispositivoId}
                               permitirLimpar
                             />
@@ -782,7 +886,11 @@ export function DialogCadastroCompra({
                             onRemover={adicionais.length > 0 && !dispositivoId ? () => removerDaCompra(field.value!) : undefined}
                           />
                         </div>
-                        {jaTemCompra(buscarDispositivo(field.value)) && (
+                        {ehAparelhoVendido(buscarDispositivo(field.value)) ? (
+                          <p className="text-xs text-amber-700 dark:text-amber-400 break-words" data-testid="aviso-aparelho-vendido">
+                            {avisoAparelhoVendido(buscarDispositivo(field.value)?.ultima_venda_data)} Ao salvar, vamos pedir confirmação.
+                          </p>
+                        ) : jaTemCompra(buscarDispositivo(field.value)) && (
                           <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="aviso-ja-tem-compra">
                             Este aparelho já tem uma compra registrada (troca no PDV ou compra anterior). Ao salvar, vamos pedir confirmação para não duplicar.
                           </p>
@@ -1168,30 +1276,42 @@ export function DialogCadastroCompra({
         <AlertDialogContent data-testid="confirmar-ja-tem-compra">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirmarComCompra && confirmarComCompra.length > 1 ? "Estes aparelhos já têm compra" : "Este aparelho já tem compra"}
+              {confirmarComCompra && confirmarComCompra.comCompra.length === 0
+                ? "Aparelho já vendido"
+                : confirmarComCompra && confirmarComCompra.comCompra.length > 1 ? "Estes aparelhos já têm compra" : "Este aparelho já tem compra"}
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="space-y-2">
-                <p>
-                  Já existe uma compra registrada para{" "}
-                  <strong>{confirmarComCompra?.join(", ")}</strong> (troca no PDV ou compra anterior).
-                </p>
-                <p>
-                  Registrar de novo cria uma segunda compra para o mesmo aparelho, que passa a ficar ligado à nova. Confira em Origem de Dispositivos antes de continuar.
-                </p>
+              <div className="space-y-2 break-words">
+                {confirmarComCompra && confirmarComCompra.vendidos.length > 0 && (
+                  <p data-testid="confirmar-vendido">
+                    <strong>{confirmarComCompra.vendidos.join(", ")}</strong> já foi vendido. Ao registrar a compra ele voltará ao estoque como um novo cadastro com os mesmos dados; a venda antiga, o lucro dela e o caixa não mudam.
+                  </p>
+                )}
+                {confirmarComCompra && confirmarComCompra.comCompra.length > 0 && (
+                  <>
+                    <p>
+                      Já existe uma compra registrada para{" "}
+                      <strong>{confirmarComCompra.comCompra.join(", ")}</strong> (troca no PDV ou compra anterior).
+                    </p>
+                    <p>
+                      Registrar de novo cria uma segunda compra para o mesmo aparelho, que passa a ficar ligado à nova. Confira em Origem de Dispositivos antes de continuar.
+                    </p>
+                  </>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogCancel className="h-11">Voltar</AlertDialogCancel>
             <AlertDialogAction
+              className="h-11"
               onClick={() => {
                 confirmouComCompra.current = true;
                 setConfirmarComCompra(null);
                 void form.handleSubmit(handleSubmit, handleInvalido)();
               }}
             >
-              Registrar mesmo assim
+              {confirmarComCompra && confirmarComCompra.comCompra.length === 0 ? "Registrar compra" : "Registrar mesmo assim"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

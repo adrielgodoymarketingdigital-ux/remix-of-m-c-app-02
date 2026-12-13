@@ -21,6 +21,7 @@ import { DialogVisualizacaoCompra } from "@/components/origem/DialogVisualizacao
 import { DialogVendedores } from "@/components/origem/DialogVendedores";
 import { DialogCadastroDispositivo } from "@/components/dispositivos/DialogCadastroDispositivo";
 import { CompraDispositivo, FormularioCompraDispositivo } from "@/types/origem";
+import type { Dispositivo } from "@/types/dispositivo";
 import { gerarReciboLegalPDF, salvarReciboStorage } from "@/lib/gerarReciboLegalPDF";
 import { relogioServidor } from "@/lib/horaBrasilia/relogioServidor";
 import { datasAssinaturaAposCadastro } from "@/lib/origem/datasReciboLegal";
@@ -230,7 +231,13 @@ export default function OrigemDispositivos() {
     try {
       if (gerarPDF && dados.pessoa_id) {
         const pessoa = pessoas.find(p => p.id === dados.pessoa_id);
-        const dispositivo = dispositivos.find(d => d.id === dados.dispositivo_id);
+        // Aparelho criado no diálogo (ex.: cópia de aparelho já vendido) ainda não está
+        // na lista desta página: lê do banco para o termo sair com os dados dele.
+        let dispositivo = dispositivos.find(d => d.id === dados.dispositivo_id);
+        if (!dispositivo && dados.dispositivo_id) {
+          const { data: lido } = await supabase.from("dispositivos").select("*").eq("id", dados.dispositivo_id).maybeSingle();
+          dispositivo = (lido as Dispositivo | null) ?? undefined;
+        }
         if (pessoa && dispositivo && config) {
           toast.loading("Gerando recibo de compra...");
 
