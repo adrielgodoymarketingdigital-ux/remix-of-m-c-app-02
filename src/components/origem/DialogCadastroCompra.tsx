@@ -529,16 +529,24 @@ export function DialogCadastroCompra({
         criarCopia: async (idOriginal) => {
           const original = buscarDispositivo(idOriginal);
           if (!original) return null;
-          const copia = montarCopiaAparelhoVendido(original, { valorPago, unicoNaCompra, imeiDaVenda: original.ultima_venda_imei });
+          const copia = montarCopiaAparelhoVendido(original, { valorPago, unicoNaCompra, imeiDaVenda: original.ultima_venda_imei, agoraISO: new Date().toISOString() });
           const criado = await criarDispositivo(copia, { redirecionarOnboarding: false, silencioso: true });
           if (!criado) console.error("[compra] etapa=copiar aparelho vendido: não criado (ver erro acima)");
           return criado?.id ?? null;
         },
         // Nova tentativa: a cópia (ainda fora do estoque) acompanha o valor pago corrigido.
+        // Se ela sumiu (apagada da lixeira no meio), cria outra.
         aoReaproveitar: async (idOriginal, idCopia) => {
           const custo = custoDaCopia(buscarDispositivo(idOriginal)?.custo, { valorPago, unicoNaCompra });
-          const { error } = await supabase.from("dispositivos").update({ custo }).eq("id", idCopia).eq("vendido", true).is("compra_id", null);
+          const { data, error } = await supabase
+            .from("dispositivos")
+            .update({ custo })
+            .eq("id", idCopia)
+            .eq("vendido", true)
+            .is("compra_id", null)
+            .select("id");
           if (error) throw error;
+          return (data ?? []).length > 0;
         },
       });
       const [principal, ...demais] = trocados.ids;

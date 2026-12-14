@@ -27,6 +27,7 @@ import { dispositivosDisponiveisParaCompra, filtrarDispositivos } from "../../sr
 import { bancoFalso } from "./bancoFalso.ts";
 
 const DONO = "dono-a";
+const AGORA = "2026-12-14T12:00:00.000Z";
 const OUTRO_DONO = "dono-b";
 const MATRIZ = "empresa-matriz-a";
 const FILIAL = "empresa-filial-a";
@@ -205,23 +206,24 @@ Deno.test("diálogo: confirmação acontece ANTES de criar a cópia ou gravar (o
 
 Deno.test("cópia: nasce fora do estoque, sem lucro (coluna gerada), sem compra, com o IMEI da venda", () => {
   const original = aparelho("v1", { vendido: true, quantidade: 0, imei2: "352", numero_serie: "SN1", compra_id: "compra-antiga", checklist: { entrada: { tela: true } } });
-  const c = montarCopiaAparelhoVendido(original, { valorPago: 800, unicoNaCompra: true, imeiDaVenda: "359" }) as Record<string, unknown>;
+  const c = montarCopiaAparelhoVendido(original, { valorPago: 800, unicoNaCompra: true, imeiDaVenda: "359", agoraISO: AGORA }) as Record<string, unknown>;
   assertEquals(c.vendido, true);
   assertEquals(c.quantidade, 0);
+  assertEquals(c.deleted_at, AGORA); // nasce na lixeira
   assertEquals(c.custo, 800);
   assertEquals(c.preco, 1500);
   assertEquals(c.imei, "359");
   assertEquals(c.imei2, "352");
   assertEquals(c.numero_serie, "SN1");
   assertEquals(c.empresa_id, MATRIZ);
-  for (const campo of ["id", "lucro", "compra_id", "checklist", "user_id", "deleted_at", "fornecedor_id", "origem_tipo", "dispositivo_imeis", "imeis"]) {
+  for (const campo of ["id", "lucro", "compra_id", "checklist", "user_id", "fornecedor_id", "origem_tipo", "dispositivo_imeis", "imeis"]) {
     assert(!(campo in c), `não pode levar ${campo}`);
   }
 });
 
 Deno.test("cópia: cadastro com vários IMEIs não leva IMEI 2/série; vários aparelhos na compra mantêm o custo antigo", () => {
   const original = aparelho("v1", { vendido: true, imei2: "352", numero_serie: "SN1", dispositivo_imeis: [{ imei: "1" }, { imei: "2" }] });
-  const c = montarCopiaAparelhoVendido(original, { valorPago: 3000, unicoNaCompra: false });
+  const c = montarCopiaAparelhoVendido(original, { valorPago: 3000, unicoNaCompra: false, agoraISO: AGORA });
   assertEquals(c.imei2, null);
   assertEquals(c.numero_serie, null);
   assertEquals(c.custo, 1000);
@@ -249,7 +251,7 @@ async function registrar(banco: ReturnType<typeof bancoFalso>, copias: Record<st
     ehVendido: (id) => ehAparelhoVendido(banco.tabelas.dispositivos.find((d) => d.id === id) as { vendido: boolean }),
     copias,
     criarCopia: async () => {
-      const dados = montarCopiaAparelhoVendido(original as never, { valorPago, unicoNaCompra: true, imeiDaVenda: "359" });
+      const dados = montarCopiaAparelhoVendido(original as never, { valorPago, unicoNaCompra: true, imeiDaVenda: "359", agoraISO: AGORA });
       const { data, error } = await banco.client.from("dispositivos").insert([{ ...dados, user_id: DONO }]).select().single();
       if (error) return null;
       return (data as { id: string }).id;
@@ -283,6 +285,7 @@ Deno.test("recompra: cópia entra no estoque ligada à nova compra; venda, apare
   assertEquals(copia.compra_id, r.compra.id);
   assertEquals(copia.vendido, false);
   assertEquals(copia.quantidade, 1);
+  assertEquals(copia.deleted_at, null); // saiu da lixeira junto com o compra_id
   assertEquals(copia.custo, 800);
   assertEquals(estoque(banco), [copia.id]);
   const nova = banco.tabelas.compras_dispositivos.find((c) => c.id === r.compra.id)!;
@@ -314,7 +317,7 @@ Deno.test("falha no meio (insert da compra): cópia fica FORA do estoque, sem co
   const copiaId = copias.v1;
   assert(copiaId);
   const copia = banco.tabelas.dispositivos.find((d) => d.id === copiaId)!;
-  assertEquals([copia.vendido, copia.quantidade, copia.compra_id ?? null], [true, 0, null]);
+  assertEquals([copia.vendido, copia.quantidade, copia.compra_id ?? null, copia.deleted_at], [true, 0, null, AGORA]);
   assertEquals(banco.tabelas.dispositivos[0].vendido, true); // antigo continua vendido
 
   falharCompra = false;
@@ -369,4 +372,83 @@ Deno.test("reaproveitar cópia chama aoReaproveitar (custo acompanha o valor cor
   assertEquals(r, { ids: ["copia-1", "e1"], copias: ["copia-1"] });
   assertEquals(criadas, 0);
   assertEquals(reaproveitadas, ["v1->copia-1"]);
+});
+
+// ── 7. Cópia órfã fora da busca de vendidos (revisão de 2026-12-14) ─────────────
+
+/**
+ * Cenário: aparelho vendido de verdade (venda ativa), vendido com venda só
+ * cancelada sem devolver ao estoque, vendido cujas vendas foram apagadas em
+ * "Começar do zero" (sem linha em vendas) e uma cópia órfã criada como o
+ * diálogo cria (compra falhou e a pessoa saiu).
+ */
+function bancoComOrfa() {
+  const orfa = {
+    ...montarCopiaAparelhoVendido(aparelho("v-real", { vendido: true, quantidade: 0 }) as never, { valorPago: 800, unicoNaCompra: true, agoraISO: AGORA }),
+    id: "copia-orfa",
+    user_id: DONO,
+    compra_id: null,
+    created_at: "2026-12-14T12:00:00Z",
+  };
+  return bancoFalso({
+    // A órfã vem primeiro (é a mais recente): sem o corte no banco ela tomaria uma vaga do limite.
+    dispositivos: [
+      orfa,
+      aparelho("v-real", { vendido: true, quantidade: 0 }),
+      aparelho("v-cancelada", { vendido: true, quantidade: 0 }),
+      aparelho("v-zerado", { vendido: true, quantidade: 0 }),
+    ],
+    vendas: [
+      { id: "venda-real", user_id: DONO, dispositivo_id: "v-real", data: "2026-12-05T14:00:00Z", cancelada: false, deleted_at: null },
+      { id: "venda-canc", user_id: DONO, dispositivo_id: "v-cancelada", data: "2026-12-06T14:00:00Z", cancelada: true, deleted_at: null },
+    ],
+  });
+}
+
+Deno.test("cópia órfã NÃO aparece na busca de vendidos (cortada no banco)", async () => {
+  const { client, chamadas } = bancoComOrfa();
+  const lista = await buscarAparelhosVendidosCore(client, { userId: DONO, empresaFiltro: null });
+  assert(!lista.some((d) => d.id === "copia-orfa"));
+  // O corte é no próprio select de dispositivos (antes do limite), não depois.
+  const sel = chamadas.find((c) => c.tabela === "dispositivos" && c.op === "select")!;
+  assert(sel.filtros.includes("deleted_at is null") && sel.filtros.includes("vendido=true"));
+});
+
+Deno.test("órfã não gasta o limite de 1000: com limite 3 vêm os 3 vendidos de verdade", async () => {
+  const { client } = bancoComOrfa();
+  const lista = await buscarAparelhosVendidosCore(client, { userId: DONO, empresaFiltro: null, limite: 3 });
+  assertEquals(lista.map((d) => d.id).sort(), ["v-cancelada", "v-real", "v-zerado"]);
+});
+
+Deno.test("vendido de verdade continua: com venda ativa, com venda cancelada sem estorno e sem linha em vendas", async () => {
+  const { client } = bancoComOrfa();
+  const lista = await buscarAparelhosVendidosCore(client, { userId: DONO, empresaFiltro: null });
+  const porId = new Map(lista.map((d) => [d.id, d]));
+  assertEquals(porId.get("v-real")?.ultima_venda_data, "2026-12-05T14:00:00Z");
+  // Venda cancelada não conta como "última venda", mas o aparelho segue vendido e aparece.
+  assertEquals(porId.get("v-cancelada")?.ultima_venda_data, null);
+  // "Começar do zero" apagou as vendas: aparece com a etiqueta sem data.
+  assertEquals(porId.get("v-zerado")?.ultima_venda_data, null);
+  assertEquals(etiquetaVendido(porId.get("v-zerado")?.ultima_venda_data), "vendido");
+});
+
+Deno.test("cópia apagada da lixeira no meio da sessão: a nova tentativa cria outra em vez de gravar compra com id inexistente", async () => {
+  const copias: Record<string, string> = { v1: "copia-apagada" };
+  let criadas = 0;
+  const r = await trocarVendidosPorCopias(["v1"], {
+    ehVendido: () => true,
+    copias,
+    criarCopia: () => { criadas++; return Promise.resolve("copia-nova"); },
+    aoReaproveitar: () => Promise.resolve(false),
+  });
+  assertEquals(r.ids, ["copia-nova"]);
+  assertEquals(criadas, 1);
+  assertEquals(copias, { v1: "copia-nova" });
+});
+
+Deno.test("diálogo: aoReaproveitar só mexe na própria cópia ainda sem compra e devolve se ela existe", async () => {
+  const fonte = await Deno.readTextFile(new URL("../../src/components/origem/DialogCadastroCompra.tsx", import.meta.url));
+  const trecho = fonte.slice(fonte.indexOf("aoReaproveitar: async"), fonte.indexOf("return (data ?? []).length > 0;"));
+  assert(trecho.includes('.eq("id", idCopia)') && trecho.includes('.eq("vendido", true)') && trecho.includes('.is("compra_id", null)'));
+  assert(!trecho.includes("delete"));
 });

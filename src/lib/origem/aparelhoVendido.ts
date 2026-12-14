@@ -12,11 +12,18 @@
  * Então a compra cria um registro NOVO, cópia dos dados do aparelho, e o
  * antigo fica intocado (vendido, com a venda, o IMEI vendido e o custo dela).
  *
- * Sem estado pela metade: a cópia nasce FORA do estoque (vendido = true,
- * quantidade 0, sem venda — não aparece em Estoque nem em Vendidos, que é
- * listado pelas vendas) e só entra no estoque no mesmo update que grava o
- * compra_id, depois de a compra existir. Se a compra falhar, a cópia fica
- * guardada na sessão do diálogo e é reaproveitada na nova tentativa.
+ * Sem estado pela metade: a cópia nasce FORA do estoque e NA LIXEIRA
+ * (vendido = true, quantidade 0, deleted_at preenchido) e só sai da lixeira e
+ * entra no estoque no mesmo update que grava o compra_id, depois de a compra
+ * existir. Se a compra falhar, a cópia fica guardada na sessão do diálogo e é
+ * reaproveitada na nova tentativa.
+ *
+ * Por que na lixeira: uma cópia abandonada (compra falhou e a pessoa saiu) não
+ * pode aparecer na busca "Incluir aparelhos já vendidos" (recompra de cópia de
+ * cópia). Pelo conteúdo ela é igual a um vendido legítimo cujas vendas foram
+ * apagadas em "Começar do zero" (vendido = true, quantidade 0, sem linha em
+ * vendas), então não dá para separar depois; a marca tem de nascer com ela.
+ * A busca já corta deleted_at no banco, antes do limite.
  */
 
 /** Campos do aparelho lidos para a cópia (subconjunto de dispositivos). */
@@ -139,11 +146,12 @@ export function opcoesComVendidos<T extends { id: string; deleted_at?: string | 
  * para saber de qual unidade eram).
  * Custo: o valor pago quando ele é o único aparelho da compra; senão o custo
  * antigo (o usuário confere depois em Dispositivos). Ver custoDaCopia.
- * Nasce fora do estoque (vendido = true, quantidade 0): ver o topo do arquivo.
+ * Nasce fora do estoque e na lixeira (vendido = true, quantidade 0,
+ * deleted_at = agora): ver o topo do arquivo.
  */
 export function montarCopiaAparelhoVendido(
   original: AparelhoOriginal,
-  ctx: { valorPago: number | null; unicoNaCompra: boolean; imeiDaVenda?: string | null },
+  ctx: { valorPago: number | null; unicoNaCompra: boolean; imeiDaVenda?: string | null; agoraISO: string },
 ) {
   const imeisDoCadastro = original.dispositivo_imeis ?? [];
   const variasUnidades = imeisDoCadastro.length > 1;
@@ -176,6 +184,7 @@ export function montarCopiaAparelhoVendido(
     // Fora do estoque até a compra gravar (ver ativacaoDaCopia).
     vendido: true,
     quantidade: 0,
+    deleted_at: ctx.agoraISO,
   };
 }
 
@@ -185,8 +194,8 @@ export function custoDaCopia(custoAntigo: number | null | undefined, ctx: { valo
 }
 
 /** Update que põe a cópia no estoque, no mesmo comando que liga à compra. */
-export function ativacaoDaCopia(compraId: string): { compra_id: string; vendido: false; quantidade: 1 } {
-  return { compra_id: compraId, vendido: false, quantidade: 1 };
+export function ativacaoDaCopia(compraId: string): { compra_id: string; vendido: false; quantidade: 1; deleted_at: null } {
+  return { compra_id: compraId, vendido: false, quantidade: 1, deleted_at: null };
 }
 
 /**
@@ -202,8 +211,12 @@ export async function trocarVendidosPorCopias(
     ehVendido: (id: string) => boolean;
     copias: Record<string, string>;
     criarCopia: (idOriginal: string) => Promise<string | null>;
-    /** Cópia de tentativa anterior reaproveitada (ex.: acertar o custo se o valor pago mudou). Erro LANÇA. */
-    aoReaproveitar?: (idOriginal: string, idCopia: string) => Promise<void>;
+    /**
+     * Cópia de tentativa anterior reaproveitada (ex.: acertar o custo se o valor
+     * pago mudou). Erro LANÇA. Devolver false = a cópia não existe mais (ex.:
+     * apagada da lixeira no meio): cria outra.
+     */
+    aoReaproveitar?: (idOriginal: string, idCopia: string) => Promise<boolean | void>;
   },
 ): Promise<{ ids: string[]; copias: string[] }> {
   const resultado: string[] = [];
@@ -213,14 +226,16 @@ export async function trocarVendidosPorCopias(
       resultado.push(id);
       continue;
     }
-    let copia = ctx.copias[id];
+    let copia: string | undefined = ctx.copias[id];
+    if (copia && ctx.aoReaproveitar && (await ctx.aoReaproveitar(id, copia)) === false) {
+      delete ctx.copias[id];
+      copia = undefined;
+    }
     if (!copia) {
       const nova = await ctx.criarCopia(id);
       if (!nova) throw new Error("Não foi possível criar o novo cadastro do aparelho vendido.");
       ctx.copias[id] = nova;
       copia = nova;
-    } else if (ctx.aoReaproveitar) {
-      await ctx.aoReaproveitar(id, copia);
     }
     resultado.push(copia);
     copias.push(copia);

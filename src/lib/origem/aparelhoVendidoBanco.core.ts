@@ -39,6 +39,12 @@ export type AparelhoVendidoComVenda<T> = T & { ultima_venda_data: string | null;
 /**
  * Aparelhos vendidos do dono (não excluídos), na loja do filtro, com a data e
  * o IMEI da última venda ativa. Erro do banco LANÇA.
+ *
+ * Critério: vendido = true e fora da lixeira, SEM exigir linha em vendas:
+ * aparelho cujas vendas foram apagadas em "Começar do zero" e aparelho de
+ * venda cancelada sem devolver ao estoque continuam vendidos sem venda ativa
+ * e precisam aparecer. A cópia de recompra não aparece porque nasce na
+ * lixeira (montarCopiaAparelhoVendido) — o corte é feito no banco, antes do limite.
  */
 export async function buscarAparelhosVendidosCore<T extends AparelhoOriginal>(
   client: ClienteBancoLike,
@@ -83,7 +89,7 @@ export type ResultadoGravacaoCompra<C> =
   | { ok: false; erro: unknown; etapa: "criar compra" };
 
 export const AVISO_COPIA_FORA_DO_ESTOQUE =
-  "Compra registrada, mas o aparelho ainda não entrou no estoque. Abra Dispositivos e confira; se não aparecer, fale com o suporte.";
+  "Compra registrada, mas o aparelho ainda não entrou no estoque (ficou na lixeira de Dispositivos). Fale com o suporte para ajustar.";
 
 /**
  * Insere a compra e liga os aparelhos a ela. A cópia de aparelho vendido só
