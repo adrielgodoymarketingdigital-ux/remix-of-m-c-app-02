@@ -498,10 +498,11 @@ export function DialogReciboPDV({
                 <span>Nome:</span>
                 <span>{dados.cliente.nome}</span>
               </div>
-              {dados.cliente.cpf && (
+              {/* CPF ou, sem CPF, o CNPJ (cliente cadastrado como empresa). */}
+              {(dados.cliente.cpf || dados.cliente.cnpj) && (
                 <div className="recibo-info" style={{ display: 'flex', justifyContent: 'space-between', margin: '5px 0' }}>
-                  <span>CPF:</span>
-                  <span>{formatarDocumento(dados.cliente.cpf)}</span>
+                  <span>{dados.cliente.cpf ? "CPF:" : "CNPJ:"}</span>
+                  <span>{formatarDocumento(dados.cliente.cpf || dados.cliente.cnpj)}</span>
                 </div>
               )}
               {dados.cliente.telefone && (
