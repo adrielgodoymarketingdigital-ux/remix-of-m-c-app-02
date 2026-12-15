@@ -1244,6 +1244,7 @@ const PDV = () => {
                     nome: dados.nome,
                     telefone: dados.telefone || undefined,
                     cpf: dados.cpf || undefined,
+                    cnpj: dados.cnpj || undefined,
                     endereco: dados.endereco || undefined,
                   });
                   return cliente;

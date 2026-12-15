@@ -7,11 +7,23 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Check, Plus, X, User, Phone, FileText, MapPin } from "lucide-react";
 import { Cliente } from "@/types/cliente";
+import { documentoParaColunas, mascararDocumento } from "@/lib/clientes/dadosCliente";
+import { documentoExibicaoPDV, filtrarClientesPDV } from "@/lib/pdv/clientePDV";
 
+/** Campos do formulário: "CPF / CNPJ" é um campo único, como em Clientes e na OS. */
 interface FormularioNovoCliente {
   nome: string;
   telefone: string;
+  documento: string;
+  endereco: string;
+}
+
+/** O que o PDV recebe para gravar: o documento já separado nas colunas cpf/cnpj. */
+export interface DadosNovoClientePDV {
+  nome: string;
+  telefone: string;
   cpf: string;
+  cnpj: string;
   endereco: string;
 }
 
@@ -19,7 +31,7 @@ interface SelecionadorClienteProps {
   clientes: Cliente[];
   clienteSelecionado: Cliente | null;
   onClienteChange: (cliente: Cliente | null) => void;
-  onCriarCliente: (dados: FormularioNovoCliente) => Promise<Cliente | null>;
+  onCriarCliente: (dados: DadosNovoClientePDV) => Promise<Cliente | null>;
 }
 
 export const SelecionadorCliente = ({
@@ -37,20 +49,12 @@ export const SelecionadorCliente = ({
   const [dadosNovoCliente, setDadosNovoCliente] = useState<FormularioNovoCliente>({
     nome: "",
     telefone: "",
-    cpf: "",
+    documento: "",
     endereco: "",
   });
 
-  const clientesFiltrados = useMemo(() => {
-    if (!termoBusca.trim()) return [];
-    const termo = termoBusca.toLowerCase();
-    return clientes.filter(
-      (c) =>
-        c.nome.toLowerCase().includes(termo) ||
-        c.cpf?.includes(termo) ||
-        c.telefone?.includes(termo)
-    ).slice(0, 5);
-  }, [clientes, termoBusca]);
+  // Nome, telefone, CPF ou CNPJ (documento com ou sem máscara); até 5 sugestões.
+  const clientesFiltrados = useMemo(() => filtrarClientesPDV(clientes, termoBusca), [clientes, termoBusca]);
 
   const handleSelecionarCliente = (cliente: Cliente) => {
     onClienteChange(cliente);
@@ -65,7 +69,7 @@ export const SelecionadorCliente = ({
     setDadosNovoCliente({
       nome: termoBusca,
       telefone: "",
-      cpf: "",
+      documento: "",
       endereco: "",
     });
   };
@@ -75,7 +79,7 @@ export const SelecionadorCliente = ({
     setDadosNovoCliente({
       nome: "",
       telefone: "",
-      cpf: "",
+      documento: "",
       endereco: "",
     });
   };
@@ -85,10 +89,13 @@ export const SelecionadorCliente = ({
     
     setSalvando(true);
     try {
+      // Mesma regra de Clientes: até 11 dígitos vai para cpf, acima disso para cnpj.
+      const { cpf, cnpj } = documentoParaColunas(dadosNovoCliente.documento);
       const novoCliente = await onCriarCliente({
         nome: dadosNovoCliente.nome,
         telefone: dadosNovoCliente.telefone || "",
-        cpf: dadosNovoCliente.cpf || "",
+        cpf,
+        cnpj,
         endereco: dadosNovoCliente.endereco || "",
       });
       
@@ -99,7 +106,7 @@ export const SelecionadorCliente = ({
         setDadosNovoCliente({
           nome: "",
           telefone: "",
-          cpf: "",
+          documento: "",
           endereco: "",
         });
       }
@@ -188,7 +195,7 @@ export const SelecionadorCliente = ({
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{cliente.nome}</p>
                         <p className="text-xs text-muted-foreground truncate">
-                          {[cliente.telefone, cliente.cpf].filter(Boolean).join(" • ")}
+                          {[cliente.telefone, documentoExibicaoPDV(cliente)].filter(Boolean).join(" • ")}
                         </p>
                       </div>
                     </button>
@@ -252,6 +259,7 @@ export const SelecionadorCliente = ({
               </Label>
               <Input
                 id="novo-nome"
+                className="h-11 sm:h-10"
                 placeholder={t("cliente.nomePlaceholder")}
                 value={dadosNovoCliente.nome}
                 onChange={(e) =>
@@ -268,6 +276,7 @@ export const SelecionadorCliente = ({
               </Label>
               <Input
                 id="novo-telefone"
+                className="h-11 sm:h-10"
                 placeholder={t("cliente.telefonePlaceholder")}
                 value={dadosNovoCliente.telefone}
                 onChange={(e) =>
@@ -284,12 +293,15 @@ export const SelecionadorCliente = ({
               </Label>
               <Input
                 id="novo-cpf"
+                className="h-11 sm:h-10"
                 placeholder={t("cliente.documentoPlaceholder")}
-                value={dadosNovoCliente.cpf}
+                value={dadosNovoCliente.documento}
                 onChange={(e) =>
-                  setDadosNovoCliente({ ...dadosNovoCliente, cpf: e.target.value })
+                  setDadosNovoCliente({ ...dadosNovoCliente, documento: mascararDocumento(e.target.value) })
                 }
-                maxLength={14}
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={18}
               />
             </div>
             
@@ -300,6 +312,7 @@ export const SelecionadorCliente = ({
               </Label>
               <Input
                 id="novo-endereco"
+                className="h-11 sm:h-10"
                 placeholder={t("cliente.enderecoPlaceholder")}
                 value={dadosNovoCliente.endereco}
                 onChange={(e) =>
