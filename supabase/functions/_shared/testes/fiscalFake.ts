@@ -1,0 +1,108 @@
+// Fakes comuns aos testes das Edge Functions fiscais da etapa 3: tokens, admin,
+// provedor (emissor) roteirizado e chave mestra de teste. Valores FALSOS.
+import type { DependenciasFiscais } from "../fiscal/acesso.ts";
+import { cifrar, importarChaveMestra } from "../fiscal/cifra.ts";
+import type { ArquivoCertificado, DadosEmpresa, EmpresaCriada, EstadoEmpresa, ProvedorFiscal } from "../fiscal/provedor.ts";
+import { bancoFake } from "./bancoFake.ts";
+
+export const ADMIN = "11111111-1111-1111-1111-111111111111";
+export const LOJISTA = "22222222-2222-2222-2222-222222222222";
+export const TOKENS: Record<string, string> = { "token-admin": ADMIN, "token-lojista": LOJISTA };
+export const CONFIG_ID = "cfg-matriz";
+export const CHAVE_EMPRESA_FALSA = "chave-empresa-falsa-0000";
+/** 32 bytes fixos em base64: só para testes. */
+export const CHAVE_MESTRA_TESTE = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => 255 - i)));
+
+export type Linha = Record<string, unknown>;
+
+export const configMatriz = (extra: Linha = {}): Linha => ({
+  id: CONFIG_ID,
+  user_id: ADMIN,
+  empresa_id: null,
+  ambiente: "homologacao",
+  ativo: false,
+  regime_tributario: "simples_nacional",
+  cnae: "9511800",
+  codigo_ibge_municipio: "3550308",
+  spedy_company_id: null,
+  certificado_validade: null,
+  certificado_status: null,
+  ...extra,
+});
+
+export const lojaMatriz = (extra: Linha = {}): Linha => ({
+  id: "loja-1",
+  user_id: ADMIN,
+  empresa_id: null,
+  nome_loja: "Loja Teste",
+  razao_social: "Loja Teste Ltda",
+  cnpj: "12.345.678/0001-90",
+  estado: "SP",
+  logradouro: "Rua Exemplo",
+  numero: "1",
+  bairro: "Centro",
+  cep: "01000-000",
+  created_at: "2026-01-01T00:00:00Z",
+  ...extra,
+});
+
+export async function segredoCifrado(chave = CHAVE_EMPRESA_FALSA, configId = CONFIG_ID): Promise<string> {
+  return await cifrar(chave, await importarChaveMestra(CHAVE_MESTRA_TESTE), configId);
+}
+
+type Resposta<T> = T | Error | (() => T | Promise<T>);
+
+export function provedorFake(roteiro: {
+  criar?: Resposta<EmpresaCriada>;
+  certificado?: Resposta<void>;
+  ler?: Resposta<EstadoEmpresa>;
+} = {}) {
+  const chamadas: { metodo: string; args: unknown[] }[] = [];
+  const responder = async <T>(r: Resposta<T> | undefined, padrao: T): Promise<T> => {
+    if (r instanceof Error) throw r;
+    if (typeof r === "function") return await (r as () => T | Promise<T>)();
+    return r ?? padrao;
+  };
+  const provedor: ProvedorFiscal = {
+    criarEmpresa: (d: DadosEmpresa) => {
+      chamadas.push({ metodo: "criarEmpresa", args: [d] });
+      return responder(roteiro.criar, { id: "emp-falsa-1", apiKey: CHAVE_EMPRESA_FALSA });
+    },
+    enviarCertificado: (id: string, chave: string, arq: ArquivoCertificado, senha: string) => {
+      chamadas.push({ metodo: "enviarCertificado", args: [id, chave, arq, senha] });
+      return responder(roteiro.certificado, undefined);
+    },
+    lerEmpresa: (id: string, chave: string) => {
+      chamadas.push({ metodo: "lerEmpresa", args: [id, chave] });
+      return responder(roteiro.ler, { certificado: { validade: "2027-03-09", ativo: true, documentoTitular: "12345678000190" } });
+    },
+  };
+  return { provedor, chamadas };
+}
+
+/** Monta dependências com banco/provedor/log falsos; devolve também o que foi registrado. */
+export function montarDeps(
+  tabelas: Record<string, Linha[]>,
+  provedor: ProvedorFiscal,
+  extra: Partial<DependenciasFiscais> = {},
+) {
+  const logs: string[] = [];
+  const deps: DependenciasFiscais = {
+    usuarioDoToken: (t) => Promise.resolve(TOKENS[t] ?? null),
+    ehAdmin: (id) => Promise.resolve(id === ADMIN),
+    db: bancoFake(tabelas),
+    provedor,
+    chaveMestra: () => importarChaveMestra(CHAVE_MESTRA_TESTE),
+    hoje: () => "2026-12-16",
+    log: (passo, detalhes) => logs.push(`${passo} ${JSON.stringify(detalhes ?? {})}`),
+    ...extra,
+  };
+  return { deps, logs };
+}
+
+export const postJson = (token?: string, corpo: unknown = {}) =>
+  new Request("http://local/fiscal", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(corpo),
+  });

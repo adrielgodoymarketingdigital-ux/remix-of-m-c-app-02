@@ -39,6 +39,15 @@ verify_jwt = false
 [functions.fiscal-config-salvar]
 verify_jwt = true
 
+[functions.fiscal-empresa-criar]
+verify_jwt = true
+
+[functions.fiscal-certificado-enviar]
+verify_jwt = true
+
+[functions.fiscal-status-sincronizar]
+verify_jwt = true
+
 [functions.zerar-dados-storage]
 verify_jwt = true
 

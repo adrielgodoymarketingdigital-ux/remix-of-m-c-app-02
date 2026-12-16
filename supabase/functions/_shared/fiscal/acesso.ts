@@ -1,0 +1,129 @@
+// Partes comuns de fiscal-empresa-criar, fiscal-certificado-enviar e
+// fiscal-status-sincronizar (etapa 3). Mesma autenticação do fiscal-config-salvar:
+// user_id SEMPRE do token, has_role admin conferido no servidor, só a matriz
+// (empresa_id nulo) e só homologação.
+import { corsHeaders } from "../cors.ts";
+import { decifrar, ErroCifra, pareceCifrado } from "./cifra.ts";
+import type { ProvedorFiscal } from "./provedor.ts";
+
+export interface DependenciasFiscais {
+  /** user_id dono do JWT, ou null se o token não vale. */
+  usuarioDoToken: (token: string) => Promise<string | null>;
+  /** has_role(user_id, 'admin'), conferido no servidor. */
+  ehAdmin: (userId: string) => Promise<boolean>;
+  /** Cliente service role (ou o bancoFake dos testes). */
+  // deno-lint-ignore no-explicit-any
+  db: { from: (tabela: string) => any };
+  provedor: ProvedorFiscal;
+  /** Chave mestra do secret FISCAL_CIPHER_KEY; lança ErroCifra se faltar/for inválida. */
+  chaveMestra: () => Promise<CryptoKey>;
+  /** YYYY-MM-DD de Brasília (injetável nos testes). */
+  hoje?: () => string;
+  log?: (passo: string, detalhes?: Record<string, unknown>) => void;
+}
+
+export type Linha = Record<string, unknown>;
+
+export const json = (corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+/** Prefixo da reserva gravada em fiscal_segredos.api_key_cifrada enquanto a empresa é criada. */
+export const PREFIXO_RESERVA = "reserva:";
+
+export const MSG = {
+  semConfig: "Salve os dados fiscais da loja antes de conectar ao emissor.",
+  soHomologacao: "Nesta fase a conexão com o emissor só é permitida em homologação.",
+  naoConectado: "A loja ainda não está conectada ao emissor. Clique em Conectar primeiro.",
+  chaveAusente:
+    "A conexão com o emissor está incompleta (a chave de acesso não está salva). Precisa de intervenção do suporte.",
+  cifraServidor: "A proteção de dados fiscais não está configurada no servidor. Fale com o suporte.",
+  chaveIlegivel: "Não foi possível abrir a chave de acesso guardada. Precisa de intervenção do suporte.",
+  interno: "Não foi possível concluir agora. Tente de novo em instantes.",
+} as const;
+
+export class RespostaPronta extends Error {
+  constructor(public readonly resposta: Response) {
+    super("resposta pronta");
+  }
+}
+
+/** OPTIONS/método/token/admin. Devolve o userId ou lança RespostaPronta. */
+export async function autenticarAdmin(req: Request, deps: DependenciasFiscais): Promise<string> {
+  if (req.method !== "POST") throw new RespostaPronta(json({ error: "Método não permitido" }, 405));
+  const auth = req.headers.get("Authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) throw new RespostaPronta(json({ error: "Não autorizado" }, 401));
+  const userId = await deps.usuarioDoToken(token);
+  if (!userId) throw new RespostaPronta(json({ error: "Não autorizado" }, 401));
+  if (!(await deps.ehAdmin(userId))) throw new RespostaPronta(json({ error: "Acesso negado" }, 403));
+  return userId;
+}
+
+/** fiscal_config da matriz em homologação. Lança RespostaPronta se faltar ou não for homologação. */
+export async function lerMatrizHomologacao(deps: DependenciasFiscais, userId: string): Promise<Linha> {
+  const r = await deps.db.from("fiscal_config").select("*").eq("user_id", userId).is("empresa_id", null).maybeSingle();
+  if (r.error) throw new Error(r.error.message);
+  if (!r.data) throw new RespostaPronta(json({ error: MSG.semConfig }, 400));
+  // Trava de código (não só de tela): nada fora de homologação nesta fase.
+  if (r.data.ambiente !== "homologacao") throw new RespostaPronta(json({ error: MSG.soHomologacao }, 403));
+  return r.data as Linha;
+}
+
+export async function lerSegredo(deps: DependenciasFiscais, configId: string): Promise<Linha | null> {
+  const r = await deps.db.from("fiscal_segredos").select("*").eq("config_id", configId).maybeSingle();
+  if (r.error) throw new Error(r.error.message);
+  return (r.data as Linha | null) ?? null;
+}
+
+/** Chave da própria empresa, decifrada só em memória. Exige empresa conectada. */
+export async function chaveDaEmpresa(deps: DependenciasFiscais, config: Linha): Promise<string> {
+  if (!config.spedy_company_id) throw new RespostaPronta(json({ error: MSG.naoConectado }, 409));
+  const segredo = await lerSegredo(deps, String(config.id));
+  const cifrada = segredo?.api_key_cifrada;
+  if (!pareceCifrado(cifrada as string)) throw new RespostaPronta(json({ error: MSG.chaveAusente }, 409));
+  let chave: CryptoKey;
+  try {
+    chave = await deps.chaveMestra();
+  } catch (err) {
+    if (err instanceof ErroCifra) throw new RespostaPronta(json({ error: MSG.cifraServidor }, 500));
+    throw err;
+  }
+  try {
+    return await decifrar(cifrada as string, chave, String(config.id));
+  } catch (err) {
+    if (err instanceof ErroCifra) throw new RespostaPronta(json({ error: MSG.chaveIlegivel }, 500));
+    throw err;
+  }
+}
+
+/** Só os campos de estado que a tela precisa (fiscal_config não tem segredo, mas é bom ser explícito). */
+export const estadoDaConfig = (c: Linha) => ({
+  id: c.id,
+  ambiente: c.ambiente,
+  spedy_company_id: c.spedy_company_id ?? null,
+  certificado_validade: c.certificado_validade ?? null,
+  certificado_status: c.certificado_status ?? null,
+});
+
+export const hojeBrasilia = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+/** Envolve o handler: OPTIONS, RespostaPronta e erro inesperado (500 genérico, log sem detalhe sensível). */
+export function comTratamento(
+  nome: string,
+  deps: DependenciasFiscais,
+  fluxo: (req: Request) => Promise<Response>,
+): (req: Request) => Promise<Response> {
+  const log = deps.log ?? (() => {});
+  return async (req) => {
+    if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+    try {
+      return await fluxo(req);
+    } catch (err) {
+      if (err instanceof RespostaPronta) return err.resposta;
+      // Só erros de banco/código chegam aqui (mensagens sem segredo); o corpo da requisição nunca entra em Error.
+      log(`${nome}: erro inesperado`, { tipo: err instanceof Error ? err.name : typeof err, message: err instanceof Error ? err.message : undefined });
+      return json({ error: MSG.interno }, 500);
+    }
+  };
+}
