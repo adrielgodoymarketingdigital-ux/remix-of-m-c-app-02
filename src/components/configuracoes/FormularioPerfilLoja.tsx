@@ -26,6 +26,18 @@ import {
   removerMascara,
 } from "@/lib/mascaras";
 import { buscarCEP } from "@/lib/buscarCEP";
+import { PreviaDadosCnpj } from "@/components/fiscal/PreviaDadosCnpj";
+import { useConsultaCnpj } from "@/hooks/useConsultaCnpj";
+import { useMercado } from "@/hooks/useMercado";
+import { cnpjValido, soDigitosCnpj } from "@/lib/fiscal/cnpj";
+import {
+  alternarSelecao,
+  buscarPrevia,
+  confirmarPrevia,
+  previaLoja,
+  type CampoLoja,
+  type EstadoBusca,
+} from "@/lib/fiscal/consultaCnpj";
 import {
   AtSign,
   Building2,
@@ -129,6 +141,11 @@ export function FormularioPerfilLoja({
   const formSchema = useMemo(() => criarFormSchema(t), [t]);
   const [buscandoCEP, setBuscandoCEP] = useState(false);
   const [dadosOpcionaisAberto, setDadosOpcionaisAberto] = useState(false);
+  // Busca por CNPJ (só onde há CNPJ: mercado Brasil). Só preenche o formulário;
+  // grava no "Salvar" de sempre, com as mesmas regras de hoje.
+  const { capacidades } = useMercado();
+  const consultaCnpj = useConsultaCnpj();
+  const [buscaCnpj, setBuscaCnpj] = useState<EstadoBusca>({ fase: "ocioso" });
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -188,6 +205,32 @@ export function FormularioPerfilLoja({
         variant: "destructive",
       });
     }
+  };
+
+  const cnpjDigitado = form.watch("cnpj");
+  const podeBuscarCnpj = capacidades.temFiscal && cnpjValido(cnpjDigitado);
+
+  const handleBuscarCNPJ = async () => {
+    if (!podeBuscarCnpj) return;
+    setBuscaCnpj({ fase: "ocioso" });
+    const proximo = await buscarPrevia(
+      soDigitosCnpj(cnpjDigitado),
+      (c) => consultaCnpj.mutateAsync(c),
+      (dados) => previaLoja(form.getValues(), dados),
+    );
+    setBuscaCnpj(proximo);
+  };
+
+  const handleAplicarCNPJ = async () => {
+    await confirmarPrevia(buscaCnpj, async (escolha) => {
+      for (const [campo, valor] of Object.entries(escolha.loja) as [CampoLoja, string][]) {
+        const comMascara = campo === "cep" ? aplicarMascaraCEP(valor) : valor;
+        form.setValue(campo, comMascara, { shouldDirty: true, shouldValidate: true });
+      }
+      return true;
+    });
+    setBuscaCnpj({ fase: "ocioso" });
+    toast({ title: t("perfil.cnpjAplicado"), description: t("perfil.cnpjAplicadoDescricao") });
   };
 
   const onSubmit = async (data: FormData) => {
@@ -261,23 +304,64 @@ export function FormularioPerfilLoja({
                 render={({ field }) => (
                   <FormItem className="md:col-span-2 2xl:col-span-1">
                     <FormLabel>{t("perfil.cnpj")}</FormLabel>
-                    <ComIcone icone={IdCard}>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          placeholder="00.000.000/0000-00"
-                          className={CAMPO}
-                          onChange={(e) =>
-                            field.onChange(aplicarMascaraCNPJ(e.target.value))
-                          }
-                        />
-                      </FormControl>
-                    </ComIcone>
+                    <div className="flex gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <ComIcone icone={IdCard}>
+                          <FormControl>
+                            <Input
+                              {...field}
+                              placeholder="00.000.000/0000-00"
+                              className={CAMPO}
+                              onChange={(e) => {
+                                field.onChange(aplicarMascaraCNPJ(e.target.value));
+                                if (buscaCnpj.fase !== "ocioso") setBuscaCnpj({ fase: "ocioso" });
+                              }}
+                            />
+                          </FormControl>
+                        </ComIcone>
+                      </div>
+                      {capacidades.temFiscal && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11 shrink-0 rounded-lg px-4"
+                          onClick={() => void handleBuscarCNPJ()}
+                          disabled={!podeBuscarCnpj || consultaCnpj.isPending}
+                          title={t("perfil.buscarDadosCnpjDica")}
+                        >
+                          {consultaCnpj.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Search className="h-4 w-4" />
+                          )}
+                          {t("perfil.buscarDadosCnpj")}
+                        </Button>
+                      )}
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             </div>
+            {buscaCnpj.fase === "erro" && (
+              <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
+                {buscaCnpj.mensagem}
+              </p>
+            )}
+            {buscaCnpj.fase === "previa" && (
+              <div className="mt-4">
+                <PreviaDadosCnpj
+                  dados={buscaCnpj.dados}
+                  itens={buscaCnpj.itens}
+                  selecionados={buscaCnpj.selecionados}
+                  onAlternar={(chave) =>
+                    setBuscaCnpj((b) => (b.fase === "previa" ? { ...b, selecionados: alternarSelecao(b.selecionados, chave) } : b))}
+                  onAplicar={() => void handleAplicarCNPJ()}
+                  onCancelar={() => setBuscaCnpj({ fase: "ocioso" })}
+                  textoAplicar={t("perfil.aplicarNoFormulario")}
+                />
+              </div>
+            )}
           </CardContent>
         </Card>
 
