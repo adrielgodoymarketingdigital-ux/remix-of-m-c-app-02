@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, PlugZap, RefreshCw, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, KeyRound, Loader2, PlugZap, RefreshCw, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  AVISO_VINCULADA_TITULAR,
   type CamposConexao,
   DIAS_AVISO_VENCIMENTO,
   diasAte,
@@ -29,6 +30,8 @@ export interface ConexaoEmissorProps {
   enviando: boolean;
   atualizando: boolean;
   erro: ErroConexao | null;
+  /** true logo depois de conectar em modo titular (vinculou a titular, sem criar empresa). */
+  vinculadaTitular?: boolean;
   /** YYYY-MM-DD de Brasília. */
   hoje: string;
   onConectar: () => void;
@@ -71,6 +74,13 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
         <CardDescription>Ambiente de testes (homologação). Nenhuma nota é emitida.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {p.vinculadaTitular && estado !== "nao_conectado" && (
+          <Alert data-testid="conexao-emissor-titular">
+            <Info className="h-4 w-4" />
+            <AlertDescription>{AVISO_VINCULADA_TITULAR}</AlertDescription>
+          </Alert>
+        )}
+
         {estado === "nao_conectado" && (
           <div className="space-y-3">
             <div className="flex gap-3">

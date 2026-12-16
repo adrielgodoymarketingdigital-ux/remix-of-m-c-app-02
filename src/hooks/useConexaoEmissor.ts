@@ -11,13 +11,20 @@ export class ErroFiscal extends Error {
 
 type EstadoRetornado = Pick<ConfigFiscal, "spedy_company_id" | "certificado_validade" | "certificado_status">;
 
-async function chamar(nome: string, body: FormData | Record<string, never>, padrao: string): Promise<EstadoRetornado> {
+/** Resposta das funções de conexão. modoTitular: a loja foi vinculada à empresa titular do emissor (sem criar outra). */
+export interface RespostaConexao {
+  config: EstadoRetornado;
+  modoTitular?: boolean;
+}
+
+async function chamar(nome: string, body: FormData | Record<string, never>, padrao: string): Promise<RespostaConexao> {
   const { data, error } = await supabase.functions.invoke(nome, { body });
   if (error) {
     const { mensagem, faltando } = await corpoDoErroFiscal(error);
     throw new ErroFiscal(mensagem ?? padrao, faltando);
   }
-  return (data as { config: EstadoRetornado }).config;
+  const r = data as RespostaConexao;
+  return { config: r.config, modoTitular: r.modoTitular === true };
 }
 
 /**
@@ -27,7 +34,7 @@ async function chamar(nome: string, body: FormData | Record<string, never>, padr
  */
 export function useConexaoEmissor() {
   const queryClient = useQueryClient();
-  const aplicar = (estado: EstadoRetornado) => {
+  const aplicar = ({ config: estado }: RespostaConexao) => {
     queryClient.setQueryData<ConfigFiscal | null>(["fiscal-config-matriz"], (atual) =>
       atual
         ? {

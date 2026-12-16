@@ -11,6 +11,10 @@ export interface CamposConexao {
   certificado_status: string | null;
 }
 
+/** Aviso quando fiscal-empresa-criar vinculou a empresa titular da conta (modo titular). */
+export const AVISO_VINCULADA_TITULAR =
+  "Esta é a empresa titular da sua conta no emissor. Foi vinculada sem criar uma empresa nova.";
+
 export function estadoConexao(c: CamposConexao | null | undefined): EstadoConexao {
   if (!c?.spedy_company_id) return "nao_conectado";
   if (c.certificado_status === "valido" && c.certificado_validade) return "pronto";

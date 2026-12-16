@@ -94,3 +94,17 @@ test("funções puras", () => {
   assert.equal(validarArquivoCertificado({ name: "a.PFX", size: 10 }, ""), "Informe a senha do certificado.");
   assert.equal(validarArquivoCertificado({ name: "a.p12", size: 10 }, "x"), null);
 });
+
+test("Modo titular: aviso de vínculo sem empresa nova e segue para 'falta certificado'", () => {
+  const html = render({ config: cfg({ spedy_company_id: "titular-falsa-1", certificado_status: "nao_enviado" }), vinculadaTitular: true });
+  assert.match(html, /data-estado="falta_certificado"/);
+  assert.match(html, /data-testid="conexao-emissor-titular"/);
+  assert.match(html, /empresa titular da sua conta no emissor\. Foi vinculada sem criar uma empresa nova\./);
+  assert.match(html, /type="file"/);
+  assert.doesNotMatch(html, /conexao-emissor-erro/);
+});
+
+test("Sem modo titular (ou ainda não conectado): sem o aviso da titular", () => {
+  assert.doesNotMatch(render({ config: cfg({ spedy_company_id: "emp-falsa-1", certificado_status: "nao_enviado" }) }), /conexao-emissor-titular/);
+  assert.doesNotMatch(render({ config: cfg({}), vinculadaTitular: true }), /conexao-emissor-titular/);
+});

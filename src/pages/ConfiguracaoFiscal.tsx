@@ -377,6 +377,7 @@ export default function ConfiguracaoFiscal() {
             enviando={conexao.enviarCertificado.isPending}
             atualizando={conexao.atualizarStatus.isPending}
             erro={erroConexao}
+            vinculadaTitular={conexao.conectar.data?.modoTitular === true}
             hoje={dataBrasiliaISO()}
             onConectar={() => void acaoConexao(() => conexao.conectar.mutateAsync(), "Loja conectada ao emissor.")}
             onEnviarCertificado={(arquivo, senha) =>
