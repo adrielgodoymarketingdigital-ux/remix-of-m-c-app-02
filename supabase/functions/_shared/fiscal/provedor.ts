@@ -54,7 +54,20 @@ export interface EstadoEmpresa {
   certificado: CertificadoInfo | null;
 }
 
+/** Empresa titular da conta no emissor, como o PRÓPRIO emissor responde. */
+export interface EmpresaTitular {
+  id: string;
+  /** Só dígitos (14). Segredo de negócio: não logar. */
+  cnpj: string;
+}
+
 export interface ProvedorFiscal {
+  /**
+   * Usa a chave da conta titular. Lê a empresa titular pelo id dela (o emissor
+   * não tem campo que marque a titular nem consulta "da própria chave"; o id vem
+   * do secret SPEDY_SANDBOX_TITULAR_ID). Só leitura, não cria nada.
+   */
+  lerEmpresaTitular(titularId: string): Promise<EmpresaTitular>;
   /** Usa a chave da conta titular. */
   criarEmpresa(dados: DadosEmpresa): Promise<EmpresaCriada>;
   /** Usa a chave da própria empresa. Arquivo e senha só em memória. */

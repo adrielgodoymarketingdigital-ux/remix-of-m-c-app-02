@@ -2,7 +2,7 @@
 // provedor (emissor) roteirizado e chave mestra de teste. Valores FALSOS.
 import type { DependenciasFiscais } from "../fiscal/acesso.ts";
 import { cifrar, importarChaveMestra } from "../fiscal/cifra.ts";
-import type { ArquivoCertificado, DadosEmpresa, EmpresaCriada, EstadoEmpresa, ProvedorFiscal } from "../fiscal/provedor.ts";
+import type { ArquivoCertificado, DadosEmpresa, EmpresaCriada, EmpresaTitular, EstadoEmpresa, ProvedorFiscal } from "../fiscal/provedor.ts";
 import { bancoFake } from "./bancoFake.ts";
 
 export const ADMIN = "11111111-1111-1111-1111-111111111111";
@@ -10,6 +10,11 @@ export const LOJISTA = "22222222-2222-2222-2222-222222222222";
 export const TOKENS: Record<string, string> = { "token-admin": ADMIN, "token-lojista": LOJISTA };
 export const CONFIG_ID = "cfg-matriz";
 export const CHAVE_EMPRESA_FALSA = "chave-empresa-falsa-0000";
+/** Chave da titular (secret SPEDY_SANDBOX_API_KEY) e id da titular (SPEDY_SANDBOX_TITULAR_ID): FALSOS. */
+export const CHAVE_TITULAR_FALSA = "chave-titular-falsa-9999";
+export const TITULAR_ID_FALSO = "titular-falsa-1";
+/** CNPJ de exemplo (dígitos verificadores válidos), diferente do da loja de teste. */
+export const CNPJ_TITULAR_FALSO = "11222333000181";
 /** 32 bytes fixos em base64: só para testes. */
 export const CHAVE_MESTRA_TESTE = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => 255 - i)));
 
@@ -56,6 +61,7 @@ export function provedorFake(roteiro: {
   criar?: Resposta<EmpresaCriada>;
   certificado?: Resposta<void>;
   ler?: Resposta<EstadoEmpresa>;
+  titular?: Resposta<EmpresaTitular>;
 } = {}) {
   const chamadas: { metodo: string; args: unknown[] }[] = [];
   const responder = async <T>(r: Resposta<T> | undefined, padrao: T): Promise<T> => {
@@ -64,6 +70,11 @@ export function provedorFake(roteiro: {
     return r ?? padrao;
   };
   const provedor: ProvedorFiscal = {
+    lerEmpresaTitular: (id: string) => {
+      chamadas.push({ metodo: "lerEmpresaTitular", args: [id] });
+      // Padrão: titular com CNPJ DIFERENTE do da loja de teste (fluxo normal de criar).
+      return responder(roteiro.titular, { id, cnpj: CNPJ_TITULAR_FALSO });
+    },
     criarEmpresa: (d: DadosEmpresa) => {
       chamadas.push({ metodo: "criarEmpresa", args: [d] });
       return responder(roteiro.criar, { id: "emp-falsa-1", apiKey: CHAVE_EMPRESA_FALSA });

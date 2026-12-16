@@ -158,3 +158,33 @@ Deno.test("PUT /settings: chave escolhida pela constante (padrão: a da própria
   assertEquals(f.chamadas[0].headers["X-Api-Key"], CHAVE_PARA_CONFIGURACOES === "titular" ? TITULAR : DA_EMPRESA);
   assertEquals(CHAVE_PARA_CONFIGURACOES, "empresa");
 });
+
+Deno.test("lerEmpresaTitular: GET /companies/{id} com a chave da TITULAR; CNPJ só dígitos; com ou sem envelope", async () => {
+  const f = fetchRoteiro([jsonResp({ id: "tit-1", name: "X", federalTaxNumber: "11.222.333/0001-81", apiCredentials: { apiKey: "ofus****" } })]);
+  const r = await criarSpedy({ fetch: f.fn, chaveTitular: TITULAR }).lerEmpresaTitular("tit-1");
+  assertEquals(r, { id: "tit-1", cnpj: "11222333000181" });
+  assertEquals([f.chamadas[0].url, f.chamadas[0].method, f.chamadas[0].headers["X-Api-Key"]], [`${SPEDY_SANDBOX_URL}/companies/tit-1`, "GET", TITULAR]);
+  const env = await criarSpedy({ fetch: fetchRoteiro([jsonResp({ result: { id: "tit-1", federalTaxNumber: "11222333000181" } })]).fn, chaveTitular: TITULAR })
+    .lerEmpresaTitular("tit-1");
+  assertEquals(env.cnpj, "11222333000181");
+});
+
+Deno.test("lerEmpresaTitular: id vazio, chave vazia, CNPJ ausente/curto, id diferente e erros HTTP viram ErroProvedor", async () => {
+  const semRede = fetchRoteiro([]);
+  assertEquals((await assertRejects(() => criarSpedy({ fetch: semRede.fn, chaveTitular: TITULAR }).lerEmpresaTitular("  "), ErroProvedor)).motivo, "nao_configurado");
+  assertEquals((await assertRejects(() => criarSpedy({ fetch: semRede.fn, chaveTitular: "" }).lerEmpresaTitular("tit-1"), ErroProvedor)).motivo, "nao_configurado");
+  assertEquals(semRede.chamadas.length, 0);
+  const casos: [Response, string][] = [
+    [jsonResp({ id: "tit-1" }), "resposta_invalida"],
+    [jsonResp({ id: "tit-1", federalTaxNumber: "123" }), "resposta_invalida"],
+    [jsonResp({ id: "outra", federalTaxNumber: "11222333000181" }), "resposta_invalida"],
+    [jsonResp({ message: "nao achou 11222333000181" }, 404), "validacao"],
+    [jsonResp({}, 401), "chave_invalida"],
+    [new Response("x", { status: 503 }), "indisponivel"],
+  ];
+  for (const [resp, motivo] of casos) {
+    const e = await assertRejects(() => criarSpedy({ fetch: fetchRoteiro([resp]).fn, chaveTitular: TITULAR }).lerEmpresaTitular("tit-1"), ErroProvedor);
+    assertEquals(e.motivo, motivo);
+    assert(!e.message.includes("11222333000181") && !e.message.includes(TITULAR));
+  }
+});

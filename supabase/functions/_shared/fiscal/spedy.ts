@@ -12,6 +12,10 @@
 //   - GET /v1/companies/{id}/certificates: lista os certificados ATIVOS
 //     (expirationAt, isActive, kind, isDefault, holderFederalTaxNumber). GET
 //     /v1/companies/{id} não traz dados do certificado, por isso lerEmpresa lê a lista.
+//   - GET /v1/companies/{id} (chave da titular, inclusive no id da própria titular,
+//     conferido no sandbox em 2026-12-16): traz id e federalTaxNumber (14 dígitos).
+//     Não há campo que marque a titular e a apiKey do detalhe vem ofuscada: a
+//     titular é identificada pelo id do secret SPEDY_SANDBOX_TITULAR_ID.
 //   - O corpo de erro NÃO tem schema padronizado: extraímos textos só para reconhecer
 //     os casos de certificado; nada do corpo vai para a mensagem nem para o log.
 //
@@ -22,6 +26,7 @@ import {
   type CertificadoInfo,
   type DadosEmpresa,
   type EmpresaCriada,
+  type EmpresaTitular,
   ErroProvedor,
   type EstadoEmpresa,
   type MotivoErroProvedor,
@@ -163,7 +168,7 @@ export function escolherCertificado(lista: Record<string, unknown>[]): Certifica
 
 export interface OpcoesSpedy {
   fetch: typeof fetch;
-  /** Chave da empresa titular (secret SPEDY_SANDBOX_API_KEY). Só criarEmpresa usa. */
+  /** Chave da empresa titular (secret SPEDY_SANDBOX_API_KEY). Usada por criarEmpresa e lerEmpresaTitular. */
   chaveTitular: string;
   tempoLimiteMs?: number;
 }
@@ -218,6 +223,17 @@ export function criarSpedy(op: OpcoesSpedy): ProvedorFiscal & {
   }
 
   return {
+    async lerEmpresaTitular(titularId: string): Promise<EmpresaTitular> {
+      const id = titularId.trim();
+      if (!id) throw erroProvedor("nao_configurado", false);
+      const json = await chamar("GET", `/companies/${encodeURIComponent(id)}`, op.chaveTitular);
+      const r = semEnvelope(json) as { id?: unknown; federalTaxNumber?: unknown } | null;
+      const cnpj = digitos(r?.federalTaxNumber) ?? "";
+      // Só leitura: resposta ilegível é recusa certa (nada foi criado), não incerteza.
+      if (cnpj.length !== 14 || (typeof r?.id === "string" && r.id !== id)) throw erroProvedor("resposta_invalida", false);
+      return { id, cnpj };
+    },
+
     async criarEmpresa(dados: DadosEmpresa): Promise<EmpresaCriada> {
       const json = await chamar("POST", "/companies", op.chaveTitular, JSON.stringify(payloadEmpresa(dados)), "application/json");
       const r = semEnvelope(json) as { id?: unknown; apiCredentials?: { apiKey?: unknown } } | null;
