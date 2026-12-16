@@ -1,5 +1,6 @@
 // Supabase em memória para os testes das edge functions: só o que elas usam
-// (select/eq/is/in/maybeSingle/update/insert/delete). `falhar` simula erro do banco.
+// (select/eq/is/in/order/limit/maybeSingle/update/insert/delete). `falhar` simula erro do banco.
+// update devolve em data as linhas alteradas (como update().select() do supabase-js).
 type Linha = Record<string, unknown>;
 type Op = "select" | "update" | "insert" | "delete";
 
@@ -13,6 +14,8 @@ export function bancoFake(
     const filtros: [string, unknown][] = [];
     const filtrosIn: [string, unknown[]][] = [];
     const filtrosLte: [string, string][] = [];
+    let ordem: { coluna: string; asc: boolean } | null = null;
+    let limite: number | null = null;
     const linhas = () =>
       (tabelas[tabela] ??= []).filter((r) =>
         filtros.every(([c, v]) => r[c] === v) && filtrosIn.every(([c, vs]) => vs.includes(r[c])) &&
@@ -21,7 +24,11 @@ export function bancoFake(
     const executar = () => {
       const erro = falhar(tabela, op, payload);
       if (erro) return { data: null, error: { message: erro } };
-      if (op === "update") linhas().forEach((r) => Object.assign(r, payload));
+      if (op === "update") {
+        const alteradas = linhas();
+        alteradas.forEach((r) => Object.assign(r, payload));
+        return { data: alteradas, error: null };
+      }
       if (op === "insert") {
         const nova = { id: crypto.randomUUID(), ...payload };
         (tabelas[tabela] ??= []).push(nova);
@@ -31,7 +38,13 @@ export function bancoFake(
         const apagar = new Set(linhas());
         tabelas[tabela] = tabelas[tabela].filter((r) => !apagar.has(r));
       }
-      return { data: op === "select" ? linhas() : null, error: null };
+      if (op !== "select") return { data: null, error: null };
+      let sel = linhas();
+      if (ordem) {
+        const { coluna, asc } = ordem;
+        sel = [...sel].sort((a, b) => (String(a[coluna]) < String(b[coluna]) ? -1 : 1) * (asc ? 1 : -1));
+      }
+      return { data: limite === null ? sel : sel.slice(0, limite), error: null };
     };
     // deno-lint-ignore no-explicit-any
     const b: any = {
@@ -40,6 +53,8 @@ export function bancoFake(
       is: (c: string, v: unknown) => (filtros.push([c, v]), b),
       in: (c: string, vs: unknown[]) => (filtrosIn.push([c, vs]), b),
       lte: (c: string, v: string) => (filtrosLte.push([c, v]), b),
+      order: (coluna: string, o?: { ascending?: boolean }) => ((ordem = { coluna, asc: o?.ascending !== false }), b),
+      limit: (n: number) => ((limite = n), b),
       update: (p: Linha) => ((op = "update"), (payload = p), b),
       insert: (p: Linha) => ((op = "insert"), (payload = p), b),
       delete: () => ((op = "delete"), b),
