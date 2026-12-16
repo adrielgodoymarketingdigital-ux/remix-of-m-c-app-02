@@ -4,6 +4,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { erroProvedor } from "../_shared/fiscal/spedy.ts";
 import {
   CHAVE_EMPRESA_FALSA,
+  CHAVE_TITULAR_FALSA,
   CONFIG_ID,
   configMatriz,
   type Linha,
@@ -11,7 +12,9 @@ import {
   postJson,
   provedorFake,
   segredoCifrado,
+  TITULAR_ID_FALSO,
 } from "../_shared/testes/fiscalFake.ts";
+import { MARCADOR_TITULAR } from "../_shared/fiscal/acesso.ts";
 import { criarHandler } from "./sincronizarStatus.ts";
 
 async function tabelasConectadas(cfg: Linha = {}): Promise<Record<string, Linha[]>> {
@@ -69,4 +72,18 @@ Deno.test("não conectada: 409; emissor com erro: 502 sem alterar o banco", asyn
   assertEquals(r.status, 502);
   assert((await r.json()).error.includes("Aguarde"));
   assertEquals(tabelas.fiscal_config[0].certificado_status, "valido");
+});
+
+Deno.test("titular: marcador lê o estado com a chave do secret da titular, sem vazar a chave", async () => {
+  const tabelas: Record<string, Linha[]> = {
+    fiscal_config: [configMatriz({ spedy_company_id: TITULAR_ID_FALSO, certificado_status: "nao_enviado" })],
+    fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: MARCADOR_TITULAR }],
+  };
+  const { handler, chamadas, logs } = montar(tabelas);
+  const r = await handler(postJson("token-admin"));
+  assertEquals(r.status, 200);
+  assert(!(await r.text()).includes(CHAVE_TITULAR_FALSA));
+  assertEquals(chamadas[0].args, [TITULAR_ID_FALSO, CHAVE_TITULAR_FALSA]);
+  assertEquals(tabelas.fiscal_config[0].certificado_status, "valido");
+  assert(!logs.join("\n").includes(CHAVE_TITULAR_FALSA));
 });

@@ -104,6 +104,8 @@ export function montarDeps(
     db: bancoFake(tabelas),
     provedor,
     chaveMestra: () => importarChaveMestra(CHAVE_MESTRA_TESTE),
+    chaveTitular: () => CHAVE_TITULAR_FALSA,
+    titularId: () => TITULAR_ID_FALSO,
     hoje: () => "2026-12-16",
     log: (passo, detalhes) => logs.push(`${passo} ${JSON.stringify(detalhes ?? {})}`),
     ...extra,

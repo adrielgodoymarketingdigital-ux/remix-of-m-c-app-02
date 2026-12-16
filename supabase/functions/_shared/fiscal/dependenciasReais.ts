@@ -3,6 +3,7 @@
 //
 // Secrets necessários (nomes exatos; valores nunca no código):
 //   SPEDY_SANDBOX_API_KEY  chave da empresa TITULAR no sandbox da Spedy
+//   SPEDY_SANDBOX_TITULAR_ID  id da empresa TITULAR no sandbox (modo titular)
 //   FISCAL_CIPHER_KEY      32 bytes aleatórios em base64 (chave mestra AES-256-GCM)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import type { DependenciasFiscais } from "./acesso.ts";
@@ -18,6 +19,8 @@ export function dependenciasReais(nome: string): DependenciasFiscais {
     auth: { persistSession: false },
   });
 
+  const chaveTitular = () => Deno.env.get("SPEDY_SANDBOX_API_KEY") ?? "";
+
   return {
     usuarioDoToken: async (token) => {
       const { data, error } = await supabase.auth.getUser(token);
@@ -29,8 +32,10 @@ export function dependenciasReais(nome: string): DependenciasFiscais {
       return data === true;
     },
     db: supabase,
-    provedor: criarSpedy({ fetch: (...a) => fetch(...a), chaveTitular: Deno.env.get("SPEDY_SANDBOX_API_KEY") ?? "" }),
+    provedor: criarSpedy({ fetch: (...a) => fetch(...a), chaveTitular: chaveTitular() }),
     chaveMestra: () => importarChaveMestra(Deno.env.get("FISCAL_CIPHER_KEY")),
+    chaveTitular,
+    titularId: () => Deno.env.get("SPEDY_SANDBOX_TITULAR_ID") ?? "",
     log,
   };
 }

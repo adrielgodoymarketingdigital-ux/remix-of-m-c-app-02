@@ -3,8 +3,11 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { bancoFake } from "../_shared/testes/bancoFake.ts";
 import {
+  ADMIN,
   CHAVE_EMPRESA_FALSA,
   CHAVE_MESTRA_TESTE,
+  CHAVE_TITULAR_FALSA,
+  CNPJ_TITULAR_FALSO,
   CONFIG_ID,
   configMatriz,
   type Linha,
@@ -13,7 +16,10 @@ import {
   postJson,
   provedorFake,
   segredoCifrado,
+  TITULAR_ID_FALSO,
 } from "../_shared/testes/fiscalFake.ts";
+import { MARCADOR_TITULAR, MSG } from "../_shared/fiscal/acesso.ts";
+import { MSG_TITULAR, vincularTitular } from "./vincularTitular.ts";
 import { decifrar, ErroCifra, importarChaveMestra } from "../_shared/fiscal/cifra.ts";
 import { erroProvedor } from "../_shared/fiscal/spedy.ts";
 import { criarHandler, MSG_CRIAR } from "./criarEmpresa.ts";
@@ -30,6 +36,9 @@ function montar(tabelas = tabelasBase(), roteiro: Parameters<typeof provedorFake
   const { deps, logs } = montarDeps(tabelas, p.provedor, extra);
   return { handler: criarHandler(deps), tabelas, chamadas: p.chamadas, logs };
 }
+
+/** Só as chamadas que CRIAM empresa (a consulta da titular vem antes, sempre). */
+const criacoes = (chamadas: { metodo: string; args: unknown[] }[]) => chamadas.filter((c) => c.metodo === "criarEmpresa");
 
 const semChaveNosLogs = (logs: string[]) => assert(!logs.join("\n").includes(CHAVE_EMPRESA_FALSA), "chave apareceu no log");
 
@@ -83,7 +92,7 @@ Deno.test("caminho feliz: chave cifrada ANTES do vínculo; id gravado; chave nun
   assertEquals(tabelas.fiscal_config[0].spedy_company_id, "emp-falsa-1");
 
   // Dados enviados vêm do banco (CNPJ só dígitos), não do corpo.
-  const enviado = chamadas[0].args[0] as { cnpj: string; regime: string; endereco: { codigoIbge: string } };
+  const enviado = criacoes(chamadas)[0].args[0] as { cnpj: string; regime: string; endereco: { codigoIbge: string } };
   assertEquals([enviado.cnpj, enviado.regime, enviado.endereco.codigoIbge], ["12345678000190", "simples_nacional", "3550308"]);
   semChaveNosLogs(logs);
 });
@@ -135,7 +144,7 @@ Deno.test("emissor recusou com certeza (400): erro amigável, reserva desfeita, 
   assertEquals(tabelas.fiscal_config[0].spedy_company_id, null);
   // Nova tentativa chama de novo.
   await handler(postJson("token-admin"));
-  assertEquals(chamadas.length, 2);
+  assertEquals(criacoes(chamadas).length, 2);
 });
 
 Deno.test("resultado incerto (tempo esgotado): reserva mantida e nova tentativa recusada sem chamar o emissor", async () => {
@@ -147,7 +156,7 @@ Deno.test("resultado incerto (tempo esgotado): reserva mantida e nova tentativa 
   assert(logs.some((l) => l.includes("INTERVENCAO")));
   const r2 = await handler(postJson("token-admin"));
   assertEquals([r2.status, (await r2.json()).error], [409, MSG_CRIAR.emAndamento]);
-  assertEquals(chamadas.length, 1);
+  assertEquals(criacoes(chamadas).length, 1);
 });
 
 Deno.test("falha ao gravar a chave: erro de intervenção explícito, vínculo NÃO gravado, log sem a chave", async () => {
@@ -173,7 +182,7 @@ Deno.test("falha ao gravar o vínculo depois da chave: intervenção; próxima c
   assert(String(tabelas.fiscal_segredos[0].api_key_cifrada).startsWith("v1:"));
   const r2 = await handler(postJson("token-admin"));
   assertEquals([r2.status, (await r2.json()).error], [409, MSG_CRIAR.chaveSemVinculo]);
-  assertEquals(chamadas.length, 1);
+  assertEquals(criacoes(chamadas).length, 1);
   semChaveNosLogs(logs);
 });
 
@@ -181,7 +190,7 @@ Deno.test("chave mestra ausente/inválida: falha fechada ANTES de chamar o emiss
   const { handler, tabelas, chamadas } = montar(tabelasBase(), {}, { chaveMestra: () => Promise.reject(new ErroCifra("FISCAL_CIPHER_KEY não configurada")) });
   const r = await handler(postJson("token-admin"));
   assertEquals(r.status, 500);
-  assertEquals(chamadas.length, 0);
+  assertEquals(criacoes(chamadas).length, 0);
   assertEquals(tabelas.fiscal_segredos.length, 0);
 });
 
@@ -200,7 +209,7 @@ Deno.test("duas abas: a reserva barra a segunda (23505 no insert) sem chamar o e
   const { handler, chamadas } = montar(tabelas, {}, { db });
   const r = await handler(postJson("token-admin"));
   assertEquals([r.status, (await r.json()).error], [409, MSG_CRIAR.emAndamento]);
-  assertEquals(chamadas.length, 0);
+  assertEquals(criacoes(chamadas).length, 0);
 });
 
 Deno.test("linha de segredo já existente sem chave: reserva por update condicional e grava normalmente", async () => {
@@ -225,4 +234,217 @@ Deno.test("OPTIONS responde CORS; GET é 405", async () => {
   const { handler } = montar();
   assertEquals((await handler(new Request("http://local/x", { method: "OPTIONS" }))).status, 200);
   assertEquals((await handler(new Request("http://local/x", { method: "GET" }))).status, 405);
+});
+
+// ---------------------------------------------------------------------------
+// Modo titular: CNPJ da matriz igual ao da empresa titular (como o emissor responde).
+
+/** Loja cujo CNPJ (formatado, como o usuário digita) é o mesmo da titular falsa. */
+const lojaTitular = (extra: Linha = {}) => lojaMatriz({ cnpj: "11.222.333/0001-81", razao_social: "Titular Exemplo Ltda", ...extra });
+const tabelasTitular = (cfg: Linha = {}): Record<string, Linha[]> => ({
+  fiscal_config: [configMatriz(cfg)],
+  configuracoes_loja: [lojaTitular()],
+  fiscal_segredos: [],
+});
+/** Nada de chave da titular, chave da empresa, CNPJ nem razão social no log. */
+const logLimpo = (logs: string[]) => {
+  const t = logs.join("\n");
+  for (const m of [CHAVE_TITULAR_FALSA, CHAVE_EMPRESA_FALSA, CNPJ_TITULAR_FALSO, "11.222.333", "12345678000190", "Titular Exemplo", "Loja Teste Ltda"]) {
+    assert(!t.includes(m), `log vazou: ${m.slice(0, 6)}...`);
+  }
+};
+
+Deno.test("titular: CNPJ igual vincula a titular SEM chamar criarEmpresa; marcador, não chave", async () => {
+  const { handler, tabelas, chamadas, logs } = montar(tabelasTitular());
+  const r = await handler(postJson("token-admin"));
+  assertEquals(r.status, 200);
+  const texto = await r.text();
+  const corpo = JSON.parse(texto);
+  assertEquals([corpo.modoTitular, corpo.aviso, corpo.config.spedy_company_id, corpo.config.certificado_status], [true, MSG_TITULAR.vinculada, TITULAR_ID_FALSO, "nao_enviado"]);
+  assert(!texto.includes(CHAVE_TITULAR_FALSA) && !texto.includes(MARCADOR_TITULAR));
+
+  assertEquals(chamadas.map((c) => c.metodo), ["lerEmpresaTitular"]);
+  assertEquals(chamadas[0].args, [TITULAR_ID_FALSO]);
+  assertEquals(tabelas.fiscal_segredos.length, 1);
+  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, MARCADOR_TITULAR);
+  assertEquals([tabelas.fiscal_config[0].spedy_company_id, tabelas.fiscal_config[0].certificado_status], [TITULAR_ID_FALSO, "nao_enviado"]);
+  assertEquals([tabelas.fiscal_config[0].ambiente, tabelas.fiscal_config[0].ativo], ["homologacao", false]);
+  assert(!JSON.stringify(tabelas).includes(CHAVE_TITULAR_FALSA), "chave da titular gravada no banco");
+  logLimpo(logs);
+});
+
+Deno.test("titular: CNPJ diferente consulta a titular e segue o fluxo normal (cria a empresa adicional)", async () => {
+  const { handler, tabelas, chamadas, logs } = montar();
+  assertEquals((await handler(postJson("token-admin"))).status, 200);
+  assertEquals(chamadas.map((c) => c.metodo), ["lerEmpresaTitular", "criarEmpresa"]);
+  assert(String(tabelas.fiscal_segredos[0].api_key_cifrada).startsWith("v1:"));
+  assertEquals(tabelas.fiscal_config[0].spedy_company_id, "emp-falsa-1");
+  logLimpo(logs);
+});
+
+Deno.test("titular: secret SPEDY_SANDBOX_TITULAR_ID ausente/vazio falha fechado, sem consultar nem criar", async () => {
+  for (const vazio of ["", "   "]) {
+    for (const tabelas of [tabelasTitular(), tabelasBase()]) {
+      const { handler, chamadas } = montar(tabelas, {}, { titularId: () => vazio });
+      const r = await handler(postJson("token-admin"));
+      assertEquals([r.status, (await r.json()).error], [500, MSG.titularNaoConfigurada]);
+      assertEquals(chamadas.length, 0);
+      assertEquals(tabelas.fiscal_segredos.length, 0);
+      assertEquals(tabelas.fiscal_config[0].spedy_company_id, null);
+    }
+  }
+});
+
+Deno.test("titular: consulta da titular falhando não reserva nem cria nada; dá para tentar de novo", async () => {
+  const erros = [erroProvedor("tempo_esgotado", true), erroProvedor("indisponivel", true, 503), erroProvedor("chave_invalida", false, 401), erroProvedor("resposta_invalida", false)];
+  for (const erro of erros) {
+    for (const tabelas of [tabelasTitular(), tabelasBase()]) {
+      const { handler, chamadas, logs } = montar(tabelas, { titular: erro });
+      const r = await handler(postJson("token-admin"));
+      assertEquals(r.status, 502, erro.motivo);
+      const msg = (await r.json()).error as string;
+      assert(msg.includes("Nada foi criado"), msg);
+      assertEquals(chamadas.map((c) => c.metodo), ["lerEmpresaTitular"]);
+      assertEquals(tabelas.fiscal_segredos.length, 0);
+      assertEquals(tabelas.fiscal_config[0].spedy_company_id, null);
+      assert(logs.some((l) => l.includes(erro.motivo)), "log sem o motivo");
+      logLimpo(logs);
+    }
+  }
+});
+
+Deno.test("titular: não admin recebe 403 e nada é consultado nem gravado (handler e vincularTitular direto)", async () => {
+  const { handler, tabelas, chamadas } = montar(tabelasTitular());
+  assertEquals((await handler(postJson("token-lojista"))).status, 403);
+  assertEquals(chamadas.length, 0);
+  assertEquals(tabelas.fiscal_segredos.length, 0);
+
+  // Defesa em profundidade: mesmo chamado direto, vincularTitular confere has_role.
+  const t2 = tabelasTitular();
+  const { deps } = montarDeps(t2, provedorFake().provedor, { ehAdmin: () => Promise.resolve(false) });
+  const r = await vincularTitular(deps, { userId: ADMIN, config: t2.fiscal_config[0], segredo: null, titularId: TITULAR_ID_FALSO });
+  assertEquals(r.status, 403);
+  assertEquals(t2.fiscal_segredos.length, 0);
+  assertEquals(t2.fiscal_config[0].spedy_company_id, null);
+});
+
+Deno.test("titular: produção bloqueada antes de consultar a titular", async () => {
+  const { handler, tabelas, chamadas } = montar(tabelasTitular({ ambiente: "producao" }));
+  const r = await handler(postJson("token-admin"));
+  assertEquals(r.status, 403);
+  assert((await r.json()).error.includes("homologação"));
+  assertEquals(chamadas.length, 0);
+  assertEquals(tabelas.fiscal_segredos.length, 0);
+});
+
+Deno.test("titular: clicar duas vezes (em sequência e ao mesmo tempo) vincula uma vez só e nunca cria", async () => {
+  const seq = montar(tabelasTitular());
+  assertEquals((await seq.handler(postJson("token-admin"))).status, 200);
+  const r2 = await seq.handler(postJson("token-admin"));
+  assertEquals([r2.status, (await r2.json()).jaConectada], [200, true]);
+  assertEquals(seq.chamadas.map((c) => c.metodo), ["lerEmpresaTitular"]);
+  assertEquals(seq.tabelas.fiscal_segredos.length, 1);
+
+  // Banco real: fiscal_segredos.config_id é único (23505). O bancoFake não impõe isso.
+  const tPar = tabelasTitular();
+  const basePar = bancoFake(tPar);
+  const dbUnico = {
+    from: (t: string) => {
+      const b = basePar.from(t);
+      if (t === "fiscal_segredos") {
+        const ins = b.insert;
+        // Confere na EXECUÇÃO (then), como o banco, não na montagem da consulta.
+        b.insert = (p: Linha) => ({
+          then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) =>
+            tPar.fiscal_segredos.some((x) => x.config_id === p.config_id)
+              ? Promise.resolve({ data: null, error: { code: "23505", message: "duplicate" } }).then(ok, erro)
+              : ins(p).then(ok, erro),
+        });
+      }
+      return b;
+    },
+  };
+  const par = montar(tPar, {}, { db: dbUnico });
+  const rs = await Promise.all([par.handler(postJson("token-admin")), par.handler(postJson("token-admin"))]);
+  assertEquals(rs.map((r) => r.status), [200, 200]);
+  assertEquals(par.chamadas.filter((c) => c.metodo === "criarEmpresa").length, 0);
+  assertEquals(par.tabelas.fiscal_segredos.length, 1);
+  assertEquals(par.tabelas.fiscal_segredos[0].api_key_cifrada, MARCADOR_TITULAR);
+  assertEquals(par.tabelas.fiscal_config[0].spedy_company_id, TITULAR_ID_FALSO);
+});
+
+Deno.test("titular: insert do marcador em conflito (outra aba) aceita o marcador já gravado; reserva alheia -> 409", async () => {
+  for (const [valorNoBanco, status] of [[MARCADOR_TITULAR, 200], ["reserva:2026-12-16T00:00:00.000Z", 409]] as const) {
+    const tabelas = tabelasTitular();
+    const base = bancoFake(tabelas);
+    const db = {
+      from: (t: string) => {
+        const b = base.from(t);
+        if (t === "fiscal_segredos") {
+          b.insert = () => {
+            tabelas.fiscal_segredos.push({ id: "seg-x", config_id: CONFIG_ID, api_key_cifrada: valorNoBanco });
+            return { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { code: "23505", message: "duplicate" } }).then(ok) };
+          };
+        }
+        return b;
+      },
+    };
+    const { handler, chamadas } = montar(tabelas, {}, { db });
+    assertEquals((await handler(postJson("token-admin"))).status, status);
+    assertEquals(chamadas.filter((c) => c.metodo === "criarEmpresa").length, 0);
+  }
+});
+
+Deno.test("titular: linha livre depois de recusa 4xx anterior (reserva desfeita) vincula normalmente", async () => {
+  // 1ª tentativa: emissor recusou o POST (400) e a reserva foi desfeita.
+  const tabelas = tabelasTitular();
+  const antes = montar(tabelas, { titular: { id: TITULAR_ID_FALSO, cnpj: "99888777000166" }, criar: erroProvedor("validacao", false, 400) });
+  assertEquals((await antes.handler(postJson("token-admin"))).status, 400);
+  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, null);
+  // 2ª tentativa, agora reconhecendo a titular: ocupa a linha existente com o marcador.
+  const depois = montar(tabelas);
+  assertEquals((await depois.handler(postJson("token-admin"))).status, 200);
+  assertEquals(depois.chamadas.map((c) => c.metodo), ["lerEmpresaTitular"]);
+  assertEquals(tabelas.fiscal_segredos.length, 1);
+  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, MARCADOR_TITULAR);
+});
+
+Deno.test("titular: reserva de tentativa anterior com resultado incerto -> 409, sem consultar nem criar", async () => {
+  const tabelas = tabelasTitular();
+  tabelas.fiscal_segredos.push({ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: "reserva:2026-12-16T00:00:00.000Z" });
+  const { handler, chamadas } = montar(tabelas);
+  const r = await handler(postJson("token-admin"));
+  assertEquals([r.status, (await r.json()).error], [409, MSG_CRIAR.emAndamento]);
+  assertEquals(chamadas.length, 0);
+});
+
+Deno.test("titular: vínculo falhou -> 500, marcador fica e a nova tentativa completa sem criar", async () => {
+  const tabelas = tabelasTitular();
+  const falha = montar(tabelas, {}, { db: bancoFake(tabelas, (t, op) => (t === "fiscal_config" && op === "update" ? "falha simulada" : null)) });
+  const r = await falha.handler(postJson("token-admin"));
+  assertEquals([r.status, (await r.json()).error], [500, MSG_TITULAR.vinculoNaoSalvo]);
+  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, MARCADOR_TITULAR);
+  assertEquals(tabelas.fiscal_config[0].spedy_company_id, null);
+  const ok = montar(tabelas);
+  assertEquals((await ok.handler(postJson("token-admin"))).status, 200);
+  assertEquals(tabelas.fiscal_config[0].spedy_company_id, TITULAR_ID_FALSO);
+  assertEquals(ok.chamadas.filter((c) => c.metodo === "criarEmpresa").length, 0);
+});
+
+Deno.test("titular: marcador sem vínculo e CNPJ da loja mudou -> 409 de intervenção, nada criado", async () => {
+  const tabelas = tabelasBase();
+  tabelas.fiscal_segredos.push({ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: MARCADOR_TITULAR });
+  const { handler, chamadas } = montar(tabelas);
+  const r = await handler(postJson("token-admin"));
+  assertEquals([r.status, (await r.json()).error], [409, MSG_CRIAR.titularCnpjMudou]);
+  assertEquals(chamadas.filter((c) => c.metodo === "criarEmpresa").length, 0);
+  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, MARCADOR_TITULAR);
+});
+
+Deno.test("recusa 400 do POST continua com a mensagem genérica; log leva motivo e status HTTP", async () => {
+  const { handler, logs } = montar(tabelasBase(), { criar: erroProvedor("validacao", false, 400) });
+  const r = await handler(postJson("token-admin"));
+  assertEquals([r.status, (await r.json()).error], [400, erroProvedor("validacao", false).message]);
+  assert(logs.some((l) => l.startsWith("emissor recusou a criação") && l.includes('"motivo":"validacao"') && l.includes('"status":400')));
+  logLimpo(logs);
 });

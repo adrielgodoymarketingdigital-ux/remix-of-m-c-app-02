@@ -17,6 +17,10 @@ export interface DependenciasFiscais {
   provedor: ProvedorFiscal;
   /** Chave mestra do secret FISCAL_CIPHER_KEY; lança ErroCifra se faltar/for inválida. */
   chaveMestra: () => Promise<CryptoKey>;
+  /** Chave da empresa titular (secret SPEDY_SANDBOX_API_KEY); "" se ausente. Nunca logar. */
+  chaveTitular: () => string;
+  /** Id da empresa titular no emissor (secret SPEDY_SANDBOX_TITULAR_ID); "" se ausente. */
+  titularId: () => string;
   /** YYYY-MM-DD de Brasília (injetável nos testes). */
   hoje?: () => string;
   log?: (passo: string, detalhes?: Record<string, unknown>) => void;
@@ -30,6 +34,16 @@ export const json = (corpo: unknown, status = 200) =>
 /** Prefixo da reserva gravada em fiscal_segredos.api_key_cifrada enquanto a empresa é criada. */
 export const PREFIXO_RESERVA = "reserva:";
 
+/**
+ * Marcador gravado em fiscal_segredos.api_key_cifrada quando a loja foi vinculada
+ * à empresa TITULAR da conta do emissor (modo titular). Não é segredo e não é
+ * cifrado (pareceCifrado() não o aceita): a chave real vem do secret
+ * SPEDY_SANDBOX_API_KEY a cada uso, então trocar a chave no secret vale na hora e
+ * nenhuma cópia dela fica no banco. Só vale junto com spedy_company_id igual ao
+ * secret SPEDY_SANDBOX_TITULAR_ID (conferido em chaveDaEmpresa).
+ */
+export const MARCADOR_TITULAR = "titular:v1";
+
 export const MSG = {
   semConfig: "Salve os dados fiscais da loja antes de conectar ao emissor.",
   soHomologacao: "Nesta fase a conexão com o emissor só é permitida em homologação.",
@@ -38,6 +52,10 @@ export const MSG = {
     "A conexão com o emissor está incompleta (a chave de acesso não está salva). Precisa de intervenção do suporte.",
   cifraServidor: "A proteção de dados fiscais não está configurada no servidor. Fale com o suporte.",
   chaveIlegivel: "Não foi possível abrir a chave de acesso guardada. Precisa de intervenção do suporte.",
+  titularNaoConfigurada:
+    "A empresa titular do emissor não está configurada no servidor. Fale com o suporte.",
+  titularInconsistente:
+    "O vínculo com a empresa titular do emissor não confere com a configuração do servidor. Precisa de intervenção do suporte.",
   interno: "Não foi possível concluir agora. Tente de novo em instantes.",
 } as const;
 
@@ -75,11 +93,26 @@ export async function lerSegredo(deps: DependenciasFiscais, configId: string): P
   return (r.data as Linha | null) ?? null;
 }
 
-/** Chave da própria empresa, decifrada só em memória. Exige empresa conectada. */
+/**
+ * Chave da própria empresa, decifrada só em memória. Exige empresa conectada.
+ * Modo titular (marcador MARCADOR_TITULAR): devolve a chave do secret da titular,
+ * mas só se o spedy_company_id gravado for o id da titular do secret; senão,
+ * falha fechada (um marcador copiado para outra loja não abre a chave da titular).
+ */
 export async function chaveDaEmpresa(deps: DependenciasFiscais, config: Linha): Promise<string> {
   if (!config.spedy_company_id) throw new RespostaPronta(json({ error: MSG.naoConectado }, 409));
   const segredo = await lerSegredo(deps, String(config.id));
   const cifrada = segredo?.api_key_cifrada;
+  if (cifrada === MARCADOR_TITULAR) {
+    const titularId = deps.titularId().trim();
+    const chaveTitular = deps.chaveTitular().trim();
+    if (!titularId || !chaveTitular) throw new RespostaPronta(json({ error: MSG.titularNaoConfigurada }, 500));
+    if (String(config.spedy_company_id) !== titularId) {
+      deps.log?.("INTERVENCAO: marcador da titular com spedy_company_id diferente do secret", { configId: config.id });
+      throw new RespostaPronta(json({ error: MSG.titularInconsistente }, 409));
+    }
+    return chaveTitular;
+  }
   if (!pareceCifrado(cifrada as string)) throw new RespostaPronta(json({ error: MSG.chaveAusente }, 409));
   let chave: CryptoKey;
   try {

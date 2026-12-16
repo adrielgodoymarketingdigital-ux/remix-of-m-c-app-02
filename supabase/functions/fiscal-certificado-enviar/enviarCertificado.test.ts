@@ -6,13 +6,16 @@ import { erroProvedor } from "../_shared/fiscal/spedy.ts";
 import type { ArquivoCertificado } from "../_shared/fiscal/provedor.ts";
 import {
   CHAVE_EMPRESA_FALSA,
+  CHAVE_TITULAR_FALSA,
   CONFIG_ID,
   configMatriz,
   type Linha,
   montarDeps,
   provedorFake,
   segredoCifrado,
+  TITULAR_ID_FALSO,
 } from "../_shared/testes/fiscalFake.ts";
+import { MARCADOR_TITULAR, MSG } from "../_shared/fiscal/acesso.ts";
 import { criarHandler, LIMITE_ARQUIVO_BYTES, MSG_CERT } from "./enviarCertificado.ts";
 
 const SENHA = "senha-falsa-de-teste-123";
@@ -179,5 +182,54 @@ Deno.test("chave guardada adulterada ou chave mestra errada: 500 de intervençã
   tabelas.fiscal_segredos[0].api_key_cifrada = String(tabelas.fiscal_segredos[0].api_key_cifrada).slice(0, -4) + "AAA=";
   const { handler, chamadas } = montar(tabelas);
   assertEquals((await handler(pedido("token-admin"))).status, 500);
+  assertEquals(chamadas.length, 0);
+});
+
+// Modo titular: marcador "titular:v1" -> a chave vem do secret da titular, nunca do banco.
+const tabelasTitular = (cfg: Linha = {}): Record<string, Linha[]> => ({
+  fiscal_config: [configMatriz({ spedy_company_id: TITULAR_ID_FALSO, certificado_status: "nao_enviado", ...cfg })],
+  fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: MARCADOR_TITULAR }],
+});
+
+Deno.test("titular: marcador faz o certificado ir com a chave do secret da titular; nada vaza", async () => {
+  const espiao = espiarConsole();
+  try {
+    const tabelas = tabelasTitular();
+    const { handler, chamadas, logs } = montar(tabelas, {}, { chaveMestra: () => Promise.reject(new Error("não deveria precisar da chave mestra")) });
+    const r = await handler(pedido("token-admin"));
+    assertEquals(r.status, 200);
+    assert(!(await r.text()).includes(CHAVE_TITULAR_FALSA));
+    const [id, chave] = chamadas[0].args as [string, string];
+    assertEquals([chamadas[0].metodo, id, chave], ["enviarCertificado", TITULAR_ID_FALSO, CHAVE_TITULAR_FALSA]);
+    assertEquals(chamadas[1].args, [TITULAR_ID_FALSO, CHAVE_TITULAR_FALSA]);
+    assertEquals(tabelas.fiscal_config[0].certificado_status, "valido");
+    assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, MARCADOR_TITULAR);
+    semVazamento([...logs], espiao.linhas, tabelas);
+    assert(![...logs, ...espiao.linhas, JSON.stringify(tabelas)].join("\n").includes(CHAVE_TITULAR_FALSA));
+  } finally {
+    espiao.restaurar();
+  }
+});
+
+Deno.test("titular: marcador com spedy_company_id diferente do secret -> 409, emissor não chamado", async () => {
+  const { handler, chamadas, logs } = montar(tabelasTitular({ spedy_company_id: "emp-de-outro-lojista" }));
+  const r = await handler(pedido("token-admin"));
+  assertEquals([r.status, (await r.json()).error], [409, MSG.titularInconsistente]);
+  assertEquals(chamadas.length, 0);
+  assert(logs.some((l) => l.includes("INTERVENCAO")));
+});
+
+Deno.test("titular: secret da titular (id ou chave) ausente -> 500, emissor não chamado", async () => {
+  for (const extra of [{ titularId: () => "" }, { chaveTitular: () => "" }]) {
+    const { handler, chamadas } = montar(tabelasTitular(), {}, extra);
+    const r = await handler(pedido("token-admin"));
+    assertEquals([r.status, (await r.json()).error], [500, MSG.titularNaoConfigurada]);
+    assertEquals(chamadas.length, 0);
+  }
+});
+
+Deno.test("titular: não admin continua 403 mesmo com o marcador", async () => {
+  const { handler, chamadas } = montar(tabelasTitular());
+  assertEquals((await handler(pedido("token-lojista"))).status, 403);
   assertEquals(chamadas.length, 0);
 });

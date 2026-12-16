@@ -3,6 +3,7 @@
 // detectada e chave mestra ausente/inválida falhando fechado. Valores FALSOS.
 import { assert, assertEquals, assertNotEquals, assertRejects } from "jsr:@std/assert@1";
 import { cifrar, decifrar, ErroCifra, importarChaveMestra, pareceCifrado } from "./cifra.ts";
+import { MARCADOR_TITULAR, PREFIXO_RESERVA } from "./acesso.ts";
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 /** Chave de teste: 32 bytes fixos e óbvios (não é segredo de lugar nenhum). */
@@ -49,4 +50,12 @@ Deno.test("chave mestra ausente ou inválida: falha fechada (ErroCifra)", async 
   for (const ruim of [undefined, null, "", "   ", "não é base64!", b64(new Uint8Array(16)), b64(new Uint8Array(31)), b64(new Uint8Array(33))]) {
     await assertRejects(() => importarChaveMestra(ruim), ErroCifra, undefined, String(ruim));
   }
+});
+
+Deno.test("marcador da titular e reserva NUNCA passam por valor cifrado", async () => {
+  assertEquals(MARCADOR_TITULAR, "titular:v1");
+  assertEquals(pareceCifrado(MARCADOR_TITULAR), false);
+  assertEquals(pareceCifrado(`${PREFIXO_RESERVA}2026-12-16T00:00:00.000Z`), false);
+  const k = await importarChaveMestra(CHAVE_TESTE);
+  await assertRejects(() => decifrar(MARCADOR_TITULAR, k, "cfg-1"), ErroCifra);
 });

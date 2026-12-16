@@ -12,6 +12,15 @@
 //   5. Cifra a chave e grava em fiscal_segredos no lugar da reserva — ANTES de
 //      qualquer outra coisa.
 //   6. Só então grava spedy_company_id em fiscal_config.
+//
+// Modo titular (antes do passo 3): a loja do dono da conta no emissor já É a
+// empresa titular, e criar outra com o mesmo CNPJ é recusado. Por isso, antes de
+// reservar, lê a titular no emissor (id do secret SPEDY_SANDBOX_TITULAR_ID, chave
+// SPEDY_SANDBOX_API_KEY). CNPJ da matriz (do banco) IGUAL ao que o emissor devolve
+// -> vincula a titular (spedy_company_id = id da titular, marcador
+// MARCADOR_TITULAR em fiscal_segredos), SEM chamar POST /companies. CNPJ
+// diferente -> fluxo normal. Secret ausente ou consulta falhando -> falha fechada
+// (nada é reservado nem criado), para nunca criar uma duplicada da titular.
 // Falhas:
 //   - emissor recusou com certeza (4xx): apaga a reserva; dá para tentar de novo.
 //   - resultado incerto (tempo esgotado, rede, 5xx, resposta sem chave): a reserva
@@ -27,11 +36,13 @@ import {
   lerMatrizHomologacao,
   lerSegredo,
   type Linha,
+  MARCADOR_TITULAR,
   MSG,
   PREFIXO_RESERVA,
 } from "../_shared/fiscal/acesso.ts";
 import { cifrar, ErroCifra, pareceCifrado } from "../_shared/fiscal/cifra.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
+import { vincularTitular } from "./vincularTitular.ts";
 import { montarDadosEmpresa } from "./montarDados.ts";
 
 export type Dependencias = DependenciasFiscais & { agora?: () => Date };
@@ -48,6 +59,9 @@ export const MSG_CRIAR = {
     "A empresa foi criada no emissor, mas a chave de acesso NÃO foi salva. Precisa de intervenção do suporte (não tente de novo).",
   vinculoNaoSalvo:
     "A empresa foi criada no emissor e a chave foi salva, mas o vínculo com a loja não foi gravado. Precisa de intervenção do suporte (não tente de novo).",
+  titularConsultaFalhou: "Nada foi criado. Tente de novo em instantes.",
+  titularCnpjMudou:
+    "Esta loja estava sendo vinculada à empresa titular do emissor, mas o CNPJ do cadastro mudou. Precisa de intervenção do suporte (não tente de novo).",
 } as const;
 
 export function criarHandler(deps: Dependencias) {
@@ -72,6 +86,29 @@ export function criarHandler(deps: Dependencias) {
     if (loja.error) throw new Error(loja.error.message);
     const montagem = montarDadosEmpresa(config, (loja.data as Linha | null) ?? null);
     if (!montagem.ok) return json({ error: MSG_CRIAR.faltando, faltando: montagem.faltando }, 400);
+
+    // Modo titular: SEMPRE confere a titular antes de reservar ou criar. Falha fechada.
+    const titularId = deps.titularId().trim();
+    if (!titularId) {
+      log("SPEDY_SANDBOX_TITULAR_ID ausente; nada foi criado", { configId });
+      return json({ error: MSG.titularNaoConfigurada }, 500);
+    }
+    let cnpjTitular: string;
+    try {
+      cnpjTitular = (await deps.provedor.lerEmpresaTitular(titularId)).cnpj;
+    } catch (err) {
+      if (!(err instanceof ErroProvedor)) throw err;
+      log("consulta da empresa titular falhou; nada foi criado", { configId, motivo: err.motivo, status: err.status });
+      return json({ error: `${err.message} ${MSG_CRIAR.titularConsultaFalhou}` }, 502);
+    }
+    // CNPJ da matriz vem do banco (montagem), o da titular vem do emissor; nada do navegador.
+    if (cnpjTitular === montagem.dados.cnpj) {
+      return await vincularTitular(deps, { userId, config, segredo, titularId });
+    }
+    if (atual === MARCADOR_TITULAR) {
+      log("INTERVENCAO: marcador da titular, mas o CNPJ da loja não é mais o da titular", { configId });
+      return json({ error: MSG_CRIAR.titularCnpjMudou }, 409);
+    }
 
     // Falha fechada: sem chave mestra válida não há como guardar a chave da empresa.
     let chaveMestra: CryptoKey;
