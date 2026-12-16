@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { AlertTriangle, BadgeCheck, ChevronRight, KeyRound, Loader2, PlugZap, ShieldAlert } from "lucide-react";
+import { AlertTriangle, BadgeCheck, ChevronRight, Loader2, ShieldAlert } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFiscais";
+import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
+import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
+import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useIdentidade } from "@/hooks/useResolvedUserId";
@@ -56,17 +59,25 @@ const paraEnvio = (f: CamposForm): DadosConfigFiscal => {
   };
 };
 
+const erroDaConexao = (err: unknown): ErroConexao => ({
+  mensagem: err instanceof Error ? err.message : "Não foi possível concluir agora.",
+  faltando: err instanceof ErroFiscal ? err.faltando : undefined,
+});
+
 /**
- * Configurações › Fiscal (etapa 2B): só admin (useFiscalVisivel), só a matriz
+ * Configurações › Fiscal: só admin (useFiscalVisivel), só a matriz
  * (fiscal_config com empresa_id nulo). Lê direto do Supabase (RLS) e grava
  * pela Edge Function fiscal-config-salvar. Ambiente fica em homologação e
- * "ativo" desligado; certificado e Spedy são só informativos nesta etapa.
+ * "ativo" desligado. Etapa 3: seção "Conexão com o emissor" (conectar,
+ * enviar certificado, atualizar status) pelas Edge Functions fiscal-*.
  */
 export default function ConfiguracaoFiscal() {
   const { visivel, carregando: carregandoVisibilidade } = useFiscalVisivelStatus();
   const { isFilial, carregando: carregandoIdentidade } = useIdentidade();
   const { config, carregando, erro, salvar } = useConfigFiscal(visivel);
   const [form, setForm] = useState<CamposForm>(FORM_VAZIO);
+  const conexao = useConexaoEmissor();
+  const [erroConexao, setErroConexao] = useState<ErroConexao | null>(null);
 
   useEffect(() => {
     setForm(formDaConfig(config));
@@ -85,6 +96,26 @@ export default function ConfiguracaoFiscal() {
   const bloqueadoFilial = !carregandoIdentidade && isFilial;
   const desabilitado = bloqueadoFilial || carregandoIdentidade || carregando || salvar.isPending;
   const alterar = (campo: keyof CamposForm, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
+
+  const motivoConexaoDesabilitada = bloqueadoFilial
+    ? "A conexão é feita pela matriz."
+    : !config
+      ? "Salve os dados da empresa acima antes de conectar."
+      : undefined;
+
+  const acaoConexao = async (acao: () => Promise<unknown>, sucesso: string): Promise<boolean> => {
+    setErroConexao(null);
+    try {
+      await acao();
+      toast.success(sucesso);
+      return true;
+    } catch (err) {
+      const e = erroDaConexao(err);
+      setErroConexao(e);
+      toast.error(e.mensagem);
+      return false;
+    }
+  };
 
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,29 +248,6 @@ export default function ConfiguracaoFiscal() {
               </CardContent>
             </Card>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Card className="rounded-2xl">
-                <CardContent className="flex gap-3 pt-6">
-                  <KeyRound className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <div className="space-y-1">
-                    <p className="font-medium">Certificado digital: não configurado</p>
-                    <p className="text-sm text-muted-foreground">
-                      O certificado (.pfx) e a senha dele NÃO são guardados no MecApp.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card className="rounded-2xl">
-                <CardContent className="flex gap-3 pt-6">
-                  <PlugZap className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <div className="space-y-1">
-                    <p className="font-medium">Spedy: não conectado</p>
-                    <p className="text-sm text-muted-foreground">A conexão com a emissora vem numa próxima etapa.</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
             <div className="flex items-center justify-end gap-3">
               {config && (
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -251,6 +259,21 @@ export default function ConfiguracaoFiscal() {
               </Button>
             </div>
           </form>
+
+          <ConexaoEmissor
+            config={config}
+            habilitado={!motivoConexaoDesabilitada && !carregandoIdentidade && !carregando}
+            motivoDesabilitado={motivoConexaoDesabilitada}
+            conectando={conexao.conectar.isPending}
+            enviando={conexao.enviarCertificado.isPending}
+            atualizando={conexao.atualizarStatus.isPending}
+            erro={erroConexao}
+            hoje={dataBrasiliaISO()}
+            onConectar={() => void acaoConexao(() => conexao.conectar.mutateAsync(), "Loja conectada ao emissor.")}
+            onEnviarCertificado={(arquivo, senha) =>
+              acaoConexao(() => conexao.enviarCertificado.mutateAsync({ arquivo, senha }), "Certificado enviado.")}
+            onAtualizarStatus={() => void acaoConexao(() => conexao.atualizarStatus.mutateAsync(), "Status atualizado.")}
+          />
         </div>
       </main>
     </AppLayout>

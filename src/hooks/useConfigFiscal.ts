@@ -15,17 +15,23 @@ export interface DadosConfigFiscal {
   serie_nfce: string | null;
 }
 
-/** Extrai a mensagem de erro do corpo JSON de uma resposta não-2xx de Edge Function. */
-async function mensagemDoErro(error: unknown): Promise<string | null> {
+/** Lê { error, faltando } do corpo JSON de uma resposta não-2xx de Edge Function fiscal. */
+export async function corpoDoErroFiscal(error: unknown): Promise<{ mensagem: string | null; faltando?: string[] }> {
   if (error instanceof FunctionsHttpError) {
     try {
-      const body = (await error.context.json()) as { error?: string };
-      return body?.error ?? null;
+      const body = (await error.context.json()) as { error?: string; faltando?: unknown };
+      const faltando = Array.isArray(body?.faltando) ? body.faltando.filter((f): f is string => typeof f === "string") : undefined;
+      return { mensagem: body?.error ?? null, faltando };
     } catch {
-      return null;
+      return { mensagem: null };
     }
   }
-  return error instanceof Error ? error.message : null;
+  return { mensagem: error instanceof Error ? error.message : null };
+}
+
+/** Extrai a mensagem de erro do corpo JSON de uma resposta não-2xx de Edge Function. */
+async function mensagemDoErro(error: unknown): Promise<string | null> {
+  return (await corpoDoErroFiscal(error)).mensagem;
 }
 
 /**
