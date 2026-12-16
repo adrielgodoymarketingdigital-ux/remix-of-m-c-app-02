@@ -11,6 +11,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFiscais";
 import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
+import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
+import { PendenciasConexao } from "@/components/fiscal/PendenciasConexao";
+import { PreviaDadosCnpj } from "@/components/fiscal/PreviaDadosCnpj";
+import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
+import { useConsultaCnpj } from "@/hooks/useConsultaCnpj";
+import { cnpjCom14Digitos, formatarCnpj, soDigitosCnpj } from "@/lib/fiscal/cnpj";
+import {
+  alternarSelecao,
+  buscarPrevia,
+  confirmarPrevia,
+  pendenciasConexao,
+  previaFiscal,
+  previaLoja,
+  type EstadoBusca,
+} from "@/lib/fiscal/consultaCnpj";
 import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
@@ -70,6 +85,9 @@ const erroDaConexao = (err: unknown): ErroConexao => ({
  * pela Edge Function fiscal-config-salvar. Ambiente fica em homologação e
  * "ativo" desligado. Etapa 3: seção "Conexão com o emissor" (conectar,
  * enviar certificado, atualizar status) pelas Edge Functions fiscal-*.
+ * Preenchimento por CNPJ: o CNPJ vem de Dados da loja (configuracoes_loja da
+ * matriz); a busca (consultar-cnpj) só monta uma prévia; ao confirmar, cadastro
+ * vai por useConfiguracaoLoja e regime/CNAE/IBGE por fiscal-config-salvar.
  */
 export default function ConfiguracaoFiscal() {
   const { visivel, carregando: carregandoVisibilidade } = useFiscalVisivelStatus();
@@ -78,6 +96,12 @@ export default function ConfiguracaoFiscal() {
   const [form, setForm] = useState<CamposForm>(FORM_VAZIO);
   const conexao = useConexaoEmissor();
   const [erroConexao, setErroConexao] = useState<ErroConexao | null>(null);
+  // Matriz (sem empresaId): o mesmo cadastro que fiscal-empresa-criar lê.
+  const { config: loja, loading: carregandoLoja, atualizarConfiguracao } = useConfiguracaoLoja();
+  const consulta = useConsultaCnpj();
+  const [cnpjDigitado, setCnpjDigitado] = useState("");
+  const [busca, setBusca] = useState<EstadoBusca>({ fase: "ocioso" });
+  const [aplicandoPrevia, setAplicandoPrevia] = useState(false);
 
   useEffect(() => {
     setForm(formDaConfig(config));
@@ -97,11 +121,63 @@ export default function ConfiguracaoFiscal() {
   const desabilitado = bloqueadoFilial || carregandoIdentidade || carregando || salvar.isPending;
   const alterar = (campo: keyof CamposForm, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
 
+  const temCnpjLoja = cnpjCom14Digitos(loja?.cnpj);
+  const conectado = !!config?.spedy_company_id;
+  // Sobre o que já está SALVO: é isso que fiscal-empresa-criar vai ler.
+  const pendencias = carregandoLoja ? [] : pendenciasConexao(loja, config);
+
   const motivoConexaoDesabilitada = bloqueadoFilial
     ? "A conexão é feita pela matriz."
     : !config
       ? "Salve os dados da empresa acima antes de conectar."
-      : undefined;
+      : !conectado && pendencias.length > 0
+        ? "Complete o que falta (lista acima) antes de conectar."
+        : undefined;
+
+  const handleBuscarCnpj = async () => {
+    if (bloqueadoFilial) return;
+    const cnpj = soDigitosCnpj(temCnpjLoja ? loja?.cnpj : cnpjDigitado);
+    setBusca({ fase: "ocioso" });
+    // Com CNPJ na loja, a busca daqui só propõe os dados fiscais (o cadastro se edita em Dados da loja).
+    const proximo = await buscarPrevia(cnpj, (c) => consulta.mutateAsync(c), (dados) =>
+      temCnpjLoja ? previaFiscal(form, dados) : [...previaLoja(loja ?? {}, dados), ...previaFiscal(form, dados)],
+    );
+    setBusca(proximo);
+  };
+
+  const handleAplicarPrevia = async () => {
+    if (bloqueadoFilial || busca.fase !== "previa") return;
+    setAplicandoPrevia(true);
+    try {
+      const ok = await confirmarPrevia(busca, async (escolha, cnpj) => {
+        if (!temCnpjLoja) {
+          const okLoja = await atualizarConfiguracao({ cnpj, ...escolha.loja });
+          if (!okLoja) {
+            toast.error("Não foi possível salvar em Dados da loja. Nada foi alterado na configuração fiscal.");
+            return false;
+          }
+        }
+        if (Object.keys(escolha.fiscal).length > 0) {
+          try {
+            const salva = await salvar.mutateAsync(paraEnvio({ ...form, ...escolha.fiscal }));
+            setForm(formDaConfig(salva));
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "Não foi possível salvar a configuração fiscal.";
+            toast.error(temCnpjLoja ? msg : `CNPJ e dados da loja salvos, mas os dados fiscais não: ${msg}`);
+            return false;
+          }
+        }
+        return true;
+      });
+      if (ok) {
+        toast.success("Dados aplicados e salvos.");
+        setBusca({ fase: "ocioso" });
+        setCnpjDigitado("");
+      }
+    } finally {
+      setAplicandoPrevia(false);
+    }
+  };
 
   const acaoConexao = async (acao: () => Promise<unknown>, sucesso: string): Promise<boolean> => {
     setErroConexao(null);
@@ -170,11 +246,42 @@ export default function ConfiguracaoFiscal() {
 
           <form onSubmit={handleSalvar} className="space-y-5 sm:space-y-6">
             <Card className="rounded-2xl">
-              <CardHeader>
+              <CardHeader id="fiscal-dados-empresa">
                 <CardTitle className="text-lg">Dados da empresa</CardTitle>
                 <CardDescription>Matriz. Confira com o seu contador.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                <EmpresaPeloCnpj
+                  cnpjLoja={loja?.cnpj ?? null}
+                  razaoSocialLoja={loja?.razao_social ?? null}
+                  cnpjDigitado={cnpjDigitado}
+                  onCnpjDigitado={(v) => {
+                    setCnpjDigitado(v);
+                    if (busca.fase !== "ocioso") setBusca({ fase: "ocioso" });
+                  }}
+                  buscando={consulta.isPending}
+                  desabilitado={desabilitado || carregandoLoja || aplicandoPrevia}
+                  erroBusca={busca.fase === "erro" ? busca.mensagem : null}
+                  onBuscar={() => void handleBuscarCnpj()}
+                  previa={busca.fase === "previa" && (
+                    <PreviaDadosCnpj
+                      dados={busca.dados}
+                      itens={busca.itens}
+                      selecionados={busca.selecionados}
+                      onAlternar={(chave) =>
+                        setBusca((b) => (b.fase === "previa" ? { ...b, selecionados: alternarSelecao(b.selecionados, chave) } : b))}
+                      onAplicar={() => void handleAplicarPrevia()}
+                      onCancelar={() => setBusca({ fase: "ocioso" })}
+                      aplicando={aplicandoPrevia}
+                      mostrarRegime
+                      textoAplicar="Aplicar e salvar"
+                      permitirSemItens={!temCnpjLoja}
+                      observacao={temCnpjLoja
+                        ? undefined
+                        : `O CNPJ ${formatarCnpj(busca.cnpj)} será gravado em Dados da loja; os itens marcados também.`}
+                    />
+                  )}
+                />
                 <div className="space-y-1.5">
                   <Label htmlFor="fiscal-regime">Regime tributário</Label>
                   <Select
@@ -260,9 +367,11 @@ export default function ConfiguracaoFiscal() {
             </div>
           </form>
 
+          {!bloqueadoFilial && !conectado && <PendenciasConexao pendencias={pendencias} />}
+
           <ConexaoEmissor
             config={config}
-            habilitado={!motivoConexaoDesabilitada && !carregandoIdentidade && !carregando}
+            habilitado={!motivoConexaoDesabilitada && !carregandoIdentidade && !carregando && !carregandoLoja}
             motivoDesabilitado={motivoConexaoDesabilitada}
             conectando={conexao.conectar.isPending}
             enviando={conexao.enviarCertificado.isPending}
