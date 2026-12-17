@@ -3,7 +3,7 @@
 //   2. fiscal_config da matriz em homologação
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal
 //   4. OS do próprio usuário (matriz), não apagada
-//   5. mão de obra > 0 (só serviço; peça fica fora)
+//   5. mão de obra > 0 (só serviço; peça fica fora) e descrição não vazia
 //   6. ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
 //   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development (homologação) e
 //      método = annfs (Emissor Nacional); senão bloqueia (login de prefeitura não suportado)
@@ -116,6 +116,9 @@ export function criarHandler(deps: Dependencias) {
     // 5
     const mo = maoDeObraDaOS(os.avarias);
     if (!mo.ok) return json({ error: MSG_MAO_DE_OBRA[mo.motivo], motivo: mo.motivo }, 422);
+    // Descrição é obrigatória na NFS-e: sem ela, nada é gravado nem enviado.
+    const descricao = descricaoDoServico(os.numero_os, mo.linhas, deps.descricaoPadrao);
+    if (!descricao.trim()) return json({ error: MSG.descricaoVazia, motivo: "descricao_vazia" }, 422);
 
     // 6
     let cliente: Linha | null = null;
@@ -203,7 +206,7 @@ export function criarHandler(deps: Dependencias) {
     const aliquota = config.regime_tributario === "simples_nacional" ? Number(config.nfse_aliquota_simples) : null;
     const corpo = montarCorpoNfse({
       integrationId: osId,
-      descricao: descricaoDoServico(os.numero_os, mo.linhas),
+      descricao,
       valor: mo.valor,
       codigoTributacaoNacional: String(config.nfse_codigo_tributacao_nacional),
       codigoServicoMunicipal: (config.nfse_codigo_servico_municipal as string | null) ?? null,

@@ -11,6 +11,7 @@ import {
   pendenciasNfse,
   tomadorDoCliente,
   traduzirMotivo,
+  DESCRICAO_PADRAO_SERVICO,
 } from "./nfseRegras.ts";
 
 const dados = {
@@ -89,6 +90,12 @@ Deno.test("mão de obra: peça repassada fora, peças fora, peça embutida/desco
     assertEquals(ok.valor, 170.5);
     assertEquals(descricaoDoServico("77", ok.linhas), "OS 77 - Troca de tela; Limpeza (x2)");
   }
+  // Descrição obrigatória: sem número e sem nome de serviço, usa a padrão (sem dados do cliente).
+  assertEquals(descricaoDoServico(null, [{ nome: " ", quantidade: 1 }]), "Serviço de conserto e manutenção de aparelho");
+  assertEquals(descricaoDoServico("  ", []), DESCRICAO_PADRAO_SERVICO);
+  assertEquals(descricaoDoServico("12", [{ nome: "", quantidade: 1 }]), "OS 12 - Serviço de conserto e manutenção de aparelho");
+  assertEquals(descricaoDoServico("", [{ nome: "Limpeza", quantidade: 1 }, { nome: "", quantidade: 2 }]), "Limpeza");
+  assertEquals(descricaoDoServico(null, [], "  "), "");
   assertEquals(maoDeObraDaOS({ servicos_realizados: [{ preco: 400, peca_valor: 250 }] }), { ok: false, motivo: "peca_embutida" });
   assertEquals(maoDeObraDaOS({ servicos_realizados: [{ preco: 400, peca_id: "x", peca_repassada: false }] }), { ok: false, motivo: "peca_embutida" });
   assertEquals(maoDeObraDaOS({ servicos_realizados: [{ preco: 100 }], dados_pagamento: { desconto: 5 } }), { ok: false, motivo: "desconto" });

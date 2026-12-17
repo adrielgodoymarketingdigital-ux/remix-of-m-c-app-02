@@ -235,6 +235,24 @@ Deno.test("código salvo antes da regra de 6 dígitos (com pontos) sai só com d
   assertEquals([corpo.nationalTaxationCode, corpo.cityServiceCode], ["010701", "001"]);
 });
 
+Deno.test("OS sem número e serviço sem nome: a nota sai com a descrição padrão", async () => {
+  const os = osBase({ numero_os: null, avarias: { servicos_realizados: [{ id: "s1", nome: "  ", preco: 80, custo: 0 }] } });
+  const { handler, p, tabelas, logs } = await montar({ os: [os] });
+  assertEquals((await emitir(handler)).status, 200);
+  assertEquals(corpoEnviado(p).description, "Serviço de conserto e manutenção de aparelho");
+  assertEquals(tabelas.notas_fiscais.length, 1);
+  semDadosPessoais(tabelas, logs);
+});
+
+Deno.test("descrição vazia mesmo com a reserva: 422 em português, sem linha e sem chamar o emissor", async () => {
+  const os = osBase({ numero_os: "", avarias: { servicos_realizados: [{ id: "s1", nome: "", preco: 80, custo: 0 }] } });
+  const { handler, p, tabelas } = await montar({ os: [os] }, {}, { descricaoPadrao: "   " });
+  const r = await emitir(handler);
+  assertEquals([r.status, (await r.json()).error], [422, "A descrição do serviço não pode ficar vazia."]);
+  assertEquals(tabelas.notas_fiscais.length, 0);
+  assertEquals(p.chamadas.length, 0);
+});
+
 Deno.test("pré-requisito faltando: 400 com a lista, sem chamar o emissor", async () => {
   const casos: Linha[] = [
     { nfse_codigo_tributacao_nacional: null },

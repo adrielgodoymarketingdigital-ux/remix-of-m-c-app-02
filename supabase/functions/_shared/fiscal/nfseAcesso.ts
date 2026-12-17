@@ -13,6 +13,8 @@ export type DependenciasNfse = DependenciasFiscais & {
   armazenamento: Armazenamento;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
+  /** Descrição padrão da NFS-e (só os testes trocam; o normal é DESCRICAO_PADRAO_SERVICO). */
+  descricaoPadrao?: string;
 };
 
 export const MSG_NFSE_FLUXO = {
@@ -26,6 +28,7 @@ export const MSG_NFSE_FLUXO = {
   pecaEmbutida:
     "Esta OS tem serviço com peça embutida no preço (regra antiga) e não dá para separar a mão de obra. Ajuste a OS antes de emitir.",
   desconto: "Esta OS tem desconto. Nesta fase de testes a NFS-e ainda não trata desconto.",
+  descricaoVazia: "A descrição do serviço não pode ficar vazia.",
   issRetido: "Esta nota pode ter ISS retido. Confirme com seu contador antes de emitir.",
   ambienteEmpresa: "O ambiente desta empresa no emissor não está em homologação. Ajuste no painel do emissor.",
   portal: "Este município exige login da prefeitura. Ainda não suportado.",

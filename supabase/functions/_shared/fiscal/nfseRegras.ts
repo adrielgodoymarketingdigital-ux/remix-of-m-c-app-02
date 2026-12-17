@@ -47,7 +47,8 @@ export function maoDeObraDaOS(avarias: unknown): ResultadoMaoDeObra {
     const valor = numero(s.preco);
     if (valor <= 0) continue;
     const qtd = Math.max(1, Math.trunc(numero(s.quantidade)) || 1);
-    linhas.push({ nome: String(s.nome ?? "").trim() || "Serviço", quantidade: qtd, valor });
+    // Nome vazio fica vazio: descricaoDoServico decide o texto (descrição padrão).
+    linhas.push({ nome: String(s.nome ?? "").trim(), quantidade: qtd, valor });
   }
   const valor = Math.round(linhas.reduce((t, l) => t + l.valor, 0) * 100) / 100;
   if (valor <= 0) return { ok: false, motivo: "sem_mao_de_obra" };
@@ -56,11 +57,28 @@ export function maoDeObraDaOS(avarias: unknown): ResultadoMaoDeObra {
   return { ok: true, valor, linhas };
 }
 
-/** Discriminação do serviço: número da OS e os serviços (sem dados do cliente). */
-export function descricaoDoServico(numeroOs: unknown, linhas: { nome: string; quantidade: number }[]): string {
-  const itens = linhas.map((l) => (l.quantidade > 1 ? `${l.nome} (x${l.quantidade})` : l.nome)).join("; ");
+/** Descrição usada quando a OS não tem número nem serviço com nome (sem dados do cliente). */
+export const DESCRICAO_PADRAO_SERVICO = "Serviço de conserto e manutenção de aparelho";
+
+/**
+ * Discriminação do serviço: número da OS e os serviços com nome (sem dados do cliente).
+ * A descrição é obrigatória na NFS-e: sem nenhum serviço com nome, entra `padrao`
+ * no lugar dos serviços ("OS 12 - <padrão>", ou só "<padrão>" sem número).
+ * `padrao` = DESCRICAO_PADRAO_SERVICO; o parâmetro existe só para o teste do bloqueio.
+ */
+export function descricaoDoServico(
+  numeroOs: unknown,
+  linhas: { nome: string; quantidade: number }[],
+  padrao: string = DESCRICAO_PADRAO_SERVICO,
+): string {
+  const itens = linhas
+    .map((l) => ({ nome: String(l.nome ?? "").trim(), quantidade: l.quantidade }))
+    .filter((l) => l.nome)
+    .map((l) => (l.quantidade > 1 ? `${l.nome} (x${l.quantidade})` : l.nome))
+    .join("; ");
   const os = String(numeroOs ?? "").trim();
-  return `${os ? `OS ${os} - ` : ""}${itens}`.slice(0, 2000);
+  const servicos = itens || padrao.trim();
+  return (os && servicos ? `OS ${os} - ${servicos}` : servicos).slice(0, 2000);
 }
 
 // ---------------------------------------------------------------------------
