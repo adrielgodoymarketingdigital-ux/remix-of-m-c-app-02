@@ -51,6 +51,8 @@ export function SecaoNfse(p: SecaoNfseProps) {
   const itens = checklistNfse(p.salva, p.hoje);
   const empresa = info.dados?.empresa ?? null;
   const ambienteOk = empresa?.ambiente === "development";
+  // Sem série ou próximo número a empresa não emite (Spedy, 2026-12-17). Só avisa; nada é gravado.
+  const semSerieOuNumero = !!empresa && (!(empresa.serie ?? "").trim() || empresa.proximoNumero == null);
 
   const rotuloDe = (grupo: "ambientes" | "metodos", valor: string | null | undefined) =>
     valor ? t(`nfse.${grupo}.${valor}`, { defaultValue: valor }) : t("nfse.naoInformado");
@@ -150,6 +152,12 @@ export function SecaoNfse(p: SecaoNfseProps) {
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>{t("nfse.avisoAmbiente")}</AlertDescription>
+            </Alert>
+          )}
+          {semSerieOuNumero && (
+            <Alert data-testid="aviso-serie-numero">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>{t("nfse.avisoSemSerieNumero")}</AlertDescription>
             </Alert>
           )}
           {empresa && <p className="text-xs text-amber-700">{t("nfse.avisoSequencia")}</p>}

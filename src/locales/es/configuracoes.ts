@@ -618,6 +618,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     },
     avisoAmbiente: "Para emitir, el ambiente en el panel del emisor debe estar en Homologación.",
     avisoSequencia: "Si la tienda ya emitió por el portal nacional, ajuste la secuencia en el panel del emisor antes de emitir.",
+    avisoSemSerieNumero: "La empresa en el emisor aún no tiene serie y número. Configúrelos antes de la primera emisión.",
     municipioTitulo: "Municipio (informativo)",
     loginPrefeitura: "exige inicio de sesión de la alcaldía",
     os: {

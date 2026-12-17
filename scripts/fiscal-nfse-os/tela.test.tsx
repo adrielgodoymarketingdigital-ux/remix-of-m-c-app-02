@@ -116,6 +116,23 @@ test("Regras do navegador (4.1): códigos da NFS-e e checklist com 6 dígitos", 
   assert.equal(checklistNfse({ ...SALVA, nfse_codigo_tributacao_nacional: "010701" }, "2026-12-16")[2].ok, true);
 });
 
+test("Seção NFS-e (4.1): série ou próximo número vazios no emissor mostram o aviso (só leitura)", () => {
+  const AVISO = /A empresa no emissor ainda não tem série e número\. Configure antes da primeira emissão\./;
+  const comEmpresa = (empresa: { serie: string | null; proximoNumero: number | null }) =>
+    secao({
+      salva: SALVA,
+      info: { dados: { empresa: { ambiente: "development", metodoEmissao: "annfs", ...empresa }, municipio: null, erros: {} }, consultando: false, erro: null, onConsultar: () => {} },
+    });
+  for (const vazio of [{ serie: null, proximoNumero: 15 }, { serie: "  ", proximoNumero: 15 }, { serie: "1", proximoNumero: null }, { serie: null, proximoNumero: null }]) {
+    assert.match(comEmpresa(vazio), AVISO, JSON.stringify(vazio));
+  }
+  assert.doesNotMatch(comEmpresa({ serie: "1", proximoNumero: 15 }), AVISO);
+  // Número 0 é valor informado, não vazio.
+  assert.doesNotMatch(comEmpresa({ serie: "1", proximoNumero: 0 }), AVISO);
+  // Sem leitura do emissor, não há o que avisar.
+  assert.doesNotMatch(secao({ salva: SALVA }), AVISO);
+});
+
 const NOTA: NotaNfseOS = {
   id: "n1", status: "processando", tentativa: 1, numero: null, motivo_erro: null, incerto: false, xml_url: null, pdf_url: null, created_at: "2026-12-16",
 };

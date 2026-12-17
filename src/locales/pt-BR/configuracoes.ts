@@ -629,6 +629,7 @@ const configuracoes = {
     },
     avisoAmbiente: "Para emitir, o ambiente no painel do emissor precisa estar em Homologação.",
     avisoSequencia: "Se a loja já emitiu pelo portal nacional, ajuste a sequência no painel do emissor antes de emitir.",
+    avisoSemSerieNumero: "A empresa no emissor ainda não tem série e número. Configure antes da primeira emissão.",
     municipioTitulo: "Município (informativo)",
     loginPrefeitura: "exige login da prefeitura",
     os: {
