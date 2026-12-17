@@ -1,0 +1,171 @@
+// Regras puras da NFS-e da OS (fase 4): o que entra na nota, quem é o tomador,
+// quando bloquear por ISS retido, pré-requisitos e tradução do motivo de
+// rejeição. Sem rede nem banco (testadas em nfseRegras.test.ts).
+
+// ---------------------------------------------------------------------------
+// Mão de obra da OS
+// ---------------------------------------------------------------------------
+
+/**
+ * Mesma regra de src/lib/ordemServico/totaisPecasOS.ts (duplicada aqui porque a
+ * Edge Function não importa de src/): com `peca_repassada`, `preco` é SÓ a mão de
+ * obra (a peça é cobrada pelo custo). Sem a flag e sem peça vinculada, `preco` é o
+ * serviço inteiro. Sem a flag e COM peça vinculada (regra antiga), o preço tem a
+ * peça embutida e não dá para separar: bloqueia em vez de adivinhar.
+ * Peças/produtos (produtos_utilizados) são ICMS e nunca entram na NFS-e.
+ */
+interface LinhaServico {
+  nome?: unknown;
+  preco?: unknown;
+  quantidade?: unknown;
+  peca_id?: unknown;
+  peca_valor?: unknown;
+  peca_repassada?: unknown;
+}
+
+export type ResultadoMaoDeObra =
+  | { ok: true; valor: number; linhas: { nome: string; quantidade: number; valor: number }[] }
+  | { ok: false; motivo: "sem_mao_de_obra" | "peca_embutida" | "desconto" };
+
+const numero = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export function maoDeObraDaOS(avarias: unknown): ResultadoMaoDeObra {
+  const a = (avarias && typeof avarias === "object" ? avarias : {}) as {
+    servicos_realizados?: unknown;
+    dados_pagamento?: { desconto?: unknown } | null;
+  };
+  const servicos = Array.isArray(a.servicos_realizados) ? (a.servicos_realizados as LinhaServico[]) : [];
+  const linhas: { nome: string; quantidade: number; valor: number }[] = [];
+  for (const s of servicos) {
+    if (!s || typeof s !== "object") continue;
+    const temPeca = !!s.peca_id || numero(s.peca_valor) > 0;
+    if (temPeca && s.peca_repassada !== true) return { ok: false, motivo: "peca_embutida" };
+    const valor = numero(s.preco);
+    if (valor <= 0) continue;
+    const qtd = Math.max(1, Math.trunc(numero(s.quantidade)) || 1);
+    linhas.push({ nome: String(s.nome ?? "").trim() || "Serviço", quantidade: qtd, valor });
+  }
+  const valor = Math.round(linhas.reduce((t, l) => t + l.valor, 0) * 100) / 100;
+  if (valor <= 0) return { ok: false, motivo: "sem_mao_de_obra" };
+  // Desconto da OS vale para o total (serviço + peças): nesta fase não rateamos.
+  if (numero(a.dados_pagamento?.desconto) > 0) return { ok: false, motivo: "desconto" };
+  return { ok: true, valor, linhas };
+}
+
+/** Discriminação do serviço: número da OS e os serviços (sem dados do cliente). */
+export function descricaoDoServico(numeroOs: unknown, linhas: { nome: string; quantidade: number }[]): string {
+  const itens = linhas.map((l) => (l.quantidade > 1 ? `${l.nome} (x${l.quantidade})` : l.nome)).join("; ");
+  const os = String(numeroOs ?? "").trim();
+  return `${os ? `OS ${os} - ` : ""}${itens}`.slice(0, 2000);
+}
+
+// ---------------------------------------------------------------------------
+// Tomador e ISS retido
+// ---------------------------------------------------------------------------
+
+export interface ClienteOS {
+  nome?: unknown;
+  cpf?: unknown;
+  cnpj?: unknown;
+  cidade?: unknown;
+  estado?: unknown;
+}
+
+const digitos = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
+
+/** Tomador com nome e CPF/CNPJ do cadastro; null quando não há documento válido em tamanho. */
+export function tomadorDoCliente(c: ClienteOS | null): { nome: string; documento: string; tipo: "cpf" | "cnpj" } | null {
+  if (!c) return null;
+  const nome = String(c.nome ?? "").trim();
+  const cnpj = digitos(c.cnpj);
+  const cpf = digitos(c.cpf);
+  let documento = "";
+  let tipo: "cpf" | "cnpj" = "cpf";
+  if (cnpj.length === 14) [documento, tipo] = [cnpj, "cnpj"];
+  else if (cpf.length === 11) [documento, tipo] = [cpf, "cpf"];
+  else if (cpf.length === 14) [documento, tipo] = [cpf, "cnpj"]; // CNPJ digitado no campo CPF
+  if (!documento || !nome) return null;
+  return { nome: nome.slice(0, 115), documento, tipo };
+}
+
+const normalizado = (v: unknown) =>
+  String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Decisão de 2026-12-16: tomador CNPJ do MESMO município da loja pode ter ISS
+ * retido -> não emitir. Cidade/UF do cliente ou da loja desconhecida também
+ * bloqueia. CPF ou sem documento: segue.
+ */
+export function issPodeSerRetido(
+  tomador: { tipo: "cpf" | "cnpj" } | null,
+  cliente: ClienteOS | null,
+  loja: { cidade?: unknown; estado?: unknown } | null,
+): boolean {
+  if (!tomador || tomador.tipo !== "cnpj") return false;
+  const cc = normalizado(cliente?.cidade);
+  const cu = normalizado(cliente?.estado);
+  const lc = normalizado(loja?.cidade);
+  const lu = normalizado(loja?.estado);
+  if (!cc || !cu || !lc || !lu) return true;
+  return cc === lc && cu === lu;
+}
+
+// ---------------------------------------------------------------------------
+// Pré-requisitos (seção "NFS-e (serviço)" da tela Fiscal)
+// ---------------------------------------------------------------------------
+
+/** Lista do que falta, em português. Vazia = pode emitir. hoje = YYYY-MM-DD de Brasília. */
+export function pendenciasNfse(c: Record<string, unknown>, hoje: string): string[] {
+  const falta: string[] = [];
+  const texto = (k: string) => String(c[k] ?? "").trim();
+  if (!c.spedy_company_id) falta.push("Conectar a loja ao emissor");
+  const validade = texto("certificado_validade");
+  if (c.certificado_status !== "valido" || (validade && validade < hoje)) falta.push("Certificado digital válido");
+  if (!texto("regime_tributario")) falta.push("Regime tributário");
+  if (!texto("nfse_codigo_tributacao_nacional")) falta.push("Código de tributação nacional");
+  if (c.regime_tributario === "simples_nacional" && !(Number(c.nfse_aliquota_simples) > 0)) {
+    falta.push("Alíquota do Simples Nacional sobre serviços (%)");
+  }
+  if (c.nfse_revisado_contador !== true) falta.push("Marcar que o contador revisou os dados da NFS-e");
+  return falta;
+}
+
+// ---------------------------------------------------------------------------
+// Motivo de rejeição -> português simples
+// ---------------------------------------------------------------------------
+
+export const MOTIVO_GENERICO = "A prefeitura recusou a nota. Veja o detalhe e corrija o cadastro.";
+export const MOTIVO_DOCUMENTO_TOMADOR = "Informe o CPF ou CNPJ do cliente na OS e tente de novo.";
+
+/**
+ * Tabela inicial (ampliar com rejeições reais do homologação). Casa por código
+ * (SPDxxx documentados pela Spedy em "Erros e rejeições") e por palavras do texto.
+ * A ordem importa: a primeira regra que casar vence.
+ */
+const REGRAS_MOTIVO: { codigo?: string; palavras?: RegExp; mensagem: string }[] = [
+  { codigo: "SPD003", mensagem: "O emissor recusou os dados antes de enviar. Confira os códigos da NFS-e e a alíquota na tela Fiscal." },
+  { codigo: "SPD004", mensagem: "Esta nota já estava autorizada no emissor. Clique em Atualizar status." },
+  { codigo: "SPD005", mensagem: "O emissor não aceita este tipo de serviço ou operação neste município." },
+  { codigo: "SPD999", mensagem: "O emissor não conseguiu falar com a prefeitura. Clique em Atualizar status em alguns minutos." },
+  { palavras: /certificad/, mensagem: "Houve um problema com o certificado digital. Confira o certificado na tela Fiscal." },
+  { palavras: /aliquota/, mensagem: "A alíquota foi recusada. Confira a alíquota do Simples Nacional com seu contador." },
+  { palavras: /tributacao nacional|ctribnac|codigo de tributacao/, mensagem: "O código de tributação nacional foi recusado. Confira com seu contador na tela Fiscal." },
+  { palavras: /\bnbs\b/, mensagem: "O código NBS foi recusado. Confira com seu contador na tela Fiscal." },
+  { palavras: /(dps|rps|numero).*(utilizad|duplicad|ja existe|existente)/, mensagem: "A numeração da nota já foi usada. Ajuste a sequência no painel do emissor e tente de novo." },
+  { palavras: /tomador|cpf|cnpj/, mensagem: "Os dados do cliente foram recusados. Confira o nome e o CPF ou CNPJ no cadastro do cliente." },
+];
+
+export function traduzirMotivo(m: { codigo?: string | null; mensagem?: string | null; semTomador?: boolean }): string {
+  const texto = normalizado(m.mensagem);
+  const codigo = String(m.codigo ?? "").trim().toUpperCase();
+  // Decisão de 2026-12-16: nota sem receiver recusada por falta de tomador.
+  if (m.semTomador && /tomador|cpf|cnpj|documento|receiver/.test(texto)) return MOTIVO_DOCUMENTO_TOMADOR;
+  for (const r of REGRAS_MOTIVO) {
+    if (r.codigo && r.codigo === codigo) return r.mensagem;
+    if (r.palavras && texto && r.palavras.test(texto)) return r.mensagem;
+  }
+  return MOTIVO_GENERICO;
+}

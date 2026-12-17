@@ -1,0 +1,219 @@
+// NFS-e (fase 4, SÓ homologação): contrato do emissor para nota de serviço e a
+// montagem do corpo da nota. Arquivo separado de provedor.ts de propósito: as
+// funções das etapas anteriores e seus fakes não mudam.
+//
+// Campos e valores conforme docs.spedy.com.br / openapi v1 (lidos em 2026-12-16):
+//   POST /v1/service-invoices (CreateServiceInvoiceDto): obrigatórios description e
+//   total.invoiceAmount. integrationId (máx. 36) é idempotente por empresa: repetir o
+//   POST atualiza a nota enquanto ela não estiver autorizada, denegada ou cancelada.
+//   O AMBIENTE não vai na nota: é settings.serviceInvoice.environmentType da empresa
+//   (production | development = Homologação | simulation).
+
+/** Configuração de NFS-e da empresa no emissor (GET /v1/companies/{id}/settings). Só leitura. */
+export interface ConfigNfseEmpresa {
+  /** environmentType: "development" é homologação. */
+  ambiente: string | null;
+  /** issueType: "annfs" é o Emissor Nacional. */
+  metodoEmissao: string | null;
+  serie: string | null;
+  proximoNumero: number | null;
+}
+
+/** Nota de serviço como o emissor devolve (ServiceInvoiceDto), só os campos que usamos. */
+export interface NotaServicoEmissor {
+  id: string;
+  /** InvoiceStatus: created, enqueued, received, authorized, inContingent, rejected, canceled, denied, removed, disabled. */
+  status: string;
+  /** environmentType da nota. */
+  ambiente: string | null;
+  numero: string | null;
+  protocolo: string | null;
+  /** processingDetail.code (da prefeitura, ou "SPDxxx" da Spedy). */
+  codigoProcessamento: string | null;
+  /** processingDetail.message: texto bruto da autoridade. NUNCA vai para a tela; só para notas_fiscais_eventos. */
+  mensagemProcessamento: string | null;
+}
+
+/** Provedor do município (GET /v1/service-invoices/cities/{cityCode}/settings). Só informativo. */
+export interface ProvedorMunicipio {
+  codigo: string;
+  nome: string;
+  regimes: string[];
+  metodoEmissao: string | null;
+  autenticacao: string | null;
+}
+
+export interface MunicipioNfse {
+  codigoIbge: string;
+  nome: string | null;
+  uf: string | null;
+  provedores: ProvedorMunicipio[];
+}
+
+export interface ArquivoBaixado {
+  bytes: Uint8Array;
+}
+
+export interface ProvedorNfse {
+  lerConfigNfse(empresaId: string, chaveEmpresa: string): Promise<ConfigNfseEmpresa>;
+  emitir(chaveEmpresa: string, corpo: Record<string, unknown>): Promise<NotaServicoEmissor>;
+  consultar(chaveEmpresa: string, notaId: string): Promise<NotaServicoEmissor>;
+  /** Busca pelo integrationId (recupera a nota depois de um envio com resultado incerto). */
+  buscarPorIntegracao(chaveEmpresa: string, integrationId: string): Promise<NotaServicoEmissor | null>;
+  baixarXml(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
+  baixarPdf(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
+  /** Endpoint público (sem chave). null quando o município não é integrado (404). */
+  lerMunicipio(codigoIbge: string): Promise<MunicipioNfse | null>;
+}
+
+// ---------------------------------------------------------------------------
+// Regras de ambiente e método de emissão
+// ---------------------------------------------------------------------------
+
+/** Único ambiente aceito nesta fase (settings e nota). "simulation" e "production" são recusados. */
+export const AMBIENTE_HOMOLOGACAO = "development";
+/** Único método de emissão aceito nesta fase. */
+export const METODO_EMISSOR_NACIONAL = "annfs";
+
+/**
+ * Natureza da operação enviada em toda NFS-e.
+ * PENDENTE: confirmar com o contador. Valor tirado do exemplo de Araras da Spedy.
+ */
+export const TIPO_TRIBUTACAO = "taxationInMunicipality";
+
+/**
+ * ÚNICO ponto onde a alíquota do Simples entra na nota.
+ * Decisão de 2026-12-16 (contador): no ambiente nacional a loja informa a alíquota
+ * do Simples Nacional -> approximateTaxes.simplesNacionalRate (NÃO total.issRate).
+ * A Spedy ainda vai confirmar qual campo vale; se mudar, mude só aqui (e o teste).
+ */
+export function aplicarAliquotaSimples(corpo: Record<string, unknown>, aliquota: number | null): void {
+  if (aliquota === null) return;
+  corpo.approximateTaxes = { simplesNacionalRate: aliquota };
+}
+
+// ---------------------------------------------------------------------------
+// Corpo da nota
+// ---------------------------------------------------------------------------
+
+export interface TomadorNfse {
+  nome: string;
+  /** Só dígitos: 11 (CPF) ou 14 (CNPJ). */
+  documento: string;
+}
+
+export interface DadosNotaOS {
+  /** id da OS: o mesmo em todas as tentativas (idempotência da Spedy). */
+  integrationId: string;
+  descricao: string;
+  valor: number;
+  codigoTributacaoNacional: string;
+  codigoServicoMunicipal: string | null;
+  codigoNbs: string | null;
+  itemListaServico: string | null;
+  aliquotaSimples: number | null;
+  /** null = sem CPF/CNPJ no cadastro: o receiver é omitido (decisão de 2026-12-16). */
+  tomador: TomadorNfse | null;
+}
+
+const arredonda2 = (v: number) => Math.round(v * 100) / 100;
+const textoOuNada = (v: string | null | undefined) => {
+  const t = (v ?? "").trim();
+  return t ? t : null;
+};
+
+/**
+ * Corpo do POST /v1/service-invoices. Só a MÃO DE OBRA (peça é ICMS, fica fora).
+ * Não envia série nem número (a Spedy usa serviceInvoice.series/nextNumber da empresa),
+ * nem ambiente (é da empresa). Códigos vão como a loja digitou, sem reformatar.
+ */
+export function montarCorpoNfse(d: DadosNotaOS): Record<string, unknown> {
+  const corpo: Record<string, unknown> = {
+    integrationId: d.integrationId,
+    issue: true,
+    sendEmailToCustomer: false,
+    description: d.descricao,
+    nationalTaxationCode: d.codigoTributacaoNacional.trim(),
+    taxationType: TIPO_TRIBUTACAO,
+    total: { invoiceAmount: arredonda2(d.valor) },
+  };
+  const opcionais: [string, string | null][] = [
+    ["cityServiceCode", textoOuNada(d.codigoServicoMunicipal)],
+    ["nbsCode", textoOuNada(d.codigoNbs)],
+    ["federalServiceCode", textoOuNada(d.itemListaServico)],
+  ];
+  for (const [campo, valor] of opcionais) if (valor) corpo[campo] = valor;
+  aplicarAliquotaSimples(corpo, d.aliquotaSimples);
+  if (d.tomador) corpo.receiver = { name: d.tomador.nome, federalTaxNumber: d.tomador.documento };
+  return corpo;
+}
+
+/** Cópia do corpo para gravar em notas_fiscais.payload_enviado, SEM nome e documento do tomador. */
+export function corpoSemDadosPessoais(corpo: Record<string, unknown>): Record<string, unknown> {
+  const { receiver, ...resto } = corpo;
+  if (!receiver) return { ...resto, receiver: null };
+  const doc = String((receiver as { federalTaxNumber?: unknown }).federalTaxNumber ?? "");
+  return { ...resto, receiver: { tipoDocumento: doc.length === 14 ? "cnpj" : "cpf" } };
+}
+
+// ---------------------------------------------------------------------------
+// Status
+// ---------------------------------------------------------------------------
+
+export type StatusNota = "processando" | "autorizada" | "rejeitada" | "cancelada" | "erro";
+
+/** InvoiceStatus da Spedy -> status de notas_fiscais. Desconhecido continua em processamento. */
+export function statusDaNota(statusEmissor: string): StatusNota {
+  switch (statusEmissor) {
+    case "authorized":
+      return "autorizada";
+    case "rejected":
+    case "denied":
+      return "rejeitada";
+    case "canceled":
+      return "cancelada";
+    case "removed":
+    case "disabled":
+      return "erro";
+    default:
+      return "processando"; // created, enqueued, received, inContingent, ou valor novo
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Arquivos (XML/PDF): a doc diz só "format: byte" -> aceita binário ou base64
+// ---------------------------------------------------------------------------
+
+const comeca = (b: Uint8Array, prefixo: string) =>
+  b.length >= prefixo.length && [...prefixo].every((c, i) => b[i] === c.charCodeAt(0));
+
+/** Pula BOM UTF-8 e espaços do começo (só para reconhecer o tipo). */
+function semInicioVazio(b: Uint8Array): Uint8Array {
+  let i = 0;
+  if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) i = 3;
+  while (i < b.length && (b[i] === 0x20 || b[i] === 0x0a || b[i] === 0x0d || b[i] === 0x09)) i++;
+  return b.subarray(i);
+}
+
+/**
+ * Devolve os bytes do arquivo de verdade. Binário (%PDF ou <) passa direto; texto
+ * base64 (opcionalmente entre aspas, como string JSON) é decodificado. Qualquer
+ * outra coisa: null (não grava arquivo errado).
+ */
+export function arquivoReal(bytes: Uint8Array, tipo: "pdf" | "xml"): Uint8Array | null {
+  const marca = tipo === "pdf" ? "%PDF" : "<";
+  const direto = semInicioVazio(bytes);
+  if (comeca(direto, marca)) return tipo === "pdf" ? bytes : direto;
+  let texto = new TextDecoder().decode(direto).trim();
+  if (texto.startsWith('"') && texto.endsWith('"')) texto = texto.slice(1, -1);
+  texto = texto.replace(/\\n|\\r|\s/g, "");
+  if (!texto || !/^[A-Za-z0-9+/]+={0,2}$/.test(texto)) return null;
+  try {
+    const bin = atob(texto);
+    const dec = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const limpo = semInicioVazio(dec);
+    return comeca(limpo, marca) ? (tipo === "pdf" ? dec : limpo) : null;
+  } catch {
+    return null;
+  }
+}

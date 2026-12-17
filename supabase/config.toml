@@ -48,6 +48,15 @@ verify_jwt = true
 [functions.fiscal-status-sincronizar]
 verify_jwt = true
 
+[functions.fiscal-nfse-emitir]
+verify_jwt = true
+
+[functions.fiscal-nfse-consultar]
+verify_jwt = true
+
+[functions.fiscal-nfse-info]
+verify_jwt = true
+
 # Consulta pública de CNPJ (Dados da loja e tela Fiscal): qualquer usuário logado.
 [functions.consultar-cnpj]
 verify_jwt = true
