@@ -29,6 +29,7 @@ import {
 } from "@/lib/fiscal/consultaCnpj";
 import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
+import { erroCodigosNfse } from "@/lib/fiscal/nfse";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useInfoNfse } from "@/hooks/useNfse";
@@ -220,6 +221,12 @@ export default function ConfiguracaoFiscal() {
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (bloqueadoFilial) return;
+    // O servidor confere de novo (e grava só os dígitos); aqui só evita a ida à toa.
+    const erroCodigo = erroCodigosNfse(form);
+    if (erroCodigo) {
+      toast.error(erroCodigo);
+      return;
+    }
     try {
       const salva = await salvar.mutateAsync(paraEnvio(form));
       setForm(formDaConfig(salva));

@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { InfoNfse } from "@/hooks/useNfse";
-import { type CamposChecklistNfse, checklistNfse } from "@/lib/fiscal/nfse";
+import { type CamposChecklistNfse, checklistNfse, erroCodigoNfse } from "@/lib/fiscal/nfse";
 
 export interface CamposNfseForm {
   nfse_codigo_tributacao_nacional: string;
@@ -63,20 +63,27 @@ export function SecaoNfse(p: SecaoNfseProps) {
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          {CAMPOS_TEXTO.map(({ campo, rotulo, ajuda }) => (
-            <div key={campo} className="space-y-1.5">
-              <Label htmlFor={`fiscal-${campo}`}>{t(`nfse.${rotulo}`)}</Label>
-              <Input
-                id={`fiscal-${campo}`}
-                maxLength={30}
-                autoComplete="off"
-                value={p.form[campo]}
-                disabled={p.desabilitado}
-                onChange={(e) => p.onAlterar(campo, e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">{t(`nfse.${ajuda}`)}</p>
-            </div>
-          ))}
+          {CAMPOS_TEXTO.map(({ campo, rotulo, ajuda }) => {
+            const erro = campo === "nfse_codigo_tributacao_nacional" || campo === "nfse_codigo_servico_municipal"
+              ? erroCodigoNfse(campo, p.form[campo])
+              : null;
+            return (
+              <div key={campo} className="space-y-1.5">
+                <Label htmlFor={`fiscal-${campo}`}>{t(`nfse.${rotulo}`)}</Label>
+                <Input
+                  id={`fiscal-${campo}`}
+                  maxLength={30}
+                  autoComplete="off"
+                  value={p.form[campo]}
+                  disabled={p.desabilitado}
+                  aria-invalid={!!erro}
+                  onChange={(e) => p.onAlterar(campo, e.target.value)}
+                />
+                {erro && <p className="text-xs text-destructive" data-testid={`erro-${campo}`}>{erro}</p>}
+                <p className="text-xs text-muted-foreground">{t(`nfse.${ajuda}`)}</p>
+              </div>
+            );
+          })}
           <div className="space-y-1.5">
             <Label htmlFor="fiscal-nfse_aliquota_simples">{t("nfse.aliquota")}</Label>
             <Input

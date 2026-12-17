@@ -9,7 +9,15 @@ import { initReactI18next } from "react-i18next";
 import configuracoesPtBR from "@/locales/pt-BR/configuracoes";
 import { type CamposNfseForm, SecaoNfse, type SecaoNfseProps } from "@/components/fiscal/SecaoNfse";
 import { PainelNfseOS, type PainelNfseOSProps } from "@/components/fiscal/PainelNfseOS";
-import { acoesNfse, checklistNfse, fiscalConectado, type NotaNfseOS } from "@/lib/fiscal/nfse";
+import {
+  acoesNfse,
+  checklistNfse,
+  erroCodigosNfse,
+  fiscalConectado,
+  MSG_CODIGO_MUNICIPAL,
+  MSG_CODIGO_TRIBUTACAO,
+  type NotaNfseOS,
+} from "@/lib/fiscal/nfse";
 
 await i18n.use(initReactI18next).init({
   lng: "pt-BR",
@@ -85,6 +93,27 @@ test("Seção NFS-e: dados do emissor só leitura, aviso de sequência e de ambi
   const homolog = secao({ salva: SALVA, info: { dados: { ...dados, empresa: { ...dados.empresa, ambiente: "development" } }, consultando: false, erro: null, onConsultar: () => {} } });
   assert.match(homolog, />Homologação</);
   assert.doesNotMatch(homolog, /precisa estar em Homologação/);
+});
+
+test("Seção NFS-e (4.1): ajuda dos 6 dígitos; código inválido aparece no campo; formato livre aceito", () => {
+  assert.match(secao({}), /6 dígitos, só números\. Confirme com seu contador\./);
+  const ruim = secao({ form: { ...FORM, nfse_codigo_tributacao_nacional: "14.01", nfse_codigo_servico_municipal: "0001" } });
+  assert.match(ruim, /data-testid="erro-nfse_codigo_tributacao_nacional"[^>]*>Código de tributação nacional: deve ter 6 dígitos, só números\./);
+  assert.match(ruim, /data-testid="erro-nfse_codigo_servico_municipal"[^>]*>Código do serviço no município: deve ter 3 dígitos, só números\./);
+  const bom = secao({ form: { ...FORM, nfse_codigo_tributacao_nacional: "01.07.01", nfse_codigo_servico_municipal: "0.01" } });
+  assert.doesNotMatch(bom, /data-testid="erro-/);
+  // NBS e item da lista seguem sem validação rígida.
+  assert.doesNotMatch(secao({ form: { ...FORM, nfse_codigo_nbs: "1.2205", nfse_item_lista_servico: "14.01" } }), /data-testid="erro-/);
+});
+
+test("Regras do navegador (4.1): códigos da NFS-e e checklist com 6 dígitos", () => {
+  const f = (trib: string, mun = "") => erroCodigosNfse({ nfse_codigo_tributacao_nacional: trib, nfse_codigo_servico_municipal: mun });
+  for (const ok of ["010701", "01.07.01", " 01 07 01 ", ""]) assert.equal(f(ok), null, ok);
+  for (const ruim of ["14.01", "1401011", "14A101"]) assert.equal(f(ruim), MSG_CODIGO_TRIBUTACAO, ruim);
+  assert.equal(f("010701", "1"), MSG_CODIGO_MUNICIPAL);
+  assert.equal(f("010701", "0.01"), null);
+  assert.equal(checklistNfse({ ...SALVA, nfse_codigo_tributacao_nacional: "14.01" }, "2026-12-16")[2].ok, false);
+  assert.equal(checklistNfse({ ...SALVA, nfse_codigo_tributacao_nacional: "010701" }, "2026-12-16")[2].ok, true);
 });
 
 const NOTA: NotaNfseOS = {
