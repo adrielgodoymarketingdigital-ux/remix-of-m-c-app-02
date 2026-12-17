@@ -14,6 +14,7 @@ import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmi
 import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
 import { PendenciasConexao } from "@/components/fiscal/PendenciasConexao";
 import { PreviaDadosCnpj } from "@/components/fiscal/PreviaDadosCnpj";
+import { type CamposNfseForm, SecaoNfse } from "@/components/fiscal/SecaoNfse";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import { useConsultaCnpj } from "@/hooks/useConsultaCnpj";
 import { cnpjCom14Digitos, formatarCnpj, soDigitosCnpj } from "@/lib/fiscal/cnpj";
@@ -30,6 +31,7 @@ import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
+import { useInfoNfse } from "@/hooks/useNfse";
 import { useIdentidade } from "@/hooks/useResolvedUserId";
 import { toast } from "sonner";
 
@@ -41,7 +43,8 @@ const REGIMES: { value: string; label: string }[] = [
 ];
 const SEM_REGIME = "__sem_regime__";
 
-type CamposForm = Record<keyof DadosConfigFiscal, string>;
+type CamposTexto = Exclude<keyof DadosConfigFiscal, "nfse_revisado_contador">;
+type CamposForm = Record<CamposTexto, string> & { nfse_revisado_contador: boolean };
 
 const FORM_VAZIO: CamposForm = {
   regime_tributario: "",
@@ -50,6 +53,12 @@ const FORM_VAZIO: CamposForm = {
   serie_nfse: "",
   serie_nfe: "",
   serie_nfce: "",
+  nfse_codigo_tributacao_nacional: "",
+  nfse_codigo_servico_municipal: "",
+  nfse_codigo_nbs: "",
+  nfse_item_lista_servico: "",
+  nfse_aliquota_simples: "",
+  nfse_revisado_contador: false,
 };
 
 const formDaConfig = (c: ConfigFiscal | null): CamposForm => ({
@@ -59,6 +68,12 @@ const formDaConfig = (c: ConfigFiscal | null): CamposForm => ({
   serie_nfse: c?.serie_nfse ?? "",
   serie_nfe: c?.serie_nfe ?? "",
   serie_nfce: c?.serie_nfce ?? "",
+  nfse_codigo_tributacao_nacional: c?.nfse_codigo_tributacao_nacional ?? "",
+  nfse_codigo_servico_municipal: c?.nfse_codigo_servico_municipal ?? "",
+  nfse_codigo_nbs: c?.nfse_codigo_nbs ?? "",
+  nfse_item_lista_servico: c?.nfse_item_lista_servico ?? "",
+  nfse_aliquota_simples: c?.nfse_aliquota_simples == null ? "" : String(c.nfse_aliquota_simples).replace(".", ","),
+  nfse_revisado_contador: c?.nfse_revisado_contador === true,
 });
 
 /** Texto vazio vira null; a Edge Function valida e normaliza o resto. */
@@ -71,6 +86,12 @@ const paraEnvio = (f: CamposForm): DadosConfigFiscal => {
     serie_nfse: n(f.serie_nfse),
     serie_nfe: n(f.serie_nfe),
     serie_nfce: n(f.serie_nfce),
+    nfse_codigo_tributacao_nacional: n(f.nfse_codigo_tributacao_nacional),
+    nfse_codigo_servico_municipal: n(f.nfse_codigo_servico_municipal),
+    nfse_codigo_nbs: n(f.nfse_codigo_nbs),
+    nfse_item_lista_servico: n(f.nfse_item_lista_servico),
+    nfse_aliquota_simples: n(f.nfse_aliquota_simples),
+    nfse_revisado_contador: f.nfse_revisado_contador,
   };
 };
 
@@ -95,6 +116,7 @@ export default function ConfiguracaoFiscal() {
   const { config, carregando, erro, salvar } = useConfigFiscal(visivel);
   const [form, setForm] = useState<CamposForm>(FORM_VAZIO);
   const conexao = useConexaoEmissor();
+  const infoNfse = useInfoNfse();
   const [erroConexao, setErroConexao] = useState<ErroConexao | null>(null);
   // Matriz (sem empresaId): o mesmo cadastro que fiscal-empresa-criar lê.
   const { config: loja, loading: carregandoLoja, atualizarConfiguracao } = useConfiguracaoLoja();
@@ -119,7 +141,9 @@ export default function ConfiguracaoFiscal() {
   // Filial: não lê nem grava aqui (evita a matriz gravar e a filial ler outra linha).
   const bloqueadoFilial = !carregandoIdentidade && isFilial;
   const desabilitado = bloqueadoFilial || carregandoIdentidade || carregando || salvar.isPending;
-  const alterar = (campo: keyof CamposForm, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
+  const alterar = (campo: CamposTexto, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
+  const alterarNfse = <K extends keyof CamposNfseForm>(campo: K, valor: CamposNfseForm[K]) =>
+    setForm((f) => ({ ...f, [campo]: valor }));
 
   const temCnpjLoja = cnpjCom14Digitos(loja?.cnpj);
   const conectado = !!config?.spedy_company_id;
@@ -217,7 +241,7 @@ export default function ConfiguracaoFiscal() {
             </nav>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-[28px]">Fiscal</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Dados da loja para emissão de notas fiscais. Nada é emitido nesta etapa.
+              Dados da loja para emissão de notas fiscais. A NFS-e da OS é só de teste (homologação).
             </p>
           </div>
 
@@ -332,6 +356,21 @@ export default function ConfiguracaoFiscal() {
                 </div>
               </CardContent>
             </Card>
+
+            <SecaoNfse
+              form={form}
+              onAlterar={alterarNfse}
+              regime={form.regime_tributario}
+              desabilitado={desabilitado}
+              salva={config}
+              hoje={dataBrasiliaISO()}
+              info={{
+                dados: infoNfse.data ?? null,
+                consultando: infoNfse.isPending,
+                erro: infoNfse.error?.message ?? null,
+                onConsultar: () => infoNfse.mutate(),
+              }}
+            />
 
             <Card className="rounded-2xl">
               <CardHeader>

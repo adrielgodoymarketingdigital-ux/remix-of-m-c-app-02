@@ -11,10 +11,20 @@ export const CAMPOS_PERMITIDOS = [
   "serie_nfse",
   "serie_nfe",
   "serie_nfce",
+  // Fase 4 (NFS-e da OS). Códigos como TEXTO, sem reformatar (decisão de 2026-12-16).
+  "nfse_codigo_tributacao_nacional",
+  "nfse_codigo_servico_municipal",
+  "nfse_codigo_nbs",
+  "nfse_item_lista_servico",
+  "nfse_aliquota_simples",
+  "nfse_revisado_contador",
 ] as const;
 
+/** Únicos campos booleanos (o resto é texto ou null). */
+const BOOLEANOS: readonly string[] = ["nfse_revisado_contador"];
+
 export type CampoPermitido = typeof CAMPOS_PERMITIDOS[number];
-export type DadosConfigFiscal = Partial<Record<CampoPermitido, string | null>>;
+export type DadosConfigFiscal = Partial<Record<CampoPermitido, string | boolean | null>>;
 
 export const REGIMES = ["mei", "simples_nacional", "lucro_presumido", "lucro_real"] as const;
 
@@ -27,7 +37,16 @@ const ROTULOS: Record<CampoPermitido, string> = {
   serie_nfse: "Série da NFS-e",
   serie_nfe: "Série da NF-e",
   serie_nfce: "Série da NFC-e",
+  nfse_codigo_tributacao_nacional: "Código de tributação nacional",
+  nfse_codigo_servico_municipal: "Código do serviço no município",
+  nfse_codigo_nbs: "Código NBS",
+  nfse_item_lista_servico: "Item da lista de serviços",
+  nfse_aliquota_simples: "Alíquota do Simples Nacional sobre serviços",
+  nfse_revisado_contador: "Revisado pelo contador",
 };
+
+/** Validação leve dos códigos da NFS-e: sem espaço e tamanho razoável; o valor fica como digitado. */
+const codigoNfse = (v: string) => (/^\S{1,30}$/.test(v) ? { valor: v } : { erro: "use até 30 caracteres, sem espaço" });
 
 /** Texto já sem espaços nas pontas (não vazio) -> valor a gravar, ou mensagem de erro. */
 const REGRAS: Record<CampoPermitido, (v: string) => { valor: string } | { erro: string }> = {
@@ -43,6 +62,17 @@ const REGRAS: Record<CampoPermitido, (v: string) => { valor: string } | { erro: 
   serie_nfse: (v) => (/^[A-Za-z0-9]{1,5}$/.test(v) ? { valor: v.toUpperCase() } : { erro: "use até 5 letras ou números" }),
   serie_nfe: (v) => (/^\d{1,3}$/.test(v) ? { valor: v } : { erro: "use de 1 a 3 dígitos" }),
   serie_nfce: (v) => (/^\d{1,3}$/.test(v) ? { valor: v } : { erro: "use de 1 a 3 dígitos" }),
+  nfse_codigo_tributacao_nacional: codigoNfse,
+  nfse_codigo_servico_municipal: codigoNfse,
+  nfse_codigo_nbs: codigoNfse,
+  nfse_item_lista_servico: codigoNfse,
+  // Percentual (6 ou 6,5 ou 6.25): maior que 0, até 100, até 2 casas. Grava com ponto.
+  nfse_aliquota_simples: (v) => {
+    const t = v.replace(",", ".");
+    const n = Number(t);
+    return /^\d{1,3}(\.\d{1,2})?$/.test(t) && n > 0 && n <= 100 ? { valor: t } : { erro: "informe um percentual entre 0 e 100 (ex.: 6 ou 6,5)" };
+  },
+  nfse_revisado_contador: () => ({ erro: "envie true ou false" }),
 };
 
 export function validarCorpo(corpo: unknown): ResultadoValidacao {
@@ -59,6 +89,11 @@ export function validarCorpo(corpo: unknown): ResultadoValidacao {
   const dados: DadosConfigFiscal = {};
   for (const campo of chaves as CampoPermitido[]) {
     const bruto = (corpo as Record<string, unknown>)[campo];
+    if (BOOLEANOS.includes(campo)) {
+      if (typeof bruto !== "boolean") return { ok: false, erro: `${ROTULOS[campo]}: envie true ou false.` };
+      dados[campo] = bruto;
+      continue;
+    }
     if (bruto === null) {
       dados[campo] = null;
       continue;

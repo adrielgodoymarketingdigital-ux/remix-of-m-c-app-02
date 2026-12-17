@@ -1,0 +1,84 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { corpoDoErroFiscal } from "@/hooks/useConfigFiscal";
+import { ErroFiscal } from "@/hooks/useConexaoEmissor";
+import type { NotaNfseOS } from "@/lib/fiscal/nfse";
+
+export interface InfoNfse {
+  empresa: { ambiente: string | null; metodoEmissao: string | null; serie: string | null; proximoNumero: number | null } | null;
+  municipio: {
+    codigoIbge: string;
+    nome: string | null;
+    uf: string | null;
+    provedores: { codigo: string; nome: string; regimes: string[]; metodoEmissao: string | null; autenticacao: string | null }[];
+  } | null;
+  erros: { empresa?: string; municipio?: string };
+}
+
+async function invocar<T>(nome: string, body: Record<string, unknown>, padrao: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(nome, { body });
+  if (error) {
+    const { mensagem, faltando } = await corpoDoErroFiscal(error);
+    throw new ErroFiscal(mensagem ?? padrao, faltando);
+  }
+  return data as T;
+}
+
+/** Só leitura: configurações de NFS-e da empresa no emissor e o município (fiscal-nfse-info). Busca sob demanda. */
+export function useInfoNfse() {
+  return useMutation({
+    mutationFn: () => invocar<InfoNfse>("fiscal-nfse-info", {}, "Não foi possível consultar o emissor."),
+  });
+}
+
+const COLUNAS = "id,status,tentativa,numero,motivo_erro,incerto,xml_url,pdf_url,created_at";
+
+/**
+ * NFS-e da OS: a nota mais recente (RLS de notas_fiscais), emitir e atualizar
+ * pelas Edge Functions. Nada é emitido automaticamente.
+ */
+export function useNfseOS(ordemId: string | null | undefined, habilitado: boolean) {
+  const queryClient = useQueryClient();
+  const chave = ["nfse-os", ordemId];
+
+  const nota = useQuery({
+    queryKey: chave,
+    enabled: habilitado && !!ordemId,
+    queryFn: async (): Promise<NotaNfseOS | null> => {
+      const { data, error } = await supabase
+        .from("notas_fiscais")
+        .select(COLUNAS)
+        .eq("tipo", "nfse")
+        .eq("origem", "os")
+        .eq("origem_id", ordemId as string)
+        .order("tentativa", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as NotaNfseOS | null) ?? null;
+    },
+  });
+
+  const recarregar = () => queryClient.invalidateQueries({ queryKey: chave });
+
+  const emitir = useMutation({
+    mutationFn: () =>
+      invocar<{ nota: NotaNfseOS }>("fiscal-nfse-emitir", { ordem_servico_id: ordemId }, "Não foi possível emitir a NFS-e."),
+    onSettled: recarregar,
+  });
+
+  const atualizar = useMutation({
+    mutationFn: (notaId: string) =>
+      invocar<{ nota: NotaNfseOS }>("fiscal-nfse-consultar", { nota_id: notaId }, "Não foi possível atualizar o status."),
+    onSettled: recarregar,
+  });
+
+  return { nota: nota.data ?? null, carregando: nota.isLoading, erro: nota.error, emitir, atualizar };
+}
+
+/** URL assinada de validade curta (60 s) para baixar o XML ou o PDF do bucket privado. */
+export async function urlAssinadaNota(caminho: string): Promise<string> {
+  const { data, error } = await supabase.storage.from("notas-fiscais").createSignedUrl(caminho, 60, { download: true });
+  if (error || !data?.signedUrl) throw error ?? new Error("sem URL");
+  return data.signedUrl;
+}

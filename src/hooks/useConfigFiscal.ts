@@ -13,6 +13,13 @@ export interface DadosConfigFiscal {
   serie_nfse: string | null;
   serie_nfe: string | null;
   serie_nfce: string | null;
+  nfse_codigo_tributacao_nacional: string | null;
+  nfse_codigo_servico_municipal: string | null;
+  nfse_codigo_nbs: string | null;
+  nfse_item_lista_servico: string | null;
+  /** Texto do campo (aceita vírgula); a Edge Function valida e grava numérico. */
+  nfse_aliquota_simples: string | null;
+  nfse_revisado_contador: boolean;
 }
 
 /** Lê { error, faltando } do corpo JSON de uma resposta não-2xx de Edge Function fiscal. */

@@ -12,6 +12,7 @@ import { PatternLockVisualizacao } from "./PatternLockVisualizacao";
 import { DialogAssinaturaSaida } from "./DialogAssinaturaSaida";
 import { DialogEnviarWhatsApp } from "./DialogEnviarWhatsApp";
 import { DialogEmitirReciboOS } from "./DialogEmitirReciboOS";
+import { NfseOrdemServico } from "@/components/fiscal/NfseOrdemServico";
 import {
   User, Smartphone, CheckCircle2, XCircle, PenTool,
   Camera, Hash, Calendar, Clock,
@@ -205,6 +206,8 @@ export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, 
             <MetaChip icon={<Calendar className="h-3.5 w-3.5" />} value={formatDate(ordem.created_at)} />
             <MetaChip icon={<DollarSign className="h-3.5 w-3.5" />} value={<ValorMonetario valor={ordem.total || 0} tipo="preco" />} highlight />
           </div>
+          {/* NFS-e de teste: só admin com o fiscal conectado (o componente decide). */}
+          <NfseOrdemServico ordemId={ordem.id} />
         </div>
 
         {/* Tabs */}
