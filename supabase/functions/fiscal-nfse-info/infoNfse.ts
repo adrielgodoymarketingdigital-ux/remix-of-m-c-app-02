@@ -8,7 +8,7 @@ import {
   lerMatrizHomologacao,
 } from "../_shared/fiscal/acesso.ts";
 import type { ConfigNfseEmpresa, MunicipioNfse } from "../_shared/fiscal/nfse.ts";
-import type { DependenciasNfse } from "../_shared/fiscal/nfseAcesso.ts";
+import { chaveTitularParaLeitura, type DependenciasNfse } from "../_shared/fiscal/nfseAcesso.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 
 export type Dependencias = DependenciasNfse;
@@ -25,9 +25,12 @@ export function criarHandler(deps: Dependencias) {
 
     let empresa: ConfigNfseEmpresa | null = null;
     if (config.spedy_company_id) {
-      const chave = await chaveDaEmpresa(deps, config);
+      // Confere o vínculo (marcador da titular, chave guardada), mas a leitura das
+      // settings usa a chave TITULAR: a chave da empresa recebe 403 em /companies.
+      await chaveDaEmpresa(deps, config);
+      const chaveLeitura = chaveTitularParaLeitura(deps);
       try {
-        empresa = await deps.nfse.lerConfigNfse(String(config.spedy_company_id), chave);
+        empresa = await deps.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
       } catch (err) {
         if (!(err instanceof ErroProvedor)) throw err;
         log("configurações da empresa não lidas", { configId: config.id, motivo: err.motivo, status: err.status });

@@ -1,6 +1,6 @@
 // Partes comuns de fiscal-nfse-emitir, fiscal-nfse-consultar e fiscal-nfse-info
 // (fase 4). Estende DependenciasFiscais (acesso.ts) sem alterá-la.
-import type { DependenciasFiscais, Linha } from "./acesso.ts";
+import { type DependenciasFiscais, json, type Linha, MSG as MSG_ACESSO, RespostaPronta } from "./acesso.ts";
 import type { ProvedorNfse } from "./nfse.ts";
 
 export interface Armazenamento {
@@ -36,6 +36,18 @@ export const MSG_NFSE_FLUXO = {
   conferirAntes: "Não foi possível conferir a tentativa anterior no emissor. Tente de novo em instantes.",
   arquivosPendentes: "Nota autorizada, mas o XML/PDF ainda não foi guardado. Clique em Atualizar status.",
 } as const;
+
+/**
+ * Chave para LER GET /companies/{id}/settings. A Spedy confirmou (2026-12-17) que
+ * as rotas /v1/companies recusam a chave da empresa (403) e exigem a chave da
+ * TITULAR (Owner), secret SPEDY_SANDBOX_API_KEY. Emissão e consulta da nota
+ * continuam com chaveDaEmpresa. Sem o secret: 500 (falha fechada). Nunca logar.
+ */
+export function chaveTitularParaLeitura(deps: DependenciasFiscais): string {
+  const chave = deps.chaveTitular().trim();
+  if (!chave) throw new RespostaPronta(json({ error: MSG_ACESSO.titularNaoConfigurada }, 500));
+  return chave;
+}
 
 /** Nosso regime -> taxRegime da Spedy (mesma tabela de spedy.ts, que não a exporta). */
 export const REGIME_SPEDY: Record<string, string> = {

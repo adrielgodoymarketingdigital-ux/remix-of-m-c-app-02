@@ -6,7 +6,9 @@
 //   GET  /service-invoices?integrationId=...      -> ServiceInvoiceDtoPagedList (items)
 //   GET  /service-invoices/{id}/xml | /pdf        -> application/xml | application/pdf, "format: byte"
 //   GET  /service-invoices/cities/{ibge}/settings -> CityServiceInvoiceSettingsDto (público; 404 = não integrado)
-// Chave: a da PRÓPRIA empresa (regra geral da Spedy), como em spedy.ts.
+// Chave: GET /companies/{id}/settings exige a chave TITULAR (Owner; a da empresa
+// recebe 403, confirmado pela Spedy em 2026-12-17); as rotas /service-invoices
+// usam a chave da PRÓPRIA empresa.
 // Corpo de erro sem schema: os textos só servem para reconhecer casos e para o
 // evento bruto (notas_fiscais_eventos); nunca vão para a tela nem para o log.
 
@@ -149,8 +151,8 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
   const id = encodeURIComponent;
 
   return {
-    async lerConfigNfse(empresaId, chave) {
-      return configDaEmpresa((await chamar("GET", `/companies/${id(empresaId)}/settings`, chave)).json);
+    async lerConfigNfse(empresaId, chaveTitular) {
+      return configDaEmpresa((await chamar("GET", `/companies/${id(empresaId)}/settings`, chaveTitular)).json);
     },
     async emitir(chave, corpo) {
       return notaDoEmissor((await chamar("POST", "/service-invoices", chave, JSON.stringify(corpo))).json);

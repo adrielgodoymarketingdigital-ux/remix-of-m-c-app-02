@@ -5,7 +5,7 @@
 //   4. OS do próprio usuário (matriz), não apagada
 //   5. mão de obra > 0 (só serviço; peça fica fora)
 //   6. ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
-//   7. settings da empresa no emissor: ambiente = development (homologação) e
+//   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development (homologação) e
 //      método = annfs (Emissor Nacional); senão bloqueia (login de prefeitura não suportado)
 //   8. idempotência: NFS-e ativa da OS -> devolve a existente, sem reenviar
 // Depois: confere a tentativa anterior no emissor (nunca reenviar nota autorizada),
@@ -30,6 +30,7 @@ import {
   statusDaNota,
 } from "../_shared/fiscal/nfse.ts";
 import {
+  chaveTitularParaLeitura,
   type DependenciasNfse,
   MSG_NFSE_FLUXO as MSG,
   notaPublica,
@@ -138,9 +139,10 @@ export function criarHandler(deps: Dependencias) {
 
     // 7
     const chave = await chaveDaEmpresa(deps, config);
+    const chaveLeitura = chaveTitularParaLeitura(deps);
     let empresa: ConfigNfseEmpresa;
     try {
-      empresa = await deps.nfse.lerConfigNfse(String(config.spedy_company_id), chave);
+      empresa = await deps.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
     } catch (err) {
       if (!(err instanceof ErroProvedor)) throw err;
       log("leitura das configurações falhou", { configId, motivo: err.motivo, status: err.status });

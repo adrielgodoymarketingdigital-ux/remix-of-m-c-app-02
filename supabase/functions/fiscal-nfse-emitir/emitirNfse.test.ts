@@ -1,7 +1,7 @@
 // deno test supabase/functions/fiscal-nfse-emitir/
 // Emissão da NFS-e da OS com token, banco, emissor e Storage simulados (sem rede).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { CHAVE_EMPRESA_FALSA, type Linha, LOJISTA, postJson } from "../_shared/testes/fiscalFake.ts";
+import { CHAVE_EMPRESA_FALSA, CHAVE_TITULAR_FALSA, type Linha, LOJISTA, postJson } from "../_shared/testes/fiscalFake.ts";
 import {
   CLIENTE_ID,
   clienteCpf,
@@ -14,6 +14,7 @@ import {
   provedorNfseFake,
   tabelasNfse,
 } from "../_shared/testes/nfseFake.ts";
+import { MSG as MSG_ACESSO } from "../_shared/fiscal/acesso.ts";
 import { MSG_NFSE_FLUXO as MSG } from "../_shared/fiscal/nfseAcesso.ts";
 import { MOTIVO_DOCUMENTO_TOMADOR } from "../_shared/fiscal/nfseRegras.ts";
 import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
@@ -21,10 +22,14 @@ import { criarHandler, MSG_CANCELADA } from "./emitirNfse.ts";
 
 type Roteiro = Parameters<typeof provedorNfseFake>[0];
 
-async function montar(over: Parameters<typeof tabelasNfse>[0] = {}, roteiro: Roteiro = {}) {
+async function montar(
+  over: Parameters<typeof tabelasNfse>[0] = {},
+  roteiro: Roteiro = {},
+  extra: Parameters<typeof montarDepsNfse>[2] = {},
+) {
   const tabelas = await tabelasNfse(over);
   const p = provedorNfseFake(roteiro);
-  const { deps, logs } = montarDepsNfse(tabelas, p.provedor);
+  const { deps, logs } = montarDepsNfse(tabelas, p.provedor, extra);
   return { handler: criarHandler(deps), tabelas, p, logs };
 }
 
@@ -36,7 +41,7 @@ const corpoEnviado = (p: ReturnType<typeof provedorNfseFake>) =>
 
 const semDadosPessoais = (t: Record<string, Linha[]>, logs: string[]) => {
   const tudo = JSON.stringify([t.notas_fiscais, t.notas_fiscais_eventos]) + logs.join("\n");
-  for (const proibido of ["Cliente Teste", "12345678909", "123.456.789-09", "11222333000181", CHAVE_EMPRESA_FALSA]) {
+  for (const proibido of ["Cliente Teste", "12345678909", "123.456.789-09", "11222333000181", CHAVE_EMPRESA_FALSA, CHAVE_TITULAR_FALSA]) {
     assert(!tudo.includes(proibido), `vazou: ${proibido}`);
   }
 };
@@ -68,9 +73,19 @@ Deno.test("caminho feliz: só a mão de obra vai na nota; linha gravada antes do
   const nota = tabelas.notas_fiscais[0];
   assertEquals([nota.status, nota.spedy_id, nota.tentativa, nota.referencia], ["processando", "nf-spedy-1", 1, `nfse-os-${OS_ID}-1`]);
   assertEquals((nota.payload_enviado as Linha).receiver, { tipoDocumento: "cpf" });
-  assertEquals(p.chamadas[0].args, ["emp-falsa-1", CHAVE_EMPRESA_FALSA]);
+  // Settings com a chave TITULAR (a da empresa leva 403 em /companies); a nota, com a da empresa.
+  assertEquals(p.chamadas[0].args, ["emp-falsa-1", CHAVE_TITULAR_FALSA]);
+  assertEquals(p.chamadas.find((c) => c.metodo === "emitir")!.args[0], CHAVE_EMPRESA_FALSA);
   assert(tabelas.notas_fiscais_eventos.some((e) => e.tipo === "nfse.aceita"));
   semDadosPessoais(tabelas, logs);
+});
+
+Deno.test("sem o secret da chave titular: 500 antes de ler settings; nada enviado nem gravado", async () => {
+  const { handler, p, tabelas } = await montar({}, {}, { chaveTitular: () => "" });
+  const r = await emitir(handler);
+  assertEquals([r.status, (await r.json()).error], [500, MSG_ACESSO.titularNaoConfigurada]);
+  assertEquals([p.quantas("lerConfigNfse"), p.quantas("emitir")], [0, 0]);
+  assertEquals(tabelas.notas_fiscais.length, 0);
 });
 
 Deno.test("nunca envia ambiente nem 'simulation'; empresa em simulation ou production é bloqueada sem emitir", async () => {

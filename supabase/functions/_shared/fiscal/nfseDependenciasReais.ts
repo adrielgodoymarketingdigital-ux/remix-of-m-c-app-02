@@ -1,8 +1,9 @@
 // Liga as Edge Functions de NFS-e (fase 4) aos clientes reais. Reaproveita
 // dependenciasReais() SEM alterá-la (outra branch mexe nela) e acrescenta o
 // provedor de NFS-e (Spedy sandbox) e o Storage (bucket privado notas-fiscais).
-// Secrets: os mesmos da etapa 3 (SPEDY_SANDBOX_API_KEY não é usada aqui;
-// FISCAL_CIPHER_KEY abre a chave da empresa).
+// Secrets: os mesmos da etapa 3. SPEDY_SANDBOX_API_KEY (chave TITULAR, via
+// chaveTitular) lê GET /companies/{id}/settings; FISCAL_CIPHER_KEY abre a chave
+// da empresa, usada na emissão e na consulta da nota.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { dependenciasReais } from "./dependenciasReais.ts";
 import type { DependenciasNfse } from "./nfseAcesso.ts";

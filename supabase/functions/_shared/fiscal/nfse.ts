@@ -55,7 +55,8 @@ export interface ArquivoBaixado {
 }
 
 export interface ProvedorNfse {
-  lerConfigNfse(empresaId: string, chaveEmpresa: string): Promise<ConfigNfseEmpresa>;
+  /** Exige a chave TITULAR (Owner): a chave da empresa recebe 403 nas rotas /companies. */
+  lerConfigNfse(empresaId: string, chaveTitular: string): Promise<ConfigNfseEmpresa>;
   emitir(chaveEmpresa: string, corpo: Record<string, unknown>): Promise<NotaServicoEmissor>;
   consultar(chaveEmpresa: string, notaId: string): Promise<NotaServicoEmissor>;
   /** Busca pelo integrationId (recupera a nota depois de um envio com resultado incerto). */
