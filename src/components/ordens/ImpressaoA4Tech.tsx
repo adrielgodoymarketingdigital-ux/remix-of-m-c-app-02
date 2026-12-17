@@ -1,6 +1,7 @@
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
 import { formatarDocumento } from "@/lib/formatarDocumento";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { AvariasOS, AvariaVisual, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
 import { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
 import { SilhuetaComAvarias } from "./SilhuetaComAvarias";
@@ -91,7 +92,7 @@ export function ImpressaoA4Tech({ ordem, configuracaoLoja, layoutConfig, termoGa
           <div className="impressao-header-loja">
             <div>
               <strong>{configuracaoLoja.nome_loja}</strong>
-              {configuracaoLoja.cnpj && <span> · CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</span>}
+              {linhaDocumentoLoja(configuracaoLoja) && <span> · {linhaDocumentoLoja(configuracaoLoja)}</span>}
             </div>
             <div>
               {formatarEndereco(configuracaoLoja) && <span>{formatarEndereco(configuracaoLoja)}</span>}

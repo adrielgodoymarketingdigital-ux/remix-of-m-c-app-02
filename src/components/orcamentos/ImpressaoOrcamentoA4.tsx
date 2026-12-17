@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Orcamento } from "@/types/orcamento";
 import { ConfiguracaoLoja, LayoutOrcamentoConfig } from "@/types/configuracao-loja";
 import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { getPrintScript, getAndroidPrintCSS } from "@/lib/print-utils";
 
 interface ImpressaoOrcamentoA4Props {
@@ -44,7 +45,7 @@ export function ImpressaoOrcamentoA4({
     const dadosLojaHtml = mostrarDadosLoja && configuracaoLoja
       ? `<div class="orcamento-loja-info">
           <div class="orcamento-loja-nome">${configuracaoLoja.nome_loja || ""}</div>
-          ${configuracaoLoja.cnpj ? `<div class="orcamento-loja-detalhe">CNPJ: ${configuracaoLoja.cnpj}</div>` : ""}
+          ${linhaDocumentoLoja(configuracaoLoja, false) ? `<div class="orcamento-loja-detalhe">${linhaDocumentoLoja(configuracaoLoja, false)}</div>` : ""}
           ${configuracaoLoja.endereco ? `<div class="orcamento-loja-detalhe">${configuracaoLoja.endereco}</div>` : ""}
           ${configuracaoLoja.telefone ? `<div class="orcamento-loja-detalhe">Tel: ${formatPhone(configuracaoLoja.telefone)}</div>` : ""}
           ${configuracaoLoja.email ? `<div class="orcamento-loja-detalhe">${configuracaoLoja.email}</div>` : ""}

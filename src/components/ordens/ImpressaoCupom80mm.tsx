@@ -2,6 +2,7 @@ import { useState } from "react";
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
 import { formatarDocumento } from "@/lib/formatarDocumento";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { AvariasOS, AvariaVisual, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
 import { ConfiguracaoLoja, Layout80mmConfig } from "@/types/configuracao-loja";
 import { SilhuetaComAvarias } from "./SilhuetaComAvarias";
@@ -111,7 +112,7 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
       {c.mostrar_dados_loja && configuracaoLoja && (
         <div className="cupom-section cupom-center cupom-border-bottom">
           <div className="cupom-loja-nome">{configuracaoLoja.nome_loja}</div>
-          {configuracaoLoja.cnpj && <div className="cupom-small">CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</div>}
+          {linhaDocumentoLoja(configuracaoLoja) && <div className="cupom-small">{linhaDocumentoLoja(configuracaoLoja)}</div>}
           {configuracaoLoja.endereco && <div className="cupom-small">{configuracaoLoja.endereco}</div>}
           {configuracaoLoja.telefone && <div className="cupom-small">Tel: {formatPhone(configuracaoLoja.telefone)}</div>}
         </div>

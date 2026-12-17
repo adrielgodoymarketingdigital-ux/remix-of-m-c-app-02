@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { Orcamento } from "@/types/orcamento";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
@@ -72,11 +73,11 @@ async function montarOrcamentoPDF(
   doc.setTextColor(30, 30, 30);
   doc.text(config?.nome_loja || "Minha Loja", pageWidth - margin, y + 5, { align: "right" });
 
-  if (config?.cnpj) {
+  if (linhaDocumentoLoja(config, false)) {
     doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(100, 100, 100);
-    doc.text(`CNPJ: ${config.cnpj}`, pageWidth - margin, y + 11, { align: "right" });
+    doc.text(linhaDocumentoLoja(config, false), pageWidth - margin, y + 11, { align: "right" });
   }
 
   if (config?.telefone || config?.whatsapp) {

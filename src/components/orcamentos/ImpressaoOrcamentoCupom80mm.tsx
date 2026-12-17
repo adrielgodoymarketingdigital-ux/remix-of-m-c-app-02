@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Orcamento } from "@/types/orcamento";
 import { ConfiguracaoLoja, LayoutOrcamentoConfig } from "@/types/configuracao-loja";
 import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { getPrintScript } from "@/lib/print-utils";
 
 interface ImpressaoOrcamentoCupom80mmProps {
@@ -47,7 +48,7 @@ export function ImpressaoOrcamentoCupom80mm({
       mostrarDadosLoja && configuracaoLoja
         ? `<div class="cupom-secao cupom-centro cupom-borda-baixo">
             <div class="cupom-loja-nome">${configuracaoLoja.nome_loja || ""}</div>
-            ${configuracaoLoja.cnpj ? `<div class="cupom-pequeno">CNPJ: ${configuracaoLoja.cnpj}</div>` : ""}
+            ${linhaDocumentoLoja(configuracaoLoja, false) ? `<div class="cupom-pequeno">${linhaDocumentoLoja(configuracaoLoja, false)}</div>` : ""}
             ${configuracaoLoja.endereco ? `<div class="cupom-pequeno">${configuracaoLoja.endereco}</div>` : ""}
             ${configuracaoLoja.telefone ? `<div class="cupom-pequeno">Tel: ${formatPhone(configuracaoLoja.telefone)}</div>` : ""}
           </div>`

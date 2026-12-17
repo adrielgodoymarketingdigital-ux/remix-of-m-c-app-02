@@ -23,6 +23,7 @@ import { Cupom } from "@/types/cupom";
 import { DadosTrocaRecibo, montarBlocoTrocaRecibo } from "@/lib/vendas/reciboTroca";
 import { BlocoTrocaRecibo } from "@/components/vendas/BlocoTrocaRecibo";
 import { formatarTermoDispositivo, resolverTextoTermoDispositivo } from "@/lib/termo-garantia-utils";
+import { varsTermoDocumentoLoja } from "@/lib/documentoLoja";
 import {
   TermoGarantiaDispositivoConfig,
   ModeloGarantia,
@@ -462,7 +463,7 @@ export function DialogReciboPDV({
       data_venda: dataFormatada,
       loja: configLoja?.nome_loja,
       loja_telefone: configLoja?.telefone,
-      loja_cnpj: configLoja?.cnpj,
+      ...varsTermoDocumentoLoja(configLoja),
       loja_endereco: configLoja?.endereco,
     });
   };

@@ -9,7 +9,7 @@
  * largura toda, centralizados, como antes. Logo muito alto ou muito largo é
  * limitado pela altura e pela largura máximas do formato, sem distorcer.
  */
-import { formatarDocumento } from "../formatarDocumento.ts";
+import { linhaDocumentoLoja } from "../documentoLoja.ts";
 
 export type FormatoRecibo = "a4" | "80mm" | "58mm";
 
@@ -44,6 +44,9 @@ export const FONTES_CABECALHO_PX: Record<FormatoRecibo, { nome: number; linha: n
 export interface DadosLojaCabecalho {
   nome_loja?: string | null;
   cnpj?: string | null;
+  /** Perfil em CPF: a linha "cnpj" do cabeçalho vira "CPF: ..." (lib/documentoLoja). */
+  cpf?: string | null;
+  tipo_documento?: string | null;
   endereco?: string | null;
   telefone?: string | null;
   whatsapp?: string | null;
@@ -63,7 +66,8 @@ export const TODOS_CAMPOS_LOJA: CampoLoja[] = ["cnpj", "endereco", "telefone", "
 export function linhasDadosLoja(loja: DadosLojaCabecalho | null | undefined, campos: CampoLoja[] = TODOS_CAMPOS_LOJA): string[] {
   if (!loja) return [];
   const valor: Record<CampoLoja, string> = {
-    cnpj: texto(loja.cnpj) && `CNPJ: ${formatarDocumento(texto(loja.cnpj))}`,
+    // Campo "cnpj" = documento da loja: "CNPJ: ..." ou, com perfil em CPF, "CPF: ...".
+    cnpj: linhaDocumentoLoja(loja),
     endereco: texto(loja.endereco),
     telefone: texto(loja.telefone) && `Tel: ${texto(loja.telefone)}`,
     whatsapp: texto(loja.whatsapp) && `WhatsApp: ${texto(loja.whatsapp)}`,

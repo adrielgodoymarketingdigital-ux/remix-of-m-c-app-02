@@ -7,6 +7,7 @@ import { decryptSenhaDesbloqueio } from './password-encryption';
 import { obterTermoGarantia, LAYOUT_PADRAO } from './termo-garantia-utils';
 import { adicionarImagemContida, assinaturaLojaAtiva } from "@/lib/assinaturaLoja";
 import { formatarDocumento } from "@/lib/formatarDocumento";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { valorLinhaProduto, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { linhasEnderecoCupom, textoEnderecoCliente } from "@/lib/ordemServico/enderecoClienteImpressao";
 import { linhasFormasPagamentoOS } from "@/lib/ordemServico/textoFormasPagamentoOS";
@@ -218,7 +219,7 @@ export async function gerarOrdemServicoPDF(
   doc.setTextColor(255, 255, 255);
   doc.text(loja?.nome_loja || '', textoX, yPos + 10);
 
-  const infoLojaHeader = [loja?.cnpj ? `CNPJ: ${formatarDocumento(loja.cnpj)}` : '', loja?.telefone ? `Tel: ${loja.telefone}` : '']
+  const infoLojaHeader = [linhaDocumentoLoja(loja), loja?.telefone ? `Tel: ${loja.telefone}` : '']
     .filter(Boolean)
     .join('   ');
   if (infoLojaHeader) {
@@ -1255,7 +1256,7 @@ export async function gerarOrdemServicoCupom80mmPDF(
     }
 
     const mostrarDadosLoja = mostrar('mostrar_dados_loja', true) && !!loja;
-    const cnpjLinha = mostrarDadosLoja && loja?.cnpj ? `CNPJ: ${formatarDocumento(loja.cnpj)}` : '';
+    const cnpjLinha = mostrarDadosLoja ? linhaDocumentoLoja(loja) : '';
     const telLinha = mostrarDadosLoja && loja?.telefone ? `Tel: ${loja.telefone}` : '';
     const linhasInfoLoja = [cnpjLinha, telLinha].filter(Boolean);
 

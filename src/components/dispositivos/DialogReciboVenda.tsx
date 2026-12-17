@@ -41,6 +41,7 @@ import { checklistLabels } from "@/lib/checklist-templates";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { formatarTermoDispositivo, resolverTextoTermoDispositivo } from "@/lib/termo-garantia-utils";
+import { linhaDocumentoLoja, varsTermoDocumentoLoja } from "@/lib/documentoLoja";
 import { ModeloGarantia, TermoGarantiaDispositivoConfig, MODELOS_PADRAO_GARANTIA } from "@/components/dispositivos/DialogConfiguracaoTermoGarantiaDispositivo";
 
 // Normaliza tempo_garantia (sempre em meses) para exibição legível.
@@ -381,7 +382,7 @@ export function DialogReciboVenda({
       data_venda: dataAtualFormatada,
       loja: configLoja?.nome_loja,
       loja_telefone: configLoja?.telefone,
-      loja_cnpj: configLoja?.cnpj,
+      ...varsTermoDocumentoLoja(configLoja),
       loja_endereco: configLoja?.endereco,
     });
   };
@@ -401,7 +402,7 @@ export function DialogReciboVenda({
         <h1>${configLoja?.nome_loja || ''}</h1>
         ${showDadosLoja ? `
         <div class="dados-loja">
-          ${configLoja?.cnpj ? `<p>CNPJ: ${configLoja.cnpj}</p>` : ''}
+          ${linhaDocumentoLoja(configLoja, false) ? `<p>${linhaDocumentoLoja(configLoja, false)}</p>` : ''}
           ${configLoja?.endereco ? `<p>Endereço: ${configLoja.endereco}</p>` : ''}
           ${configLoja?.telefone ? `<p>Telefone: ${configLoja.telefone}</p>` : ''}
           ${configLoja?.email ? `<p>E-mail: ${configLoja.email}</p>` : ''}

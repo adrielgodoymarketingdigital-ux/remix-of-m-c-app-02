@@ -13,6 +13,7 @@
  * a fase C passa o recibo a importar daqui.
  */
 import { formatarTermoDispositivo, type TermoDispositivoVars } from "../termo-garantia-utils.ts";
+import { tipoDocumentoLoja, valorDocumentoLoja } from "../documentoLoja.ts";
 
 /** Variáveis aceitas no texto (as mesmas do termo de hoje). */
 export const VARIAVEIS_GARANTIA: ReadonlyArray<{ tag: string; descricao: string }> = [
@@ -80,13 +81,15 @@ export function renderizarTermoGarantia(texto: string, meses: number, vars: Omit
 export function previaTextoGarantia(
   texto: string,
   meses: number,
-  loja?: { nome_loja?: string | null; telefone?: string | null; cnpj?: string | null; endereco?: string | null } | null,
+  loja?: { nome_loja?: string | null; telefone?: string | null; cnpj?: string | null; cpf?: string | null; tipo_documento?: string | null; endereco?: string | null } | null,
 ): string {
   return renderizarTermoGarantia(texto, meses, {
     ...DADOS_EXEMPLO_GARANTIA,
     loja: loja?.nome_loja?.trim() || DADOS_EXEMPLO_GARANTIA.loja,
     loja_telefone: loja?.telefone?.trim() || DADOS_EXEMPLO_GARANTIA.loja_telefone,
-    loja_cnpj: loja?.cnpj?.trim() || DADOS_EXEMPLO_GARANTIA.loja_cnpj,
+    ...(tipoDocumentoLoja(loja) === "cpf"
+      ? { loja_cnpj: valorDocumentoLoja(loja) || "000.000.000-00", loja_documento_tipo: "cpf" as const }
+      : { loja_cnpj: loja?.cnpj?.trim() || DADOS_EXEMPLO_GARANTIA.loja_cnpj }),
     loja_endereco: loja?.endereco?.trim() || DADOS_EXEMPLO_GARANTIA.loja_endereco,
   });
 }

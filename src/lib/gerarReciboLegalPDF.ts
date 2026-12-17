@@ -5,11 +5,15 @@ import { ehUrlPdf } from '@/lib/origem/imagensRecibo';
 import { linhasImeiRecibo, quebrarLinhasQueNaoCabem } from '@/lib/origem/linhasImeiRecibo';
 import { textoDataAssinaturaRecibo, textoDataCompraRecibo } from '@/lib/origem/datasReciboLegal';
 import { relogioServidor } from '@/lib/horaBrasilia/relogioServidor';
+import { linhaDocumentoLoja } from '@/lib/documentoLoja';
 
 interface DadosLoja {
   nome_loja: string;
   razao_social?: string;
   cnpj?: string;
+  /** Perfil em CPF: sai "CPF: ..." no lugar do CNPJ (lib/documentoLoja). */
+  cpf?: string;
+  tipo_documento?: string;
   endereco?: string;
   telefone?: string;
   whatsapp?: string;
@@ -146,8 +150,8 @@ export async function gerarReciboLegalPDF(dados: DadosReciboCompleto) {
   
   // Linha 1: Nome e CNPJ
   doc.text(`Nome: ${dados.loja.nome_loja}`, margemEsquerda, yPos);
-  if (dados.loja.cnpj) {
-    doc.text(`CNPJ: ${dados.loja.cnpj}`, 120, yPos);
+  if (linhaDocumentoLoja(dados.loja, false)) {
+    doc.text(linhaDocumentoLoja(dados.loja, false), 120, yPos);
   }
   yPos += 5;
   
@@ -641,8 +645,8 @@ export async function gerarReciboLegalPDF(dados: DadosReciboCompleto) {
   yPos += 4;
   
   doc.text(`${dados.vendedor.tipo === 'fisica' ? 'CPF' : 'CNPJ'}: ${dados.vendedor.cpf_cnpj || 'Não informado'}`, xVendedor, yPos);
-  if (dados.loja.cnpj) {
-    doc.text(`CNPJ: ${dados.loja.cnpj}`, xComprador, yPos);
+  if (linhaDocumentoLoja(dados.loja, false)) {
+    doc.text(linhaDocumentoLoja(dados.loja, false), xComprador, yPos);
   }
   yPos += 4;
   

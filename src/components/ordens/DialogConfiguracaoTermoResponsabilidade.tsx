@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { linhaDocumentoLoja, tipoDocumentoLoja } from "@/lib/documentoLoja";
 import {
   Dialog,
   DialogContent,
@@ -619,10 +620,11 @@ export function DialogConfiguracaoTermoResponsabilidade({
                     >
                       {config?.nome_loja || "Nome da Loja"}
                     </h2>
-                    {config?.razao_social && (
+                    {(config?.razao_social || (tipoDocumentoLoja(config) === "cpf" && linhaDocumentoLoja(config))) && (
                       <p className="text-xs text-muted-foreground">
-                        {config.razao_social}
-                        {config.cnpj && ` - CNPJ: ${config.cnpj}`}
+                        {/* Perfil em CPF sem nome completo: usa o nome da loja. */}
+                        {config.razao_social || config.nome_loja}
+                        {linhaDocumentoLoja(config, false) && ` - ${linhaDocumentoLoja(config, false)}`}
                       </p>
                     )}
                     {(config?.logradouro || config?.endereco) && (

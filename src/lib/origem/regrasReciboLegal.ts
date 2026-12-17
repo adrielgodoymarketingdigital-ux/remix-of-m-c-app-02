@@ -3,6 +3,7 @@
 // com os mesmos textos (pt-BR, como eram). O orquestrador recebe estas regras do chamador.
 import { validarConfiguracaoParaRecibos } from "@/lib/configuracaoLoja/validarParaRecibos";
 import type { ConfiguracaoLoja } from "@/types/configuracao-loja";
+import { rotuloDocumentoLoja, tipoDocumentoLoja, valorDocumentoLoja } from "@/lib/documentoLoja";
 import type { OrigemPessoa } from "@/types/origem";
 import type { CompraParaRecibo, DispositivoParaRecibo } from "./buscarCompraParaRecibo";
 
@@ -58,8 +59,9 @@ export const REGRAS_LISTA_DISPOSITIVOS: RegrasReciboLegal = {
   validarLoja: (config) => {
     const camposFaltando: string[] = [];
     if (!config?.nome_loja) camposFaltando.push("Nome da loja");
-    if (!config?.razao_social) camposFaltando.push("Razão social");
-    if (!config?.cnpj) camposFaltando.push("CNPJ");
+    // Perfil em CPF: razão social é opcional (vira "Nome completo") e o documento é o CPF.
+    if (tipoDocumentoLoja(config) === "cnpj" && !config?.razao_social) camposFaltando.push("Razão social");
+    if (!valorDocumentoLoja(config)) camposFaltando.push(rotuloDocumentoLoja(config));
     if (!config?.endereco) camposFaltando.push("Endereço");
     if (!config?.telefone) camposFaltando.push("Telefone");
     if (camposFaltando.length === 0) return null;

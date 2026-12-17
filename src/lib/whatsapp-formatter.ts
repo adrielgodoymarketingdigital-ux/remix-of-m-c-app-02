@@ -1,5 +1,6 @@
 import { formatCurrency, formatDate, formatPhone, formatCPF } from "./formatters";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
+import { linhaDocumentoLoja, tipoDocumentoLoja } from "@/lib/documentoLoja";
 import { toast } from "@/hooks/use-toast";
 import { decryptSenhaDesbloqueio } from "./password-encryption";
 
@@ -57,8 +58,9 @@ const formatarDadosLoja = (loja?: ConfiguracaoLoja): string => {
 
   let texto = `🏪 *${loja.nome_loja.toUpperCase()}*\n`;
   
-  if (loja.cnpj) texto += `CNPJ: ${loja.cnpj}\n`;
-  if (loja.razao_social) texto += `Razão Social: ${loja.razao_social}\n`;
+  const documento = linhaDocumentoLoja(loja, false);
+  if (documento) texto += `${documento}\n`;
+  if (loja.razao_social) texto += `${tipoDocumentoLoja(loja) === "cpf" ? "Nome" : "Razão Social"}: ${loja.razao_social}\n`;
   
   if (loja.logradouro && loja.numero) {
     texto += `📍 ${loja.logradouro}, ${loja.numero}`;

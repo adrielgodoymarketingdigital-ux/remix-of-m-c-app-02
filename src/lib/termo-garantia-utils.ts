@@ -16,7 +16,10 @@ export interface TermoDispositivoVars {
   data_venda?: string;
   loja?: string;
   loja_telefone?: string;
+  /** Documento da loja (CNPJ ou, com perfil em CPF, o CPF). */
   loja_cnpj?: string;
+  /** "cpf": o rótulo "CNPJ:" colado em {{loja_cnpj}} vira "CPF:". Ausente = CNPJ (igual a antes). */
+  loja_documento_tipo?: "cnpj" | "cpf";
   loja_endereco?: string;
 }
 
@@ -89,9 +92,13 @@ const removerBlocoGarantiaLegal90Dias = (texto: string): string => {
 };
 
 export const formatarTermoDispositivo = (texto: string, vars: TermoDispositivoVars): string => {
-  const textoBase = vars.garantia_meses
+  const semBlocoLegal = vars.garantia_meses
     ? removerBlocoGarantiaLegal90Dias(texto)
     : texto;
+  // Loja com CPF: "CNPJ: {{loja_cnpj}}" dos textos padrão (e dos salvos pela loja) vira "CPF: ...".
+  const textoBase = vars.loja_documento_tipo === "cpf"
+    ? semBlocoLegal.replace(/CNPJ(\s*:?\s*)\{\{loja_cnpj\}\}/g, "CPF$1{{loja_cnpj}}")
+    : semBlocoLegal;
 
   return textoBase
     .replace(/\{\{cliente\}\}/g, vars.cliente || 'Cliente')

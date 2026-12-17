@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { camposDocumentoLoja } from "@/lib/documentoLoja";
 import {
   Dialog,
   DialogContent,
@@ -101,7 +102,7 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
   const dadosRecibo = () =>
     montarDadosReciboOS(ordem, recebimento!, {
       nome_loja: configLoja?.nome_loja,
-      cnpj: configLoja?.cnpj,
+      ...camposDocumentoLoja(configLoja),
       telefone: configLoja?.telefone,
       endereco: configLoja?.endereco,
     }, assinaturaLojaAtiva(configLoja), adicionais);

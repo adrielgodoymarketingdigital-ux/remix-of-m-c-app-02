@@ -223,7 +223,7 @@ export function ReciboVendaNovo({ modelo: m }: ReciboVendaNovoProps) {
             <div className="rvn-pessoa-dados">
               <div className="rvn-rotulo">Loja</div>
               <div className="rvn-pessoa-nome">{m.loja.nome}</div>
-              {m.loja.cnpj && <div>CNPJ: {formatarDocumento(m.loja.cnpj)}</div>}
+              {m.loja.cnpj && <div>{m.loja.documentoRotulo ?? "CNPJ"}: {formatarDocumento(m.loja.cnpj)}</div>}
               {m.vendedor && <div>Vendedor: {m.vendedor}</div>}
             </div>
           </div>

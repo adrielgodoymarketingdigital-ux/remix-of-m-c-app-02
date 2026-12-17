@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { camposDocumentoLoja } from "@/lib/documentoLoja";
 import {
   Dialog,
   DialogContent,
@@ -72,7 +73,7 @@ export function DialogReciboRecebimento({ open, onOpenChange, conta, pagamento, 
     const html = gerarReciboRecebimentoHtml({
       loja: {
         nome_loja: config?.nome_loja,
-        cnpj: config?.cnpj,
+        ...camposDocumentoLoja(config),
         endereco: config?.endereco,
         telefone: config?.telefone,
         logo_url: config?.logo_url,

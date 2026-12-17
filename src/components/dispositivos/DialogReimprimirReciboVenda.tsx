@@ -16,6 +16,7 @@ import { checklistLabels } from "@/lib/checklist-templates";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { formatarTermoDispositivo, resolverTextoTermoDispositivo } from "@/lib/termo-garantia-utils";
+import { linhaDocumentoLoja, varsTermoDocumentoLoja } from "@/lib/documentoLoja";
 import {
   FormatoPapel,
   salvarUltimoFormatoPapel,
@@ -324,7 +325,7 @@ export function DialogReimprimirReciboVenda({
     data_venda: dataVendaCurta,
     loja: configLoja?.nome_loja,
     loja_telefone: configLoja?.telefone,
-    loja_cnpj: configLoja?.cnpj,
+    ...varsTermoDocumentoLoja(configLoja),
     loja_endereco: configLoja?.endereco,
   };
 
@@ -506,7 +507,7 @@ export function DialogReimprimirReciboVenda({
           <div>
             <h1>${configLoja?.nome_loja || ''}</h1>
             <div class="dados-loja">
-              ${configLoja?.cnpj ? `CNPJ: ${configLoja.cnpj}<br>` : ''}
+              ${linhaDocumentoLoja(configLoja, false) ? `${linhaDocumentoLoja(configLoja, false)}<br>` : ''}
               ${configLoja?.telefone ? `Tel: ${configLoja.telefone}` : ''}
             </div>
           </div>

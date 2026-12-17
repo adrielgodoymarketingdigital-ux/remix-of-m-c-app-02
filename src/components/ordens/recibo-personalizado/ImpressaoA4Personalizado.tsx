@@ -22,6 +22,7 @@ import type { AvariasOS } from "@/types/ordem-servico";
 import type { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
 import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
 import { formatarDocumento } from "@/lib/formatarDocumento";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { decryptSenhaDesbloqueio } from "@/lib/password-encryption";
 import { assinaturaLojaAtiva } from "@/lib/assinaturaLoja";
 import { checklistIcons } from "@/lib/checklist-icons";
@@ -268,7 +269,7 @@ export function ImpressaoA4Personalizado({
       {configuracaoLoja && (
         <div className="osr-loja">
           {mostrarLogo && <div className="osr-loja-nome">{configuracaoLoja.nome_loja}</div>}
-          {configuracaoLoja.cnpj && <div>CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</div>}
+          {linhaDocumentoLoja(configuracaoLoja) && <div>{linhaDocumentoLoja(configuracaoLoja)}</div>}
           {endereco && (
             <div className="osr-loja-linha"><MapPin /><span>{endereco}</span></div>
           )}

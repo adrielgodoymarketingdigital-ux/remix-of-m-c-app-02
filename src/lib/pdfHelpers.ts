@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 
 export function formatCurrencyPDF(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
@@ -46,8 +47,8 @@ export async function adicionarCabecalhoPDF(
   doc.setFont("helvetica", "normal");
   doc.setTextColor(110, 110, 110);
 
-  if (config?.cnpj) {
-    doc.text(`CNPJ: ${config.cnpj}`, pageWidth - margin, infoY, { align: "right" });
+  if (linhaDocumentoLoja(config, false)) {
+    doc.text(linhaDocumentoLoja(config, false), pageWidth - margin, infoY, { align: "right" });
     infoY += 4;
   }
   if (config?.telefone || config?.whatsapp) {

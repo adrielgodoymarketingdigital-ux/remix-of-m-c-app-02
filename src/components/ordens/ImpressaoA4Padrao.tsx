@@ -1,6 +1,7 @@
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
 import { formatarDocumento } from "@/lib/formatarDocumento";
+import { linhaDocumentoLoja } from "@/lib/documentoLoja";
 import { AvariasOS, AvariaVisual, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
 import { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
 import { SilhuetaComAvarias } from "./SilhuetaComAvarias";
@@ -89,7 +90,7 @@ export function ImpressaoA4Padrao({ ordem, configuracaoLoja, layoutConfig, termo
             <div className="text-sm">
               <strong>{configuracaoLoja.nome_loja}</strong>
             </div>
-            {configuracaoLoja.cnpj && <div className="text-xs">CNPJ: {formatarDocumento(configuracaoLoja.cnpj)}</div>}
+            {linhaDocumentoLoja(configuracaoLoja) && <div className="text-xs">{linhaDocumentoLoja(configuracaoLoja)}</div>}
             {formatarEndereco(configuracaoLoja) && <div className="text-xs">{formatarEndereco(configuracaoLoja)}</div>}
             {configuracaoLoja.telefone && (
               <div className="text-xs">Tel: {formatPhone(configuracaoLoja.telefone)}</div>

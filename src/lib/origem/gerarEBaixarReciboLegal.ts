@@ -31,6 +31,8 @@ export interface LojaParaRecibo {
   nome_loja?: string | null;
   razao_social?: string | null;
   cnpj?: string | null;
+  cpf?: string | null;
+  tipo_documento?: string | null;
   endereco?: string | null;
   telefone?: string | null;
   whatsapp?: string | null;
@@ -85,6 +87,8 @@ function lojaParaPdf(loja: LojaParaRecibo, campos: RegrasReciboLegal["lojaNoPdf"
       nome_loja: loja.nome_loja ?? "",
       razao_social: texto(loja.razao_social),
       cnpj: texto(loja.cnpj),
+      cpf: texto(loja.cpf),
+      tipo_documento: texto(loja.tipo_documento),
       endereco: texto(loja.endereco),
       telefone: texto(loja.telefone),
     };
@@ -93,6 +97,8 @@ function lojaParaPdf(loja: LojaParaRecibo, campos: RegrasReciboLegal["lojaNoPdf"
     nome_loja: loja.nome_loja ?? "",
     razao_social: texto(loja.razao_social),
     cnpj: texto(loja.cnpj),
+    cpf: texto(loja.cpf),
+    tipo_documento: texto(loja.tipo_documento),
     endereco: texto(loja.endereco),
     telefone: texto(loja.telefone),
     whatsapp: texto(loja.whatsapp),

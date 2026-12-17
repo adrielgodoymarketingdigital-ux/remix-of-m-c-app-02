@@ -35,6 +35,7 @@ import { MARCADOR_PAGAMENTO_DUPLO_SECUNDARIO } from "../vendasFinanceiras.ts";
 import { formatarTermoDispositivo, resolverTextoTermoDispositivo } from "../termo-garantia-utils.ts";
 import { ehReciboVendaConfigPadrao, normalizarReciboVendaConfig, type ReciboVendaConfig } from "./reciboVendaConfig.ts";
 import { corCabecalhoDaLoja } from "../recibo/corCabecalhoRecibo.ts";
+import { rotuloDocumentoLoja, valorDocumentoLoja, varsTermoDocumentoLoja } from "../documentoLoja.ts";
 
 // ── Entrada ─────────────────────────────────────────────────────────────────
 
@@ -43,6 +44,9 @@ export interface LojaReciboEntrada {
   nome_loja?: string | null;
   logo_url?: string | null;
   cnpj?: string | null;
+  /** Perfil em CPF (lib/documentoLoja): o recibo mostra "CPF: ..." no lugar do CNPJ. */
+  cpf?: string | null;
+  tipo_documento?: string | null;
   endereco?: string | null;
   logradouro?: string | null;
   numero?: string | null;
@@ -220,7 +224,8 @@ export interface ReciboVendaModelo {
   titulo: { texto: string; numero: string | null; dataHora: string };
   situacao: { tipo: "finalizada" | "cancelada"; rotulo: string; frase: string };
   cliente: { nome: string; cpf: string | null; telefone: string | null; endereco: string | null; consumidorFinal: boolean };
-  loja: { nome: string; cnpj: string | null };
+  /** cnpj = documento da loja que vale (CNPJ ou CPF); documentoRotulo só existe com CPF (ausente = "CNPJ"). */
+  loja: { nome: string; cnpj: string | null; documentoRotulo?: "CNPJ" | "CPF" };
   vendedor: string | null;
   itens: ItemRecibo[];
   tituloItens: string;
@@ -700,7 +705,7 @@ function montarReciboVendaSemConfig(e: EntradaReciboVenda): ReciboVendaModelo {
         data_venda: dataHora,
         loja: limpo(loja.nome_loja) || undefined,
         loja_telefone: telefone || undefined,
-        loja_cnpj: limpo(loja.cnpj) || undefined,
+        ...varsTermoDocumentoLoja(loja),
         loja_endereco: enderecoLoja(loja) || undefined,
       });
       const titulo = meses > 0 ? "TERMO DE GARANTIA" : "TERMO DE VENDA";
@@ -730,7 +735,12 @@ function montarReciboVendaSemConfig(e: EntradaReciboVenda): ReciboVendaModelo {
       endereco: limpo(cliente?.endereco) || null,
       consumidorFinal: !nomeCliente,
     },
-    loja: { nome: nomeLoja, cnpj: limpo(loja.cnpj) || null },
+    // Com CNPJ o modelo fica idêntico ao de antes (sem documentoRotulo); com CPF, cnpj = CPF e rótulo "CPF".
+    loja: {
+      nome: nomeLoja,
+      cnpj: valorDocumentoLoja(loja) || null,
+      ...(rotuloDocumentoLoja(loja) === "CPF" ? { documentoRotulo: "CPF" as const } : {}),
+    },
     vendedor,
     itens,
     tituloItens: `ITENS DA VENDA (${qtdItens} ${qtdItens === 1 ? "item" : "itens"})`,

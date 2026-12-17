@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { camposDocumentoLoja } from "@/lib/documentoLoja";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -244,7 +245,7 @@ export default function OrigemDispositivos() {
           const dadosRecibo = {
             loja: {
               nome_loja: config.nome_loja,
-              cnpj: config.cnpj,
+              ...camposDocumentoLoja(config),
               endereco: config.endereco,
               telefone: config.telefone,
               logradouro: config.logradouro,
