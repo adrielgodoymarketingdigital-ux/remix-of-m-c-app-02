@@ -1,0 +1,148 @@
+// Render da NFS-e da OS (fase 4 fiscal) sem navegador, banco nem rede: seção
+// "NFS-e (serviço)" da tela Fiscal, painel da OS e as regras do navegador.
+// Empacotado pelo testar-tela.sh (esbuild, alias @ -> src) e rodado com node --test.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { renderToStaticMarkup } from "react-dom/server";
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+import configuracoesPtBR from "@/locales/pt-BR/configuracoes";
+import { type CamposNfseForm, SecaoNfse, type SecaoNfseProps } from "@/components/fiscal/SecaoNfse";
+import { PainelNfseOS, type PainelNfseOSProps } from "@/components/fiscal/PainelNfseOS";
+import { acoesNfse, checklistNfse, fiscalConectado, type NotaNfseOS } from "@/lib/fiscal/nfse";
+
+await i18n.use(initReactI18next).init({
+  lng: "pt-BR",
+  fallbackLng: "pt-BR",
+  resources: { "pt-BR": { configuracoes: configuracoesPtBR } },
+  interpolation: { escapeValue: false },
+});
+
+const FORM: CamposNfseForm = {
+  nfse_codigo_tributacao_nacional: "",
+  nfse_codigo_servico_municipal: "",
+  nfse_codigo_nbs: "",
+  nfse_item_lista_servico: "",
+  nfse_aliquota_simples: "",
+  nfse_revisado_contador: false,
+};
+const SALVA = {
+  spedy_company_id: "emp-falsa-1", certificado_status: "valido", certificado_validade: "2027-03-09",
+  regime_tributario: "simples_nacional", nfse_codigo_tributacao_nacional: "14.01.01", nfse_aliquota_simples: 6, nfse_revisado_contador: true,
+};
+const secao = (p: Partial<SecaoNfseProps>) =>
+  renderToStaticMarkup(
+    <SecaoNfse
+      form={FORM}
+      onAlterar={() => {}}
+      regime="simples_nacional"
+      desabilitado={false}
+      salva={null}
+      hoje="2026-12-16"
+      info={{ dados: null, consultando: false, erro: null, onConsultar: () => {} }}
+      {...p}
+    />,
+  );
+
+test("Seção NFS-e: campos sem valor sugerido, alíquota com o nome e a ajuda pedidos", () => {
+  const html = secao({});
+  assert.match(html, /NFS-e \(serviço\)/);
+  assert.match(html, /Alíquota do Simples Nacional sobre serviços \(%\)/);
+  assert.match(html, /Confirme com seu contador; revise quando o faturamento mudar de faixa/);
+  assert.match(html, /Obrigatória no Simples Nacional/);
+  assert.doesNotMatch(html, /placeholder=/);
+  // Campos de texto vazios (o checkbox do Radix tem um input oculto com value="on").
+  const preenchidos = (html.match(/<input[^>]*>/g) ?? []).filter((t) => !t.includes('type="checkbox"') && /value="[^"]+"/.test(t));
+  assert.deepEqual(preenchidos, [], "nenhum campo vem preenchido");
+  assert.match(html, /O contador revisou estes dados da NFS-e/);
+  // Sem conexão: botão de consultar desligado.
+  assert.match(html, /Conecte a loja ao emissor/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>.*Consultar emissor/);
+});
+
+test("Seção NFS-e: MEI não mostra 'obrigatória'; checklist reflete o que está salvo", () => {
+  assert.doesNotMatch(secao({ regime: "mei" }), /Obrigatória no Simples Nacional/);
+  const vazio = secao({ salva: null });
+  assert.equal((vazio.match(/data-ok="false"/g) ?? []).length, 4);
+  const pronto = secao({ salva: SALVA });
+  assert.equal((pronto.match(/data-ok="true"/g) ?? []).length, 5);
+});
+
+test("Seção NFS-e: dados do emissor só leitura, aviso de sequência e de ambiente fora de homologação", () => {
+  const dados = {
+    empresa: { ambiente: "simulation", metodoEmissao: "annfs", serie: "1", proximoNumero: 15 },
+    municipio: { codigoIbge: "3503307", nome: "Araras", uf: "SP", provedores: [{ codigo: "sigissWeb", nome: "Sigiss Web", regimes: ["regimeNormal"], metodoEmissao: "normal", autenticacao: "userName" }] },
+    erros: {},
+  };
+  const html = secao({ salva: SALVA, info: { dados, consultando: false, erro: null, onConsultar: () => {} } });
+  assert.match(html, /Simulação \(não vale como teste\)/);
+  assert.match(html, /Emissor Nacional/);
+  assert.match(html, />15</);
+  assert.match(html, /ajuste a sequência no painel do emissor antes de emitir/);
+  assert.match(html, /precisa estar em Homologação/);
+  assert.match(html, /Sigiss Web.*exige login da prefeitura/);
+  assert.doesNotMatch(html, /<input[^>]*(série|serie)/i, "série e número não são editáveis");
+  const homolog = secao({ salva: SALVA, info: { dados: { ...dados, empresa: { ...dados.empresa, ambiente: "development" } }, consultando: false, erro: null, onConsultar: () => {} } });
+  assert.match(homolog, />Homologação</);
+  assert.doesNotMatch(homolog, /precisa estar em Homologação/);
+});
+
+const NOTA: NotaNfseOS = {
+  id: "n1", status: "processando", tentativa: 1, numero: null, motivo_erro: null, incerto: false, xml_url: null, pdf_url: null, created_at: "2026-12-16",
+};
+const painel = (p: Partial<PainelNfseOSProps>) =>
+  renderToStaticMarkup(
+    <PainelNfseOS
+      nota={null}
+      carregando={false}
+      erroCarregar={false}
+      emitindo={false}
+      atualizando={false}
+      baixando={null}
+      confirmando={false}
+      onConfirmando={() => {}}
+      onConfirmarEmissao={() => {}}
+      onAtualizar={() => {}}
+      onBaixar={() => {}}
+      {...p}
+    />,
+  );
+
+test("Painel da OS: sem nota oferece Emitir; processando oferece Atualizar", () => {
+  const sem = painel({});
+  assert.match(sem, />Emitir NFS-e</);
+  assert.doesNotMatch(sem, /Atualizar status|Baixar/);
+  const proc = painel({ nota: NOTA });
+  assert.match(proc, /data-status="processando"/);
+  assert.match(proc, /Atualizar status/);
+  assert.doesNotMatch(proc, /Emitir NFS-e|Tentar de novo/);
+});
+
+test("Painel da OS: rejeitada mostra o motivo em português e Tentar de novo", () => {
+  const html = painel({ nota: { ...NOTA, status: "rejeitada", tentativa: 2, motivo_erro: "A prefeitura recusou a nota. Veja o detalhe e corrija o cadastro." } });
+  assert.match(html, /Rejeitada/);
+  assert.match(html, /A prefeitura recusou a nota/);
+  assert.match(html, /Tentativa 2/);
+  assert.match(html, /Tentar de novo/);
+});
+
+test("Painel da OS: autorizada com arquivos baixa PDF e XML; sem arquivos pede Atualizar", () => {
+  const ok = painel({ nota: { ...NOTA, status: "autorizada", numero: "14", xml_url: "u/n1.xml", pdf_url: "u/n1.pdf" } });
+  assert.match(ok, /Autorizada/);
+  assert.match(ok, /Nº 14/);
+  assert.match(ok, /Baixar PDF/);
+  assert.match(ok, /Baixar XML/);
+  assert.doesNotMatch(ok, /Atualizar status|Tentar de novo/);
+  const pend = painel({ nota: { ...NOTA, status: "autorizada", numero: "14" } });
+  assert.match(pend, /Atualizar status/);
+});
+
+test("Regras do navegador: checklist, conexão e ações", () => {
+  assert.deepEqual(checklistNfse({ ...SALVA, regime_tributario: "mei" }, "2026-12-16").map((i) => i.item), ["conexao", "certificado", "codigos", "revisado"]);
+  assert.equal(checklistNfse({ ...SALVA, certificado_validade: "2026-12-01" }, "2026-12-16")[1].ok, false);
+  assert.equal(fiscalConectado({ spedy_company_id: "e", ambiente: "homologacao" }), true);
+  assert.equal(fiscalConectado({ spedy_company_id: "e", ambiente: "producao" }), false);
+  assert.equal(fiscalConectado(null), false);
+  assert.deepEqual(acoesNfse({ ...NOTA, status: "erro" }), { emitir: false, atualizar: false, tentarDeNovo: true, baixar: false });
+  assert.deepEqual(acoesNfse({ ...NOTA, status: "cancelada" }), { emitir: false, atualizar: false, tentarDeNovo: false, baixar: false });
+});

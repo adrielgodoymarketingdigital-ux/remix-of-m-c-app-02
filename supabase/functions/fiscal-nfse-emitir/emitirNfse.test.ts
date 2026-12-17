@@ -1,0 +1,340 @@
+// deno test supabase/functions/fiscal-nfse-emitir/
+// Emissão da NFS-e da OS com token, banco, emissor e Storage simulados (sem rede).
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { CHAVE_EMPRESA_FALSA, type Linha, LOJISTA, postJson } from "../_shared/testes/fiscalFake.ts";
+import {
+  CLIENTE_ID,
+  clienteCpf,
+  montarDepsNfse,
+  notaEmissor,
+  OS_ID,
+  OS_OUTRA_LOJA,
+  osBase,
+  OUTRO_USUARIO,
+  provedorNfseFake,
+  tabelasNfse,
+} from "../_shared/testes/nfseFake.ts";
+import { MSG_NFSE_FLUXO as MSG } from "../_shared/fiscal/nfseAcesso.ts";
+import { MOTIVO_DOCUMENTO_TOMADOR } from "../_shared/fiscal/nfseRegras.ts";
+import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
+import { criarHandler, MSG_CANCELADA } from "./emitirNfse.ts";
+
+type Roteiro = Parameters<typeof provedorNfseFake>[0];
+
+async function montar(over: Parameters<typeof tabelasNfse>[0] = {}, roteiro: Roteiro = {}) {
+  const tabelas = await tabelasNfse(over);
+  const p = provedorNfseFake(roteiro);
+  const { deps, logs } = montarDepsNfse(tabelas, p.provedor);
+  return { handler: criarHandler(deps), tabelas, p, logs };
+}
+
+const emitir = (h: (r: Request) => Promise<Response>, token = "token-admin", os = OS_ID) =>
+  h(postJson(token, { ordem_servico_id: os }));
+
+const corpoEnviado = (p: ReturnType<typeof provedorNfseFake>) =>
+  p.chamadas.find((c) => c.metodo === "emitir")!.args[1] as Record<string, unknown>;
+
+const semDadosPessoais = (t: Record<string, Linha[]>, logs: string[]) => {
+  const tudo = JSON.stringify([t.notas_fiscais, t.notas_fiscais_eventos]) + logs.join("\n");
+  for (const proibido of ["Cliente Teste", "12345678909", "123.456.789-09", "11222333000181", CHAVE_EMPRESA_FALSA]) {
+    assert(!tudo.includes(proibido), `vazou: ${proibido}`);
+  }
+};
+
+Deno.test("caminho feliz: só a mão de obra vai na nota; linha gravada antes do envio; sem dados pessoais", async () => {
+  const { handler, tabelas, p, logs } = await montar({}, {
+    emitir: () => {
+      // Linha "processando" já existe quando o emissor é chamado.
+      assertEquals(tabelas.notas_fiscais.length, 1);
+      assertEquals(tabelas.notas_fiscais[0].status, "processando");
+      return notaEmissor();
+    },
+  });
+  const r = await emitir(handler);
+  assertEquals(r.status, 200);
+  const corpo = corpoEnviado(p);
+  // 120 (mão de obra da troca com peça repassada) + 50; peça repassada (300) e película (40) fora.
+  assertEquals((corpo.total as Linha).invoiceAmount, 170);
+  assertEquals(corpo.integrationId, OS_ID);
+  assertEquals(corpo.nationalTaxationCode, "14.01.01");
+  assertEquals(corpo.taxationType, "taxationInMunicipality");
+  assertEquals(corpo.approximateTaxes, { simplesNacionalRate: 6 });
+  assertEquals("issRate" in (corpo.total as Linha), false);
+  assertEquals(corpo.receiver, { name: "Cliente Teste", federalTaxNumber: "12345678909" });
+  assert(String(corpo.description).startsWith("OS 1234 - Troca de tela; Limpeza"));
+  // Série e número ficam com a empresa no emissor.
+  for (const k of ["rpsNumber", "rpsSeries", "number", "environmentType"]) assertEquals(k in corpo, false);
+
+  const nota = tabelas.notas_fiscais[0];
+  assertEquals([nota.status, nota.spedy_id, nota.tentativa, nota.referencia], ["processando", "nf-spedy-1", 1, `nfse-os-${OS_ID}-1`]);
+  assertEquals((nota.payload_enviado as Linha).receiver, { tipoDocumento: "cpf" });
+  assertEquals(p.chamadas[0].args, ["emp-falsa-1", CHAVE_EMPRESA_FALSA]);
+  assert(tabelas.notas_fiscais_eventos.some((e) => e.tipo === "nfse.aceita"));
+  semDadosPessoais(tabelas, logs);
+});
+
+Deno.test("nunca envia ambiente nem 'simulation'; empresa em simulation ou production é bloqueada sem emitir", async () => {
+  for (const ambiente of ["simulation", "production", null]) {
+    const { handler, p, tabelas } = await montar({}, { config: { ambiente, metodoEmissao: "annfs", serie: "1", proximoNumero: 1 } });
+    const r = await emitir(handler);
+    assertEquals(r.status, 409);
+    assertEquals((await r.json()).error, MSG.ambienteEmpresa);
+    assertEquals(p.quantas("emitir"), 0);
+    assertEquals(tabelas.notas_fiscais.length, 0);
+    assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "ambiente_empresa"));
+  }
+  const { handler, p } = await montar();
+  await emitir(handler);
+  assert(!JSON.stringify(corpoEnviado(p)).includes("simulation"));
+});
+
+Deno.test("nota devolvida fora de development: 'ambiente inesperado', não é sucesso", async () => {
+  const { handler, tabelas } = await montar({}, { emitir: notaEmissor({ ambiente: "simulation", status: "authorized" }) });
+  const r = await emitir(handler);
+  assertEquals(r.status, 502);
+  assertEquals((await r.json()).error, MSG.ambienteInesperado);
+  assertEquals([tabelas.notas_fiscais[0].status, tabelas.notas_fiscais[0].ambiente_emissor], ["erro", "simulation"]);
+});
+
+Deno.test("rejeitada na resposta: motivo traduzido na nota, texto bruto só no evento", async () => {
+  const bruto = "E0312 - Codigo de tributacao nacional inexistente para o municipio";
+  const { handler, tabelas } = await montar({}, { emitir: notaEmissor({ status: "rejected", codigoProcessamento: "E0312", mensagemProcessamento: bruto }) });
+  assertEquals((await emitir(handler)).status, 200);
+  const nota = tabelas.notas_fiscais[0];
+  assertEquals(nota.status, "rejeitada");
+  assert(String(nota.motivo_erro).includes("código de tributação nacional"));
+  assert(!JSON.stringify(nota).includes("E0312"));
+  assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo_bruto === bruto));
+});
+
+Deno.test("idempotência: clicar duas vezes devolve a mesma nota e envia uma vez só", async () => {
+  const { handler, tabelas, p } = await montar();
+  assertEquals((await emitir(handler)).status, 200);
+  const r2 = await emitir(handler);
+  assertEquals(r2.status, 200);
+  const corpo = await r2.json();
+  assertEquals(corpo.existente, true);
+  assertEquals(corpo.nota.id, tabelas.notas_fiscais[0].id);
+  assertEquals(p.quantas("emitir"), 1);
+  assertEquals(tabelas.notas_fiscais.length, 1);
+  assertEquals("payload_enviado" in corpo.nota, false);
+});
+
+Deno.test("corrida: dois cliques simultâneos -> uma linha ativa e um envio só (índice único)", async () => {
+  const { handler, tabelas, p } = await montar();
+  const [r1, r2] = await Promise.all([emitir(handler), emitir(handler)]);
+  assertEquals([r1.status, r2.status], [200, 200]);
+  const [c1, c2] = [await r1.json(), await r2.json()];
+  assertEquals(c1.nota.id, c2.nota.id);
+  assertEquals(p.quantas("emitir"), 1);
+  assertEquals(tabelas.notas_fiscais.length, 1);
+});
+
+Deno.test("OS sem mão de obra e OS só com peças: 422 sem chamar o emissor", async () => {
+  const soPecas = osBase({ avarias: { servicos_realizados: [], produtos_utilizados: [{ nome: "Tela", quantidade: 1, preco_total: 300 }] } });
+  const servicoZero = osBase({ avarias: { servicos_realizados: [{ nome: "Avaliação", preco: 0 }] } });
+  for (const os of [soPecas, servicoZero, osBase({ avarias: null })]) {
+    const { handler, p, tabelas } = await montar({ os: [os] });
+    const r = await emitir(handler);
+    assertEquals(r.status, 422);
+    assertEquals((await r.json()).error, MSG.semMaoDeObra);
+    assertEquals(p.chamadas.length, 0);
+    assertEquals(tabelas.notas_fiscais.length, 0);
+  }
+});
+
+Deno.test("peça embutida no preço (regra antiga) e OS com desconto: bloqueadas", async () => {
+  const embutida = osBase({ avarias: { servicos_realizados: [{ nome: "Troca de tela", preco: 400, peca_id: "p1", peca_valor: 250 }] } });
+  const comDesconto = osBase({ avarias: { ...(osBase().avarias as Linha), dados_pagamento: { desconto: 10 } } });
+  for (const [os, msg] of [[embutida, MSG.pecaEmbutida], [comDesconto, MSG.desconto]] as const) {
+    const { handler, p } = await montar({ os: [os] });
+    const r = await emitir(handler);
+    assertEquals(r.status, 422);
+    assertEquals((await r.json()).error, msg);
+    assertEquals(p.quantas("emitir"), 0);
+  }
+});
+
+Deno.test("ISS retido: tomador CNPJ do mesmo município ou município desconhecido bloqueia; CPF e outra cidade seguem", async () => {
+  const cnpj = (extra: Linha) => clienteCpf({ cpf: null, cnpj: "11.222.333/0001-81", ...extra });
+  const casos: [Linha[], Linha[] | undefined, number][] = [
+    [[cnpj({})], undefined, 422], // mesma cidade (Araras/SP)
+    [[cnpj({ cidade: " araras ", estado: "sp" })], undefined, 422], // mesma, escrita diferente
+    [[cnpj({ cidade: null })], undefined, 422], // cidade do cliente desconhecida
+    [[cnpj({ cidade: "Limeira" })], [{ id: "l", user_id: "x", empresa_id: null, cidade: null, estado: null }], 422], // loja desconhecida
+    [[cnpj({ cidade: "Limeira" })], undefined, 200], // outra cidade
+    [[clienteCpf()], undefined, 200], // CPF na mesma cidade
+  ];
+  for (const [clientes, loja, esperado] of casos) {
+    const { handler, p, tabelas, logs } = await montar({ clientes, loja: loja?.map((l) => ({ ...l, user_id: "11111111-1111-1111-1111-111111111111" })) });
+    const r = await emitir(handler);
+    assertEquals(r.status, esperado, JSON.stringify(clientes[0]));
+    if (esperado === 422) {
+      assertEquals((await r.json()).error, MSG.issRetido);
+      assertEquals(p.quantas("emitir"), 0);
+      assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "iss_retido"));
+    }
+    semDadosPessoais(tabelas, logs);
+  }
+});
+
+Deno.test("tomador sem CPF/CNPJ: receiver omitido; recusa por tomador vira a mensagem pedida", async () => {
+  const semDoc = [clienteCpf({ cpf: null, cnpj: null })];
+  const ok = await montar({ clientes: semDoc });
+  assertEquals((await emitir(ok.handler)).status, 200);
+  assertEquals("receiver" in corpoEnviado(ok.p), false);
+  assertEquals((ok.tabelas.notas_fiscais[0].payload_enviado as Linha).receiver, null);
+
+  const recusa = await montar({ clientes: semDoc }, { emitir: notaEmissor({ status: "rejected", mensagemProcessamento: "Tomador nao informado" }) });
+  await emitir(recusa.handler);
+  assertEquals(recusa.tabelas.notas_fiscais[0].motivo_erro, MOTIVO_DOCUMENTO_TOMADOR);
+
+  const erro400 = await montar({ clientes: semDoc }, { emitir: new ErroNfse("validacao", MSG_NFSE.validacao, false, 400, "O CPF/CNPJ do tomador e obrigatorio") });
+  const r = await emitir(erro400.handler);
+  assertEquals(r.status, 502);
+  assertEquals((await r.json()).error, MOTIVO_DOCUMENTO_TOMADOR);
+  assertEquals(erro400.tabelas.notas_fiscais[0].status, "erro");
+});
+
+Deno.test("método de emissão diferente de annfs: login de prefeitura bloqueia com a mensagem pedida", async () => {
+  const { handler, p, tabelas } = await montar({}, {
+    config: { ambiente: "development", metodoEmissao: "normal", serie: "1", proximoNumero: 1 },
+    municipio: { codigoIbge: "3503307", nome: "Araras", uf: "SP", provedores: [{ codigo: "sigissWeb", nome: "Sigiss Web", regimes: ["simplesNacional"], metodoEmissao: "normal", autenticacao: "userName" }] },
+  });
+  const r = await emitir(handler);
+  assertEquals(r.status, 409);
+  assertEquals((await r.json()).error, MSG.portal);
+  assertEquals(p.quantas("emitir"), 0);
+  assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "login_prefeitura"));
+
+  // Sem login de prefeitura (ou consulta do município falhando): mensagem geral, também bloqueia.
+  const outro = await montar({}, { config: { ambiente: "development", metodoEmissao: "normal", serie: null, proximoNumero: null }, municipio: new Error("fora") });
+  const r2 = await emitir(outro.handler);
+  assertEquals([r2.status, (await r2.json()).error], [409, MSG.soNacional]);
+});
+
+Deno.test("pré-requisito faltando: 400 com a lista, sem chamar o emissor", async () => {
+  const casos: Linha[] = [
+    { nfse_codigo_tributacao_nacional: null },
+    { nfse_aliquota_simples: null },
+    { nfse_revisado_contador: false },
+    { certificado_status: "vencido" },
+    { certificado_validade: "2026-12-01" },
+    { spedy_company_id: null },
+  ];
+  for (const config of casos) {
+    const { handler, p } = await montar({ config });
+    const r = await emitir(handler);
+    assertEquals(r.status, 400, JSON.stringify(config));
+    const corpo = await r.json();
+    assertEquals(corpo.error, MSG.faltaDados);
+    assertEquals(corpo.faltando.length, 1);
+    assertEquals(p.chamadas.length, 0);
+  }
+  // MEI não exige alíquota do Simples (e não a envia).
+  const mei = await montar({ config: { regime_tributario: "mei", nfse_aliquota_simples: null } });
+  assertEquals((await emitir(mei.handler)).status, 200);
+  assertEquals("approximateTaxes" in corpoEnviado(mei.p), false);
+});
+
+Deno.test("não admin, sem token e corpo inválido: recusados sem nada gravado", async () => {
+  const { handler, p, tabelas } = await montar();
+  assertEquals((await handler(postJson(undefined, { ordem_servico_id: OS_ID }))).status, 401);
+  assertEquals((await emitir(handler, "token-lojista")).status, 403);
+  assertEquals((await handler(postJson("token-admin", { ordem_servico_id: "1; drop" }))).status, 400);
+  assertEquals((await handler(postJson("token-admin", {}))).status, 400);
+  assertEquals(p.chamadas.length, 0);
+  assertEquals(tabelas.notas_fiscais.length, 0);
+  assert(LOJISTA);
+});
+
+Deno.test("ambiente de produção no MecApp: bloqueado antes de tudo", async () => {
+  const { handler, p } = await montar({ config: { ambiente: "producao" } });
+  const r = await emitir(handler);
+  assertEquals(r.status, 403);
+  assert((await r.json()).error.includes("homologação"));
+  assertEquals(p.chamadas.length, 0);
+});
+
+Deno.test("isolamento: OS de outra loja e OS de filial não emitem", async () => {
+  const daOutra = osBase({ id: OS_OUTRA_LOJA, user_id: OUTRO_USUARIO });
+  const { handler, p } = await montar({ os: [osBase(), daOutra] });
+  const r = await emitir(handler, "token-admin", OS_OUTRA_LOJA);
+  assertEquals(r.status, 404);
+  assertEquals((await r.json()).error, MSG.osNaoEncontrada);
+  assertEquals(p.chamadas.length, 0);
+
+  const filial = await montar({ os: [osBase({ empresa_id: "emp-filial" })] });
+  assertEquals((await emitir(filial.handler)).status, 409);
+
+  // Cliente de outro usuário (cliente_id apontando para fora) não vira tomador.
+  const clienteAlheio = await montar({ clientes: [clienteCpf({ user_id: OUTRO_USUARIO })] });
+  assertEquals((await emitir(clienteAlheio.handler)).status, 200);
+  assertEquals("receiver" in corpoEnviado(clienteAlheio.p), false);
+  assert(CLIENTE_ID);
+});
+
+Deno.test("timeout do emissor: registro mantido em conferência; novo clique não reenvia", async () => {
+  const { handler, tabelas, p } = await montar({}, { emitir: new ErroNfse("tempo_esgotado", MSG_NFSE.tempo_esgotado, true) });
+  const r = await emitir(handler);
+  assertEquals(r.status, 202);
+  assertEquals((await r.json()).aviso, MSG.incerto);
+  const nota = tabelas.notas_fiscais[0];
+  assertEquals([nota.status, nota.incerto, nota.spedy_id ?? null], ["processando", true, null]);
+  // Segundo clique: devolve a mesma, sem reenviar.
+  const r2 = await emitir(handler);
+  assertEquals((await r2.json()).existente, true);
+  assertEquals(p.quantas("emitir"), 1);
+  assertEquals(tabelas.notas_fiscais.length, 1);
+  assert(tabelas.notas_fiscais_eventos.some((e) => e.tipo === "nfse.incerto"));
+});
+
+Deno.test("Tentar de novo: rejeitada -> nova linha, mesmo integrationId", async () => {
+  const anterior: Linha = {
+    id: "nota-ant", user_id: "11111111-1111-1111-1111-111111111111", tipo: "nfse", origem: "os", origem_id: OS_ID,
+    status: "rejeitada", tentativa: 1, spedy_id: "nf-spedy-1", referencia: `nfse-os-${OS_ID}-1`,
+  };
+  const { handler, tabelas, p } = await montar({ notas: [anterior] }, { consultar: notaEmissor({ status: "rejected" }) });
+  assertEquals((await emitir(handler)).status, 200);
+  assertEquals(tabelas.notas_fiscais.length, 2);
+  const nova = tabelas.notas_fiscais[1];
+  assertEquals([nova.tentativa, nova.referencia], [2, `nfse-os-${OS_ID}-2`]);
+  assertEquals(corpoEnviado(p).integrationId, OS_ID);
+});
+
+Deno.test("Tentar de novo nunca reenvia nota já autorizada no emissor: reativa a anterior", async () => {
+  const anterior = (): Linha => ({
+    id: "nota-ant", user_id: "11111111-1111-1111-1111-111111111111", tipo: "nfse", origem: "os", origem_id: OS_ID,
+    status: "rejeitada", tentativa: 1, spedy_id: "nf-spedy-1",
+  });
+  const { handler, tabelas, p } = await montar({ notas: [anterior()] }, { consultar: notaEmissor({ status: "authorized" }) });
+  const r = await emitir(handler);
+  assertEquals(r.status, 200);
+  assertEquals((await r.json()).existente, true);
+  assertEquals(p.quantas("emitir"), 0);
+  assertEquals(tabelas.notas_fiscais.length, 1);
+  assertEquals(tabelas.notas_fiscais[0].status, "processando");
+
+  // Cancelada no emissor: não reenvia.
+  const canc = await montar({ notas: [anterior()] }, { consultar: notaEmissor({ status: "canceled" }) });
+  const rc = await emitir(canc.handler);
+  assertEquals([rc.status, (await rc.json()).error], [409, MSG_CANCELADA]);
+  assertEquals(canc.p.quantas("emitir"), 0);
+
+  // Não deu para conferir a anterior: não arrisca reenviar.
+  const falha = await montar({ notas: [anterior()] }, { consultar: new ErroNfse("rede", MSG_NFSE.rede, true) });
+  const rf = await emitir(falha.handler);
+  assertEquals([rf.status, (await rf.json()).error], [502, MSG.conferirAntes]);
+  assertEquals(falha.p.quantas("emitir"), 0);
+});
+
+Deno.test("erro de validação no envio (400): nota em erro com motivo em português, sem texto bruto", async () => {
+  const detalhe = "nationalTaxationCode invalido";
+  const { handler, tabelas } = await montar({}, { emitir: new ErroNfse("validacao", MSG_NFSE.validacao, false, 400, detalhe) });
+  const r = await emitir(handler);
+  assertEquals(r.status, 502);
+  const nota = tabelas.notas_fiscais[0];
+  assertEquals(nota.status, "erro");
+  assert(!String(nota.motivo_erro).includes("invalido"));
+  assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo_bruto === detalhe));
+});

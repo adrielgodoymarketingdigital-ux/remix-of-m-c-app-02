@@ -66,3 +66,33 @@ Deno.test("formatos: regime, CNAE, IBGE e séries", () => {
   assertEquals(erro({ serie_nfce: "A" }), "Série da NFC-e: use de 1 a 3 dígitos.");
   assertEquals(erro({ serie_nfse: "RPS-1" }), "Série da NFS-e: use até 5 letras ou números.");
 });
+
+Deno.test("NFS-e (fase 4): códigos como digitados, alíquota com vírgula ou ponto, revisado booleano", () => {
+  assertEquals(ok({
+    nfse_codigo_tributacao_nacional: " 08.02.01 ",
+    nfse_codigo_servico_municipal: "001",
+    nfse_codigo_nbs: "1.2205.19.00",
+    nfse_item_lista_servico: "1.06",
+    nfse_aliquota_simples: "6,5",
+    nfse_revisado_contador: true,
+  }), {
+    nfse_codigo_tributacao_nacional: "08.02.01",
+    nfse_codigo_servico_municipal: "001",
+    nfse_codigo_nbs: "1.2205.19.00",
+    nfse_item_lista_servico: "1.06",
+    nfse_aliquota_simples: "6.5",
+    nfse_revisado_contador: true,
+  });
+  assertEquals(ok({ nfse_aliquota_simples: "", nfse_codigo_nbs: null, nfse_revisado_contador: false }), {
+    nfse_aliquota_simples: null, nfse_codigo_nbs: null, nfse_revisado_contador: false,
+  });
+});
+
+Deno.test("NFS-e (fase 4): recusa código com espaço ou longo, alíquota fora da faixa e revisado não booleano", () => {
+  erro({ nfse_codigo_tributacao_nacional: "14 01 01" });
+  erro({ nfse_codigo_tributacao_nacional: "x".repeat(31) });
+  for (const a of ["0", "100,01", "-1", "6,555", "seis"]) erro({ nfse_aliquota_simples: a });
+  assertEquals(ok({ nfse_aliquota_simples: "100" }), { nfse_aliquota_simples: "100" });
+  erro({ nfse_revisado_contador: "true" });
+  erro({ nfse_revisado_contador: null });
+});
