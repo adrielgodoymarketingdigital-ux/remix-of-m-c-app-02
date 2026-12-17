@@ -78,7 +78,9 @@ export const METODO_EMISSOR_NACIONAL = "annfs";
 
 /**
  * Natureza da operação enviada em toda NFS-e.
- * PENDENTE: confirmar com o contador. Valor tirado do exemplo de Araras da Spedy.
+ * Confirmado pelo contador em 2026-12-17: o ISS é "tributado, mas não retido,
+ * devido ao município onde o serviço foi prestado", então "taxationInMunicipality"
+ * está correto.
  */
 export const TIPO_TRIBUTACAO = "taxationInMunicipality";
 
