@@ -25,14 +25,14 @@ const dados = {
   tomador: null,
 };
 
-Deno.test("corpo: só campos documentados, códigos como digitados, alíquota em approximateTaxes", () => {
+Deno.test("corpo: só campos documentados, tributação nacional e municipal só com dígitos, alíquota em approximateTaxes", () => {
   const c = montarCorpoNfse(dados);
   assertEquals(c, {
     integrationId: dados.integrationId,
     issue: true,
     sendEmailToCustomer: false,
     description: "OS 1 - Troca de tela",
-    nationalTaxationCode: "08.02.01",
+    nationalTaxationCode: "080201",
     taxationType: TIPO_TRIBUTACAO,
     total: { invoiceAmount: 120 },
     cityServiceCode: "001",
@@ -129,6 +129,11 @@ Deno.test("pré-requisitos: lista em português; alíquota só no Simples", () =
   assertEquals(pendenciasNfse({ ...completo, nfse_aliquota_simples: 0 }, "2026-12-16"), ["Alíquota do Simples Nacional sobre serviços (%)"]);
   assertEquals(pendenciasNfse({ ...completo, certificado_validade: "2026-12-15" }, "2026-12-16"), ["Certificado digital válido"]);
   assertEquals(pendenciasNfse({}, "2026-12-16").length, 5);
+  // Tributação nacional: 6 dígitos (pontos e espaços não contam).
+  assertEquals(pendenciasNfse({ ...completo, nfse_codigo_tributacao_nacional: "01.07.01" }, "2026-12-16"), []);
+  for (const ruim of ["14.01", "1401011", "14A101", ""]) {
+    assertEquals(pendenciasNfse({ ...completo, nfse_codigo_tributacao_nacional: ruim }, "2026-12-16"), ["Código de tributação nacional (6 dígitos)"], ruim);
+  }
 });
 
 Deno.test("motivo: códigos SPD, palavras, tomador sem documento e o genérico", () => {

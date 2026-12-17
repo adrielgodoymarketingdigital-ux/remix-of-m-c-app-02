@@ -61,7 +61,7 @@ Deno.test("caminho feliz: só a mão de obra vai na nota; linha gravada antes do
   // 120 (mão de obra da troca com peça repassada) + 50; peça repassada (300) e película (40) fora.
   assertEquals((corpo.total as Linha).invoiceAmount, 170);
   assertEquals(corpo.integrationId, OS_ID);
-  assertEquals(corpo.nationalTaxationCode, "14.01.01");
+  assertEquals(corpo.nationalTaxationCode, "010701");
   assertEquals(corpo.taxationType, "taxationInMunicipality");
   assertEquals(corpo.approximateTaxes, { simplesNacionalRate: 6 });
   assertEquals("issRate" in (corpo.total as Linha), false);
@@ -228,9 +228,17 @@ Deno.test("método de emissão diferente de annfs: login de prefeitura bloqueia 
   assertEquals([r2.status, (await r2.json()).error], [409, MSG.soNacional]);
 });
 
+Deno.test("código salvo antes da regra de 6 dígitos (com pontos) sai só com dígitos na nota", async () => {
+  const { handler, p } = await montar({ config: { nfse_codigo_tributacao_nacional: "01.07.01", nfse_codigo_servico_municipal: "0.01" } });
+  assertEquals((await emitir(handler)).status, 200);
+  const corpo = corpoEnviado(p);
+  assertEquals([corpo.nationalTaxationCode, corpo.cityServiceCode], ["010701", "001"]);
+});
+
 Deno.test("pré-requisito faltando: 400 com a lista, sem chamar o emissor", async () => {
   const casos: Linha[] = [
     { nfse_codigo_tributacao_nacional: null },
+    { nfse_codigo_tributacao_nacional: "14.01" },
     { nfse_aliquota_simples: null },
     { nfse_revisado_contador: false },
     { certificado_status: "vencido" },

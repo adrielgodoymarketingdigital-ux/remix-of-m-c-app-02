@@ -11,7 +11,8 @@ export const CAMPOS_PERMITIDOS = [
   "serie_nfse",
   "serie_nfe",
   "serie_nfce",
-  // Fase 4 (NFS-e da OS). Códigos como TEXTO, sem reformatar (decisão de 2026-12-16).
+  // Fase 4 (NFS-e da OS). Tributação nacional: 6 dígitos; serviço municipal: 3 dígitos
+  // (formato confirmado pela Spedy em 2026-12-17). NBS e item da lista: texto livre.
   "nfse_codigo_tributacao_nacional",
   "nfse_codigo_servico_municipal",
   "nfse_codigo_nbs",
@@ -45,8 +46,20 @@ const ROTULOS: Record<CampoPermitido, string> = {
   nfse_revisado_contador: "Revisado pelo contador",
 };
 
-/** Validação leve dos códigos da NFS-e: sem espaço e tamanho razoável; o valor fica como digitado. */
+/** Validação leve de NBS e item da lista: sem espaço e tamanho razoável; o valor fica como digitado. */
 const codigoNfse = (v: string) => (/^\S{1,30}$/.test(v) ? { valor: v } : { erro: "use até 30 caracteres, sem espaço" });
+
+/**
+ * Código só de dígitos com tamanho fixo. Aceita como a loja digitar (pontos,
+ * espaços, hífen ou barra são tirados: "01.07.01" -> "010701"); grava só os dígitos.
+ * Mesma regra em src/lib/fiscal/nfse.ts (codigoSoDigitos); se mudar uma, mude a outra.
+ */
+const codigoDigitos = (tamanho: number) => (v: string) => {
+  const digitos = v.replace(/[.\s\-/]/g, "");
+  return new RegExp(`^\\d{${tamanho}}$`).test(digitos)
+    ? { valor: digitos }
+    : { erro: `deve ter ${tamanho} dígitos, só números` };
+};
 
 /** Texto já sem espaços nas pontas (não vazio) -> valor a gravar, ou mensagem de erro. */
 const REGRAS: Record<CampoPermitido, (v: string) => { valor: string } | { erro: string }> = {
@@ -62,8 +75,8 @@ const REGRAS: Record<CampoPermitido, (v: string) => { valor: string } | { erro: 
   serie_nfse: (v) => (/^[A-Za-z0-9]{1,5}$/.test(v) ? { valor: v.toUpperCase() } : { erro: "use até 5 letras ou números" }),
   serie_nfe: (v) => (/^\d{1,3}$/.test(v) ? { valor: v } : { erro: "use de 1 a 3 dígitos" }),
   serie_nfce: (v) => (/^\d{1,3}$/.test(v) ? { valor: v } : { erro: "use de 1 a 3 dígitos" }),
-  nfse_codigo_tributacao_nacional: codigoNfse,
-  nfse_codigo_servico_municipal: codigoNfse,
+  nfse_codigo_tributacao_nacional: codigoDigitos(6),
+  nfse_codigo_servico_municipal: codigoDigitos(3),
   nfse_codigo_nbs: codigoNfse,
   nfse_item_lista_servico: codigoNfse,
   // Percentual (6 ou 6,5 ou 6.25): maior que 0, até 100, até 2 casas. Grava com ponto.

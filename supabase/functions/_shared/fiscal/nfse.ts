@@ -118,6 +118,17 @@ export interface DadosNotaOS {
 }
 
 const arredonda2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Tira pontos, espaços, hífen e barra de um código da NFS-e ("01.07.01" -> "010701").
+ * A Spedy confirmou (2026-12-17): nationalTaxationCode = 6 dígitos e cityServiceCode
+ * = 3 dígitos, só números. fiscal-config-salvar já grava assim; aqui cobre linhas
+ * salvas antes da regra.
+ */
+export const codigoSoDigitos = (v: string | null | undefined) => String(v ?? "").replace(/[.\s\-/]/g, "");
+
+/** nationalTaxationCode válido: exatamente 6 dígitos depois de tirar a pontuação. */
+export const codigoTributacaoNacionalValido = (v: string | null | undefined) => /^\d{6}$/.test(codigoSoDigitos(v));
 const textoOuNada = (v: string | null | undefined) => {
   const t = (v ?? "").trim();
   return t ? t : null;
@@ -126,7 +137,8 @@ const textoOuNada = (v: string | null | undefined) => {
 /**
  * Corpo do POST /v1/service-invoices. Só a MÃO DE OBRA (peça é ICMS, fica fora).
  * Não envia série nem número (a Spedy usa serviceInvoice.series/nextNumber da empresa),
- * nem ambiente (é da empresa). Códigos vão como a loja digitou, sem reformatar.
+ * nem ambiente (é da empresa). Tributação nacional e serviço municipal vão só com
+ * dígitos; NBS e item da lista, como a loja digitou.
  */
 export function montarCorpoNfse(d: DadosNotaOS): Record<string, unknown> {
   const corpo: Record<string, unknown> = {
@@ -134,12 +146,12 @@ export function montarCorpoNfse(d: DadosNotaOS): Record<string, unknown> {
     issue: true,
     sendEmailToCustomer: false,
     description: d.descricao,
-    nationalTaxationCode: d.codigoTributacaoNacional.trim(),
+    nationalTaxationCode: codigoSoDigitos(d.codigoTributacaoNacional),
     taxationType: TIPO_TRIBUTACAO,
     total: { invoiceAmount: arredonda2(d.valor) },
   };
   const opcionais: [string, string | null][] = [
-    ["cityServiceCode", textoOuNada(d.codigoServicoMunicipal)],
+    ["cityServiceCode", textoOuNada(codigoSoDigitos(d.codigoServicoMunicipal))],
     ["nbsCode", textoOuNada(d.codigoNbs)],
     ["federalServiceCode", textoOuNada(d.itemListaServico)],
   ];

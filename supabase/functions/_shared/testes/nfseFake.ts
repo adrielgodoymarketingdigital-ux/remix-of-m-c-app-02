@@ -105,7 +105,7 @@ export const configNfse = (extra: Linha = {}): Linha =>
     certificado_status: "valido",
     certificado_validade: "2027-03-09",
     codigo_ibge_municipio: "3503307",
-    nfse_codigo_tributacao_nacional: "14.01.01",
+    nfse_codigo_tributacao_nacional: "010701",
     nfse_codigo_servico_municipal: null,
     nfse_codigo_nbs: null,
     nfse_item_lista_servico: null,

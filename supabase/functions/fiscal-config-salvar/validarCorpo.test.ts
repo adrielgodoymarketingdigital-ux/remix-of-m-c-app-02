@@ -67,7 +67,7 @@ Deno.test("formatos: regime, CNAE, IBGE e séries", () => {
   assertEquals(erro({ serie_nfse: "RPS-1" }), "Série da NFS-e: use até 5 letras ou números.");
 });
 
-Deno.test("NFS-e (fase 4): códigos como digitados, alíquota com vírgula ou ponto, revisado booleano", () => {
+Deno.test("NFS-e (fase 4): tributação nacional/municipal só dígitos, NBS e item como digitados, alíquota com vírgula ou ponto", () => {
   assertEquals(ok({
     nfse_codigo_tributacao_nacional: " 08.02.01 ",
     nfse_codigo_servico_municipal: "001",
@@ -76,7 +76,7 @@ Deno.test("NFS-e (fase 4): códigos como digitados, alíquota com vírgula ou po
     nfse_aliquota_simples: "6,5",
     nfse_revisado_contador: true,
   }), {
-    nfse_codigo_tributacao_nacional: "08.02.01",
+    nfse_codigo_tributacao_nacional: "080201",
     nfse_codigo_servico_municipal: "001",
     nfse_codigo_nbs: "1.2205.19.00",
     nfse_item_lista_servico: "1.06",
@@ -88,9 +88,32 @@ Deno.test("NFS-e (fase 4): códigos como digitados, alíquota com vírgula ou po
   });
 });
 
-Deno.test("NFS-e (fase 4): recusa código com espaço ou longo, alíquota fora da faixa e revisado não booleano", () => {
-  erro({ nfse_codigo_tributacao_nacional: "14 01 01" });
-  erro({ nfse_codigo_tributacao_nacional: "x".repeat(31) });
+Deno.test("NFS-e (fase 4.1): tributação nacional aceita qualquer formato e grava 6 dígitos", () => {
+  for (const digitado of ["010701", "01.07.01", "01 07 01", " 0107.01 ", "01-07-01"]) {
+    assertEquals(ok({ nfse_codigo_tributacao_nacional: digitado }), { nfse_codigo_tributacao_nacional: "010701" }, digitado);
+  }
+  for (const ruim of ["14.01", "1401011", "14A101", "1,401,01", "x".repeat(31)]) {
+    assertEquals(
+      erro({ nfse_codigo_tributacao_nacional: ruim }),
+      "Código de tributação nacional: deve ter 6 dígitos, só números.",
+      ruim,
+    );
+  }
+});
+
+Deno.test("NFS-e (fase 4.1): serviço municipal, quando informado, tem 3 dígitos; NBS e item continuam livres", () => {
+  assertEquals(ok({ nfse_codigo_servico_municipal: "0.01" }), { nfse_codigo_servico_municipal: "001" });
+  assertEquals(ok({ nfse_codigo_servico_municipal: "" }), { nfse_codigo_servico_municipal: null });
+  for (const ruim of ["1", "0001", "A01", "14.01"]) {
+    assertEquals(erro({ nfse_codigo_servico_municipal: ruim }), "Código do serviço no município: deve ter 3 dígitos, só números.", ruim);
+  }
+  assertEquals(ok({ nfse_codigo_nbs: "1.2205.19.00", nfse_item_lista_servico: "14.01" }), {
+    nfse_codigo_nbs: "1.2205.19.00", nfse_item_lista_servico: "14.01",
+  });
+});
+
+Deno.test("NFS-e (fase 4): recusa NBS com espaço, alíquota fora da faixa e revisado não booleano", () => {
+  erro({ nfse_codigo_nbs: "1 2205" });
   for (const a of ["0", "100,01", "-1", "6,555", "seis"]) erro({ nfse_aliquota_simples: a });
   assertEquals(ok({ nfse_aliquota_simples: "100" }), { nfse_aliquota_simples: "100" });
   erro({ nfse_revisado_contador: "true" });

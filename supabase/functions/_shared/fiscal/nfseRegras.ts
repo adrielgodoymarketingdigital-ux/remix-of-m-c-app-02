@@ -1,6 +1,7 @@
 // Regras puras da NFS-e da OS (fase 4): o que entra na nota, quem é o tomador,
 // quando bloquear por ISS retido, pré-requisitos e tradução do motivo de
 // rejeição. Sem rede nem banco (testadas em nfseRegras.test.ts).
+import { codigoTributacaoNacionalValido } from "./nfse.ts";
 
 // ---------------------------------------------------------------------------
 // Mão de obra da OS
@@ -125,7 +126,7 @@ export function pendenciasNfse(c: Record<string, unknown>, hoje: string): string
   const validade = texto("certificado_validade");
   if (c.certificado_status !== "valido" || (validade && validade < hoje)) falta.push("Certificado digital válido");
   if (!texto("regime_tributario")) falta.push("Regime tributário");
-  if (!texto("nfse_codigo_tributacao_nacional")) falta.push("Código de tributação nacional");
+  if (!codigoTributacaoNacionalValido(texto("nfse_codigo_tributacao_nacional"))) falta.push("Código de tributação nacional (6 dígitos)");
   if (c.regime_tributario === "simples_nacional" && !(Number(c.nfse_aliquota_simples) > 0)) {
     falta.push("Alíquota do Simples Nacional sobre serviços (%)");
   }
