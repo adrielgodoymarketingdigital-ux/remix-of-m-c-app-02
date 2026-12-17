@@ -4,6 +4,7 @@ import { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import { mesclarLayoutOS } from "@/lib/ordemServico/mesclarLayoutOS";
 import { mesclarMensagensWhatsAppOS } from "@/lib/configuracaoLoja/mesclarMensagensWhatsAppOS";
 import { validarConfiguracaoParaRecibos } from "@/lib/configuracaoLoja/validarParaRecibos";
+import { rotuloDocumentoLoja, tipoDocumentoLoja, valorDocumentoLoja } from "@/lib/documentoLoja";
 
 // layout_os_config é compartilhado por várias telas (layout, etiqueta, técnico
 // obrigatório): grava sempre mesclado sobre o valor recém-lido da linha, para uma
@@ -378,8 +379,8 @@ export function useConfiguracaoLoja(empresaId?: string | null) {
 
     const camposFaltando: string[] = [];
     if (!config.nome_loja) camposFaltando.push("Nome da loja");
-    if (!config.razao_social) camposFaltando.push("Razão social");
-    if (!config.cnpj) camposFaltando.push("CNPJ");
+    if (tipoDocumentoLoja(config) === "cnpj" && !config.razao_social) camposFaltando.push("Razão social");
+    if (!valorDocumentoLoja(config)) camposFaltando.push(rotuloDocumentoLoja(config));
     if (!config.endereco) camposFaltando.push("Endereço");
     if (!config.telefone) camposFaltando.push("Telefone");
 

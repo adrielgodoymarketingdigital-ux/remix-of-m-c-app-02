@@ -1083,6 +1083,7 @@ export type Database = {
           cidade: string | null
           cnpj: string | null
           complemento: string | null
+          cpf: string | null
           cores_personalizadas: Json | null
           created_at: string | null
           email: string | null
@@ -1111,6 +1112,7 @@ export type Database = {
           recibo_venda_config: Json | null
           site: string | null
           telefone: string | null
+          tipo_documento: string
           termo_garantia_config: Json | null
           termo_garantia_dispositivo_config: Json | null
           termo_responsabilidade_config: Json | null
@@ -1131,6 +1133,7 @@ export type Database = {
           cidade?: string | null
           cnpj?: string | null
           complemento?: string | null
+          cpf?: string | null
           cores_personalizadas?: Json | null
           created_at?: string | null
           email?: string | null
@@ -1159,6 +1162,7 @@ export type Database = {
           recibo_venda_config?: Json | null
           site?: string | null
           telefone?: string | null
+          tipo_documento?: string
           termo_garantia_config?: Json | null
           termo_garantia_dispositivo_config?: Json | null
           termo_responsabilidade_config?: Json | null
@@ -1179,6 +1183,7 @@ export type Database = {
           cidade?: string | null
           cnpj?: string | null
           complemento?: string | null
+          cpf?: string | null
           cores_personalizadas?: Json | null
           created_at?: string | null
           email?: string | null
@@ -1207,6 +1212,7 @@ export type Database = {
           recibo_venda_config?: Json | null
           site?: string | null
           telefone?: string | null
+          tipo_documento?: string
           termo_garantia_config?: Json | null
           termo_garantia_dispositivo_config?: Json | null
           termo_responsabilidade_config?: Json | null

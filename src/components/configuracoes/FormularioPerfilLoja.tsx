@@ -1,6 +1,4 @@
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -18,9 +16,9 @@ import { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import { useToast } from "@/hooks/use-toast";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import {
   aplicarMascaraCNPJ,
+  aplicarMascaraCPF,
   aplicarMascaraCEP,
   aplicarMascaraTelefone,
   removerMascara,
@@ -66,6 +64,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  criarResolverPerfil,
+  dadosPerfilParaSalvar,
+  tipoDocumentoInicial,
+  type FormPerfilLoja,
+} from "@/lib/configuracaoLoja/perfilLojaForm";
+import type { TipoDocumentoLoja } from "@/lib/documentoLoja";
 import {
   Collapsible,
   CollapsibleContent,
@@ -73,29 +79,8 @@ import {
 } from "@/components/ui/collapsible";
 
 // Mensagens de validação no idioma da tela (perfil.validacao.* do namespace "configuracoes").
-const criarFormSchema = (t: TFunction) => z.object({
-  nome_loja: z.string().min(1, t("perfil.validacao.nomeLoja")),
-  razao_social: z.string().min(1, t("perfil.validacao.razaoSocial")),
-  cnpj: z.string().min(14, t("perfil.validacao.cnpj")),
-  cep: z.string().min(8, t("perfil.validacao.cep")),
-  logradouro: z.string().min(1, t("perfil.validacao.logradouro")),
-  numero: z.string().min(1, t("perfil.validacao.numero")),
-  complemento: z.string().optional(),
-  bairro: z.string().min(1, t("perfil.validacao.bairro")),
-  cidade: z.string().min(1, t("perfil.validacao.cidade")),
-  estado: z.string().length(2, t("perfil.validacao.estado")).toUpperCase(),
-  telefone: z.string().min(10, t("perfil.validacao.telefone")),
-  whatsapp: z.string().optional(),
-  email: z.string().email(t("perfil.validacao.email")),
-  inscricao_estadual: z.string().optional(),
-  inscricao_municipal: z.string().optional(),
-  site: z.string().url(t("perfil.validacao.site")).optional().or(z.literal("")),
-  horario_funcionamento: z.string().optional(),
-  instagram: z.string().optional(),
-  facebook: z.string().optional(),
-});
-
-type FormData = z.infer<ReturnType<typeof criarFormSchema>>;
+// O schema depende do tipo de documento (CNPJ = regras de antes; CPF = razão social opcional).
+type FormData = FormPerfilLoja;
 
 // ── Só visual (layout-configuracoes). Locais desta tela: Input/Card do shadcn intocados ──
 const CARTAO = "rounded-2xl shadow-sm";
@@ -138,7 +123,8 @@ export function FormularioPerfilLoja({
 }: FormularioPerfilLojaProps) {
   const { toast } = useToast();
   const { t } = useTranslation("configuracoes");
-  const formSchema = useMemo(() => criarFormSchema(t), [t]);
+  // Resolver lê o tipo do próprio formulário a cada validação (troca CNPJ/CPF sem remontar).
+  const resolver = useMemo(() => criarResolverPerfil((k) => t(k)), [t]);
   const [buscandoCEP, setBuscandoCEP] = useState(false);
   const [dadosOpcionaisAberto, setDadosOpcionaisAberto] = useState(false);
   // Busca por CNPJ (só onde há CNPJ: mercado Brasil). Só preenche o formulário;
@@ -148,11 +134,13 @@ export function FormularioPerfilLoja({
   const [buscaCnpj, setBuscaCnpj] = useState<EstadoBusca>({ fase: "ocioso" });
 
   const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+    resolver,
     defaultValues: {
+      tipo_documento: tipoDocumentoInicial(configuracao),
       nome_loja: configuracao?.nome_loja || "",
       razao_social: configuracao?.razao_social || "",
       cnpj: configuracao?.cnpj || "",
+      cpf: configuracao?.cpf ? aplicarMascaraCPF(configuracao.cpf) : "",
       cep: configuracao?.cep || "",
       logradouro: configuracao?.logradouro || "",
       numero: configuracao?.numero || "",
@@ -207,8 +195,17 @@ export function FormularioPerfilLoja({
     }
   };
 
-  const cnpjDigitado = form.watch("cnpj");
-  const podeBuscarCnpj = capacidades.temFiscal && cnpjValido(cnpjDigitado);
+  const tipoDocumento: TipoDocumentoLoja = form.watch("tipo_documento") === "cpf" ? "cpf" : "cnpj";
+  const ehCpf = tipoDocumento === "cpf";
+  const cnpjDigitado = form.watch("cnpj") ?? "";
+  const podeBuscarCnpj = !ehCpf && capacidades.temFiscal && cnpjValido(cnpjDigitado);
+
+  const trocarTipoDocumento = (novo: TipoDocumentoLoja) => {
+    form.setValue("tipo_documento", novo, { shouldDirty: true });
+    setBuscaCnpj({ fase: "ocioso" });
+    // Limpa os erros do tipo anterior (ex.: "Razão social é obrigatória" ao ir para CPF).
+    form.clearErrors(["cnpj", "cpf", "razao_social"]);
+  };
 
   const handleBuscarCNPJ = async () => {
     if (!podeBuscarCnpj) return;
@@ -234,13 +231,7 @@ export function FormularioPerfilLoja({
   };
 
   const onSubmit = async (data: FormData) => {
-    const dadosParaSalvar = {
-      ...data,
-      cnpj: removerMascara(data.cnpj),
-      cep: removerMascara(data.cep),
-      telefone: removerMascara(data.telefone),
-      whatsapp: data.whatsapp ? removerMascara(data.whatsapp) : undefined,
-    };
+    const dadosParaSalvar = dadosPerfilParaSalvar(data, configuracao);
 
     const sucesso = await onSalvar(dadosParaSalvar);
 
@@ -287,10 +278,15 @@ export function FormularioPerfilLoja({
                 name="razao_social"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t("perfil.razaoSocial")}</FormLabel>
+                    <FormLabel>{ehCpf ? t("perfil.nomeCompleto") : t("perfil.razaoSocial")}</FormLabel>
                     <ComIcone icone={Building2}>
                       <FormControl>
-                        <Input {...field} placeholder={t("perfil.razaoSocialPlaceholder")} className={CAMPO} />
+                        <Input
+                          {...field}
+                          value={field.value ?? ""}
+                          placeholder={ehCpf ? t("perfil.nomeCompletoPlaceholder") : t("perfil.razaoSocialPlaceholder")}
+                          className={CAMPO}
+                        />
                       </FormControl>
                     </ComIcone>
                     <FormMessage />
@@ -300,9 +296,58 @@ export function FormularioPerfilLoja({
 
               <FormField
                 control={form.control}
+                name="tipo_documento"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t("perfil.tipoDocumento")}</FormLabel>
+                    <Select value={field.value} onValueChange={(v) => trocarTipoDocumento(v === "cpf" ? "cpf" : "cnpj")}>
+                      <FormControl>
+                        <SelectTrigger className="h-11 rounded-lg" data-testid="perfil-tipo-documento">
+                          <SelectValue>{ehCpf ? t("perfil.tipoDocumentoCpf") : t("perfil.tipoDocumentoCnpj")}</SelectValue>
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="cnpj">{t("perfil.tipoDocumentoCnpj")}</SelectItem>
+                        <SelectItem value="cpf">{t("perfil.tipoDocumentoCpf")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {ehCpf ? (
+              <FormField
+                key="cpf"
+                control={form.control}
+                name="cpf"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t("perfil.cpf")}</FormLabel>
+                    <ComIcone icone={IdCard}>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          value={field.value ?? ""}
+                          inputMode="numeric"
+                          placeholder="000.000.000-00"
+                          className={CAMPO}
+                          data-testid="perfil-cpf"
+                          onChange={(e) => field.onChange(aplicarMascaraCPF(e.target.value))}
+                        />
+                      </FormControl>
+                    </ComIcone>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              ) : (
+              <FormField
+                key="cnpj"
+                control={form.control}
                 name="cnpj"
                 render={({ field }) => (
-                  <FormItem className="md:col-span-2 2xl:col-span-1">
+                  <FormItem>
                     <FormLabel>{t("perfil.cnpj")}</FormLabel>
                     <div className="flex gap-2.5">
                       <div className="min-w-0 flex-1">
@@ -342,6 +387,7 @@ export function FormularioPerfilLoja({
                   </FormItem>
                 )}
               />
+              )}
             </div>
             {buscaCnpj.fase === "erro" && (
               <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="alert">

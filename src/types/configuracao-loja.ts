@@ -195,6 +195,10 @@ export interface ConfiguracaoLoja {
   nome_loja: string;
   razao_social?: string;
   cnpj?: string;
+  /** CPF da loja (só dígitos), usado quando tipo_documento = "cpf". Ver lib/documentoLoja. */
+  cpf?: string | null;
+  /** "cnpj" (padrão; ausente antes da migration) ou "cpf". */
+  tipo_documento?: "cnpj" | "cpf" | string | null;
   endereco?: string;
   telefone?: string;
   email?: string;

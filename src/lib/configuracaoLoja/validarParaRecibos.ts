@@ -1,13 +1,15 @@
 // Campos obrigatórios da loja para recibos (movida de hooks/useConfiguracaoLoja.ts sem mudança;
 // o hook reexporta). Pura: sem React nem Supabase.
 import type { ConfiguracaoLoja } from "@/types/configuracao-loja";
+import { tipoDocumentoLoja } from "../documentoLoja.ts";
 
 export function validarConfiguracaoParaRecibos(config: ConfiguracaoLoja | null) {
   if (!config) return { valido: false, camposFaltando: ["Configuração não encontrada"], percentual: 0 };
 
   const camposObrigatorios = [
     { campo: config.nome_loja, nome: "Nome da loja" },
-    { campo: config.razao_social, nome: "Razão social" },
+    // Perfil em CPF: razão social opcional ("Nome completo"; impressões usam o nome da loja).
+    ...(tipoDocumentoLoja(config) === "cnpj" ? [{ campo: config.razao_social, nome: "Razão social" }] : []),
     { campo: config.telefone, nome: "Telefone" },
     { campo: config.email, nome: "E-mail" },
     { campo: config.cep, nome: "CEP" },

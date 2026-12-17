@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import { useTranslation } from "react-i18next";
+import { documentoLojaExibicao, tipoDocumentoLoja, valorDocumentoLoja } from "@/lib/documentoLoja";
 
 interface PreviewReciboProps {
   configuracao: ConfiguracaoLoja | null;
@@ -37,6 +38,8 @@ export function PreviewRecibo({ configuracao }: PreviewReciboProps) {
     );
   }
 
+  const ehCpf = tipoDocumentoLoja(configuracao) === "cpf";
+
   return (
     <Card>
       <CardHeader>
@@ -61,10 +64,12 @@ export function PreviewRecibo({ configuracao }: PreviewReciboProps) {
                 {configuracao.nome_loja || t("previewRecibo.nomeLoja")}
               </h3>
               <p className="text-sm text-muted-foreground">
-                {configuracao.razao_social || t("previewRecibo.razaoSocialNaoInformada")}
+                {configuracao.razao_social || (ehCpf ? configuracao.nome_loja : t("previewRecibo.razaoSocialNaoInformada"))}
               </p>
               <p className="text-sm text-muted-foreground">
-                {t("previewRecibo.cnpj", { valor: configuracao.cnpj || t("previewRecibo.naoInformado") })}
+                {ehCpf
+                  ? t("previewRecibo.cpf", { valor: documentoLojaExibicao(configuracao) || t("previewRecibo.naoInformado") })
+                  : t("previewRecibo.cnpj", { valor: configuracao.cnpj || t("previewRecibo.naoInformado") })}
               </p>
             </div>
           </div>
@@ -101,8 +106,10 @@ export function PreviewRecibo({ configuracao }: PreviewReciboProps) {
           <h4 className="font-semibold mb-3">{t("previewRecibo.statusCampos")}</h4>
           <div className="grid grid-cols-2 gap-2">
             <CampoStatus preenchido={!!configuracao.nome_loja} label={t("previewRecibo.campoNomeLoja")} />
-            <CampoStatus preenchido={!!configuracao.razao_social} label={t("previewRecibo.campoRazaoSocial")} />
-            <CampoStatus preenchido={!!configuracao.cnpj} label={t("previewRecibo.campoCnpj")} />
+            {!ehCpf && <CampoStatus preenchido={!!configuracao.razao_social} label={t("previewRecibo.campoRazaoSocial")} />}
+            {ehCpf
+              ? <CampoStatus preenchido={!!valorDocumentoLoja(configuracao)} label={t("previewRecibo.campoCpf")} />
+              : <CampoStatus preenchido={!!configuracao.cnpj} label={t("previewRecibo.campoCnpj")} />}
             <CampoStatus preenchido={!!configuracao.telefone} label={t("previewRecibo.campoTelefone")} />
             <CampoStatus preenchido={!!configuracao.email} label={t("previewRecibo.campoEmail")} />
             <CampoStatus preenchido={!!configuracao.cep} label={t("previewRecibo.campoCep")} />
