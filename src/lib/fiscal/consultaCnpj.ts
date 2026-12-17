@@ -209,12 +209,14 @@ export interface Pendencia {
 }
 
 export function pendenciasConexao(
-  loja: { razao_social?: string | null; cnpj?: string | null } | null,
+  loja: { razao_social?: string | null; cnpj?: string | null; tipo_documento?: string | null } | null,
   config: { regime_tributario?: string | null; codigo_ibge_municipio?: string | null } | null,
 ): Pendencia[] {
   const p: Pendencia[] = [];
   if (!limpo(loja?.razao_social)) p.push({ item: "Razão social", onde: "Dados da loja" });
-  if (!cnpjCom14Digitos(loja?.cnpj)) p.push({ item: "CNPJ com 14 dígitos", onde: "Dados da loja" });
+  // Perfil em CPF: emissão exige CNPJ (o cnpj antigo que sobrar na linha não vale).
+  if (loja?.tipo_documento === "cpf") p.push({ item: "CNPJ (o perfil da loja está como CPF)", onde: "Dados da loja" });
+  else if (!cnpjCom14Digitos(loja?.cnpj)) p.push({ item: "CNPJ com 14 dígitos", onde: "Dados da loja" });
   if (!Object.keys(ROTULO_REGIME).includes(limpo(config?.regime_tributario))) p.push({ item: "Regime tributário", onde: "Fiscal" });
   if (!/^\d{7}$/.test(limpo(config?.codigo_ibge_municipio))) p.push({ item: "Código IBGE do município", onde: "Fiscal" });
   return p;

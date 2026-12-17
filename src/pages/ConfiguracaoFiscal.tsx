@@ -12,12 +12,14 @@ import { Switch } from "@/components/ui/switch";
 import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFiscais";
 import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
 import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
+import { AvisoPerfilCpf } from "@/components/fiscal/AvisoPerfilCpf";
 import { PendenciasConexao } from "@/components/fiscal/PendenciasConexao";
 import { PreviaDadosCnpj } from "@/components/fiscal/PreviaDadosCnpj";
 import { type CamposNfseForm, SecaoNfse } from "@/components/fiscal/SecaoNfse";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import { useConsultaCnpj } from "@/hooks/useConsultaCnpj";
 import { cnpjCom14Digitos, formatarCnpj, soDigitosCnpj } from "@/lib/fiscal/cnpj";
+import { tipoDocumentoLoja } from "@/lib/documentoLoja";
 import {
   alternarSelecao,
   buscarPrevia,
@@ -146,7 +148,9 @@ export default function ConfiguracaoFiscal() {
   const alterarNfse = <K extends keyof CamposNfseForm>(campo: K, valor: CamposNfseForm[K]) =>
     setForm((f) => ({ ...f, [campo]: valor }));
 
-  const temCnpjLoja = cnpjCom14Digitos(loja?.cnpj);
+  // Perfil da loja em CPF: nota fiscal exige CNPJ; o cnpj antigo da linha não vale.
+  const perfilCpf = !carregandoLoja && tipoDocumentoLoja(loja) === "cpf";
+  const temCnpjLoja = !perfilCpf && cnpjCom14Digitos(loja?.cnpj);
   const conectado = !!config?.spedy_company_id;
   // Sobre o que já está SALVO: é isso que fiscal-empresa-criar vai ler.
   const pendencias = carregandoLoja ? [] : pendenciasConexao(loja, config);
@@ -160,7 +164,7 @@ export default function ConfiguracaoFiscal() {
         : undefined;
 
   const handleBuscarCnpj = async () => {
-    if (bloqueadoFilial) return;
+    if (bloqueadoFilial || perfilCpf) return;
     const cnpj = soDigitosCnpj(temCnpjLoja ? loja?.cnpj : cnpjDigitado);
     setBusca({ fase: "ocioso" });
     // Com CNPJ na loja, a busca daqui só propõe os dados fiscais (o cadastro se edita em Dados da loja).
@@ -171,7 +175,7 @@ export default function ConfiguracaoFiscal() {
   };
 
   const handleAplicarPrevia = async () => {
-    if (bloqueadoFilial || busca.fase !== "previa") return;
+    if (bloqueadoFilial || perfilCpf || busca.fase !== "previa") return;
     setAplicandoPrevia(true);
     try {
       const ok = await confirmarPrevia(busca, async (escolha, cnpj) => {
@@ -282,6 +286,9 @@ export default function ConfiguracaoFiscal() {
                 <CardDescription>Matriz. Confira com o seu contador.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                {perfilCpf ? (
+                  <AvisoPerfilCpf />
+                ) : (
                 <EmpresaPeloCnpj
                   cnpjLoja={loja?.cnpj ?? null}
                   razaoSocialLoja={loja?.razao_social ?? null}
@@ -313,6 +320,7 @@ export default function ConfiguracaoFiscal() {
                     />
                   )}
                 />
+                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="fiscal-regime">Regime tributário</Label>
                   <Select

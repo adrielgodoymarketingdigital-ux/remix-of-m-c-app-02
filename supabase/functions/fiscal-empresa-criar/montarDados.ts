@@ -20,8 +20,12 @@ export function montarDadosEmpresa(config: Linha, loja: Linha | null): Resultado
   const razaoSocial = texto(l.razao_social);
   if (!razaoSocial) faltando.push("Razão social (Configurações › Dados da loja)");
 
-  const cnpj = soDigitos(l.cnpj);
-  if (cnpj.length !== 14 || /^(\d)\1{13}$/.test(cnpj)) faltando.push("CNPJ com 14 dígitos (Configurações › Dados da loja)");
+  // Perfil da loja em CPF: nota fiscal exige CNPJ. Nunca lê a coluna cpf, e o cnpj
+  // antigo que tenha ficado na linha não vale enquanto o perfil estiver em CPF.
+  const perfilCpf = texto(l.tipo_documento) === "cpf";
+  const cnpj = perfilCpf ? "" : soDigitos(l.cnpj);
+  if (perfilCpf) faltando.push("CNPJ: para emitir nota fiscal é preciso ter CNPJ (o perfil da loja está como CPF)");
+  else if (cnpj.length !== 14 || /^(\d)\1{13}$/.test(cnpj)) faltando.push("CNPJ com 14 dígitos (Configurações › Dados da loja)");
 
   const regime = texto(config.regime_tributario) as RegimeTributario;
   if (!REGIMES.includes(regime)) faltando.push("Regime tributário (Configurações › Fiscal)");

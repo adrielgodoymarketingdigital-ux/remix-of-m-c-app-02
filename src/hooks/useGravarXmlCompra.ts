@@ -5,6 +5,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { useIdentidade } from "@/hooks/useResolvedUserId";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import { useAssinatura } from "@/hooks/useAssinatura";
+import { valorDocumentoLoja } from "@/lib/documentoLoja";
 import {
   caminhoXmlCompra,
   conferirLimitePlano,
@@ -44,7 +45,8 @@ export function useDocumentoEmpresaAtiva(habilitado: boolean): { documento: stri
   });
   if (carregandoIdentidade) return { documento: null, carregando: true };
   if (isFilial) return { documento: filial.data ?? null, carregando: filial.isLoading };
-  return { documento: config?.cnpj ?? null, carregando: carregandoConfig };
+  // Perfil em CPF: confere o destinatário pelo CPF (a nota pode ter dest/CPF); o cnpj antigo da linha não vale.
+  return { documento: valorDocumentoLoja(config) || null, carregando: carregandoConfig };
 }
 
 /** Nota já importada nesta loja? SELECT em compras_xml_importadas pela chave (dono + chave = UNIQUE). */
