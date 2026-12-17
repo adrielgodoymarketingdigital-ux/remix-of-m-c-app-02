@@ -2285,6 +2285,12 @@ export type Database = {
           created_at: string
           empresa_id: string | null
           id: string
+          nfse_aliquota_simples: number | null
+          nfse_codigo_nbs: string | null
+          nfse_codigo_servico_municipal: string | null
+          nfse_codigo_tributacao_nacional: string | null
+          nfse_item_lista_servico: string | null
+          nfse_revisado_contador: boolean
           regime_tributario: string | null
           serie_nfce: string | null
           serie_nfe: string | null
@@ -2303,6 +2309,12 @@ export type Database = {
           created_at?: string
           empresa_id?: string | null
           id?: string
+          nfse_aliquota_simples?: number | null
+          nfse_codigo_nbs?: string | null
+          nfse_codigo_servico_municipal?: string | null
+          nfse_codigo_tributacao_nacional?: string | null
+          nfse_item_lista_servico?: string | null
+          nfse_revisado_contador?: boolean
           regime_tributario?: string | null
           serie_nfce?: string | null
           serie_nfe?: string | null
@@ -2321,6 +2333,12 @@ export type Database = {
           created_at?: string
           empresa_id?: string | null
           id?: string
+          nfse_aliquota_simples?: number | null
+          nfse_codigo_nbs?: string | null
+          nfse_codigo_servico_municipal?: string | null
+          nfse_codigo_tributacao_nacional?: string | null
+          nfse_item_lista_servico?: string | null
+          nfse_revisado_contador?: boolean
           regime_tributario?: string | null
           serie_nfce?: string | null
           serie_nfe?: string | null
@@ -3024,6 +3042,105 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      notas_fiscais: {
+        Row: {
+          ambiente: string
+          ambiente_emissor: string | null
+          cancelada_em: string | null
+          chave: string | null
+          created_at: string
+          emitida_em: string | null
+          emitida_por: string | null
+          empresa_id: string | null
+          id: string
+          incerto: boolean
+          motivo_cancelamento: string | null
+          motivo_erro: string | null
+          numero: string | null
+          origem: string
+          origem_id: string
+          payload_enviado: Json | null
+          pdf_url: string | null
+          protocolo: string | null
+          referencia: string
+          retorno: Json | null
+          serie: string | null
+          spedy_id: string | null
+          spedy_status: string | null
+          status: string
+          tentativa: number
+          tipo: string
+          updated_at: string
+          user_id: string
+          valor_total: number | null
+          xml_url: string | null
+        }
+        Insert: {
+          ambiente: string
+          ambiente_emissor?: string | null
+          cancelada_em?: string | null
+          chave?: string | null
+          created_at?: string
+          emitida_em?: string | null
+          emitida_por?: string | null
+          empresa_id?: string | null
+          id?: string
+          incerto?: boolean
+          motivo_cancelamento?: string | null
+          motivo_erro?: string | null
+          numero?: string | null
+          origem: string
+          origem_id: string
+          payload_enviado?: Json | null
+          pdf_url?: string | null
+          protocolo?: string | null
+          referencia: string
+          retorno?: Json | null
+          serie?: string | null
+          spedy_id?: string | null
+          spedy_status?: string | null
+          status?: string
+          tentativa?: number
+          tipo: string
+          updated_at?: string
+          user_id: string
+          valor_total?: number | null
+          xml_url?: string | null
+        }
+        Update: {
+          ambiente?: string
+          ambiente_emissor?: string | null
+          cancelada_em?: string | null
+          chave?: string | null
+          created_at?: string
+          emitida_em?: string | null
+          emitida_por?: string | null
+          empresa_id?: string | null
+          id?: string
+          incerto?: boolean
+          motivo_cancelamento?: string | null
+          motivo_erro?: string | null
+          numero?: string | null
+          origem?: string
+          origem_id?: string
+          payload_enviado?: Json | null
+          pdf_url?: string | null
+          protocolo?: string | null
+          referencia?: string
+          retorno?: Json | null
+          serie?: string | null
+          spedy_id?: string | null
+          spedy_status?: string | null
+          status?: string
+          tentativa?: number
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+          valor_total?: number | null
+          xml_url?: string | null
+        }
+        Relationships: []
       }
       notification_rules: {
         Row: {
