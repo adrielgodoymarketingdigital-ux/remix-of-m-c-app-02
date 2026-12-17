@@ -448,3 +448,25 @@ Deno.test("recusa 400 do POST continua com a mensagem genérica; log leva motivo
   assert(logs.some((l) => l.startsWith("emissor recusou a criação") && l.includes('"motivo":"validacao"') && l.includes('"status":400')));
   logLimpo(logs);
 });
+
+Deno.test("perfil da loja em CPF: não conecta, nunca usa o cpf nem o cnpj antigo, sem chamar o emissor", async () => {
+  // cnpj antigo válido sobrou na linha + cpf preenchido: com tipo_documento='cpf' nenhum dos dois vira CNPJ.
+  const loja = { tipo_documento: "cpf", cpf: "52998224725" };
+  const r = montarDadosEmpresa(configMatriz(), lojaMatriz(loja));
+  assertEquals(r.ok, false);
+  if (!r.ok) assert(r.faltando.some((f) => f.includes("é preciso ter CNPJ")));
+
+  const { handler, chamadas } = montar(tabelasBase({}, loja));
+  const resp = await handler(postJson("token-admin"));
+  assertEquals(resp.status, 400);
+  const corpo = await resp.json();
+  assert(corpo.faltando.some((f: string) => f.includes("perfil da loja está como CPF")));
+  assertEquals(chamadas.length, 0);
+});
+
+Deno.test("perfil em CNPJ (tipo_documento='cnpj' ou ausente, antes da migration): igual a antes", () => {
+  const semColuna = montarDadosEmpresa(configMatriz(), lojaMatriz());
+  const comColuna = montarDadosEmpresa(configMatriz(), lojaMatriz({ tipo_documento: "cnpj", cpf: "52998224725" }));
+  assert(semColuna.ok && comColuna.ok);
+  assertEquals(comColuna, semColuna);
+});
