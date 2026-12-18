@@ -22,14 +22,20 @@ import { DialogVisualizacaoCompra } from "@/components/origem/DialogVisualizacao
 import { DialogVendedores } from "@/components/origem/DialogVendedores";
 import { DialogCadastroDispositivo } from "@/components/dispositivos/DialogCadastroDispositivo";
 import { CompraDispositivo, FormularioCompraDispositivo } from "@/types/origem";
-import type { Dispositivo } from "@/types/dispositivo";
 import { gerarReciboLegalPDF, salvarReciboStorage } from "@/lib/gerarReciboLegalPDF";
 import { relogioServidor } from "@/lib/horaBrasilia/relogioServidor";
 import { datasAssinaturaAposCadastro } from "@/lib/origem/datasReciboLegal";
 import { carregarImagensRecibo } from "@/lib/origem/carregarImagensRecibo";
+import { atualizarTermo } from "@/lib/origem/dependenciasReciboLegal";
+import { buscarAparelhoDaCompra, buscarLojaDaCompra, buscarVendedorDaCompra } from "@/lib/origem/dependenciasTermoCompra";
+import {
+  gravarTermoDaCompra,
+  MENSAGEM_TERMO_NAO_SALVO_NA_COMPRA,
+  mensagemTermoNaoGerado,
+  reunirDadosTermoCompra,
+} from "@/lib/origem/termoCompraCadastro";
 import { avisosDasImagens, imagensComProblema, imagensParaGerador, resumoDasImagens } from "@/lib/origem/gerarEBaixarReciboLegal";
 import { useTranslation } from "react-i18next";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/formatters";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
@@ -231,15 +237,26 @@ export default function OrigemDispositivos() {
     // Daqui em diante a compra já existe: falha no termo PDF não desfaz nem reabre.
     try {
       if (gerarPDF && dados.pessoa_id) {
-        const pessoa = pessoas.find(p => p.id === dados.pessoa_id);
-        // Aparelho criado no diálogo (ex.: cópia de aparelho já vendido) ainda não está
-        // na lista desta página: lê do banco para o termo sair com os dados dele.
-        let dispositivo = dispositivos.find(d => d.id === dados.dispositivo_id);
-        if (!dispositivo && dados.dispositivo_id) {
-          const { data: lido } = await supabase.from("dispositivos").select("*").eq("id", dados.dispositivo_id).maybeSingle();
-          dispositivo = (lido as Dispositivo | null) ?? undefined;
-        }
-        if (pessoa && dispositivo && config) {
+        // Vendedor criado no diálogo e aparelho criado no diálogo (ex.: cópia de aparelho
+        // já vendido) ainda não estão nas listas desta página, e a configuração da loja
+        // pode não ter carregado: o que faltar é lido do banco. Nunca pula em silêncio.
+        const reunidos = await reunirDadosTermoCompra(
+          { pessoaId: dados.pessoa_id, dispositivoId: dados.dispositivo_id },
+          {
+            pessoasDaTela: todasPessoas,
+            dispositivosDaTela: dispositivos,
+            lojaDaTela: config,
+            buscarPessoa: buscarVendedorDaCompra,
+            buscarDispositivo: buscarAparelhoDaCompra,
+            buscarLoja: buscarLojaDaCompra,
+          },
+        );
+        for (const { etapa, erro } of reunidos.erros) console.error(`[compra] etapa=${etapa} (termo PDF)`, { compraId: compra.id, erro });
+        if (reunidos.ok === false) {
+          console.error("[compra] etapa=reunir dados do termo PDF: termo não gerado", { compraId: compra.id, faltando: reunidos.faltando });
+          toast.error(mensagemTermoNaoGerado(reunidos.motivo), { duration: 10000 });
+        } else {
+          const { pessoa, dispositivo, loja: config } = reunidos;
           toast.loading("Gerando recibo de compra...");
 
           const dadosRecibo = {
@@ -290,16 +307,24 @@ export default function OrigemDispositivos() {
             documentoVerso: dados.documento_vendedor_verso ?? null,
           });
           const pdf = await gerarReciboLegalPDF({ ...dadosRecibo, imagens: imagensParaGerador(imagens) });
-          const pdfUrl = await salvarReciboStorage(pdf, compra.id);
-          await supabase.from('compras_dispositivos').update({ termo_pdf_url: pdfUrl }).eq('id', compra.id);
-
-          pdf.save(`recibo-compra-${compra.id}.pdf`);
+          const gravado = await gravarTermoDaCompra(pdf, compra.id, {
+            salvar: salvarReciboStorage,
+            atualizarTermo,
+            baixar: (p) => p.save(`recibo-compra-${compra.id}.pdf`),
+          });
+          if (gravado.situacao === "falha_storage") {
+            console.error("[compra] etapa=salvar termo PDF no storage", { compraId: compra.id, erro: gravado.erro });
+            throw gravado.erro;
+          }
 
           // Mesma mensagem de sempre; com foto que não carregou (ou mais de 5), vira alerta com o resumo.
           const resumo = resumoDasImagens(imagens);
           const avisos = avisosDasImagens(resumo).map((a) => t(a.chave, a.valores)).join(" · ");
           toast.dismiss();
-          if (imagensComProblema(resumo)) {
+          if (gravado.situacao === "nao_salvo_na_compra") {
+            console.error("[compra] etapa=gravar termo_pdf_url na compra", { compraId: compra.id, erro: gravado.erro });
+            toast.warning(MENSAGEM_TERMO_NAO_SALVO_NA_COMPRA, { description: avisos || undefined, duration: 10000 });
+          } else if (imagensComProblema(resumo)) {
             toast.warning("Compra registrada e recibo gerado com sucesso!", { description: avisos, duration: 10000 });
           } else {
             toast.success("Compra registrada e recibo gerado com sucesso!");
@@ -309,7 +334,7 @@ export default function OrigemDispositivos() {
     } catch (error) {
       console.error("[compra] etapa=gerar termo PDF", { compraId: compra.id, erro: error });
       toast.dismiss();
-      toast.error("Compra registrada, mas não foi possível gerar o termo em PDF");
+      toast.error(mensagemTermoNaoGerado("erro ao gerar ou salvar o PDF"), { duration: 10000 });
     }
     await carregarCompras();
     setDialogAberto(false);

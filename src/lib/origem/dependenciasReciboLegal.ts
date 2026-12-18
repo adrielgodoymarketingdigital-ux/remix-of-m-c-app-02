@@ -7,7 +7,7 @@ import { buscarCompraParaRecibo } from "./buscarCompraParaRecibo";
 import { carregarImagensRecibo } from "./carregarImagensRecibo";
 import type { DependenciasReciboLegal } from "./gerarEBaixarReciboLegal";
 
-async function atualizarTermo(compraId: string, url: string): Promise<number> {
+export async function atualizarTermo(compraId: string, url: string): Promise<number> {
   const { data, error } = await supabase
     .from("compras_dispositivos")
     .update({ termo_pdf_url: url })
