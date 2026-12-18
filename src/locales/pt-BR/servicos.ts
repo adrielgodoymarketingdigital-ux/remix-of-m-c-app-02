@@ -245,6 +245,25 @@ const servicos = {
       restaurada: "Sugestões padrão restauradas",
     },
   },
+  // Seções recolhíveis do cadastro de OS (simplificada e completa no PWA):
+  // botão do cabeçalho e resumo de uma linha da seção recolhida.
+  secaoRecolhivel: {
+    esconder: "Esconder",
+    mostrar: "Mostrar",
+    itensMarcados_zero: "Nenhum item marcado",
+    itensMarcados_one: "{{count}} item marcado",
+    itensMarcados_other: "{{count}} itens marcados",
+    avarias_zero: "Nenhuma avaria",
+    avarias_one: "{{count}} avaria",
+    avarias_other: "{{count}} avarias",
+    servicos_zero: "Nenhum serviço",
+    servicos_one: "{{count}} serviço",
+    servicos_other: "{{count}} serviços",
+    itens_zero: "Nenhum item",
+    itens_one: "{{count}} item",
+    itens_other: "{{count}} itens",
+    total: "Total {{valor}}",
+  },
   // OS simplificada: cartão de peças/produtos abaixo dos serviços.
   osSimplificada: {
     produtosPecas: "Produtos e Peças",

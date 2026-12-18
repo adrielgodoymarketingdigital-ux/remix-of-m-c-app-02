@@ -230,6 +230,24 @@ const servicos: Traducao<typeof servicosPtBR> = {
       restaurada: "Sugerencias predeterminadas restauradas",
     },
   },
+  // Secciones plegables del registro de OS: botón del encabezado y resumen de una línea.
+  secaoRecolhivel: {
+    esconder: "Ocultar",
+    mostrar: "Mostrar",
+    itensMarcados_zero: "Ningún ítem marcado",
+    itensMarcados_one: "{{count}} ítem marcado",
+    itensMarcados_other: "{{count}} ítems marcados",
+    avarias_zero: "Ningún daño",
+    avarias_one: "{{count}} daño",
+    avarias_other: "{{count}} daños",
+    servicos_zero: "Ningún servicio",
+    servicos_one: "{{count}} servicio",
+    servicos_other: "{{count}} servicios",
+    itens_zero: "Ningún ítem",
+    itens_one: "{{count}} ítem",
+    itens_other: "{{count}} ítems",
+    total: "Total {{valor}}",
+  },
   // OS simplificada: cartão de peças/produtos abaixo dos serviços.
   osSimplificada: {
     produtosPecas: "Productos y repuestos",
