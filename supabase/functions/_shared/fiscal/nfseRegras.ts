@@ -175,7 +175,22 @@ export const MOTIVO_DOCUMENTO_TOMADOR = "Informe o CPF ou CNPJ do cliente na OS 
  * (SPDxxx documentados pela Spedy em "Erros e rejeições") e por palavras do texto.
  * A ordem importa: a primeira regra que casar vence.
  */
-const REGRAS_MOTIVO: { codigo?: string; palavras?: RegExp; mensagem: string }[] = [
+const MOTIVO_DADOS_CLIENTE = "Os dados do cliente foram recusados. Confira o nome e o CPF ou CNPJ no cadastro do cliente.";
+
+/**
+ * Regras que vencem até a do tomador ausente: o texto cita CNPJ, mas do emitente.
+ * E0041 (Emissor Nacional): "O município emissor não corresponde ao município do
+ * emitente MEI ou ME/EPP no CNPJ."
+ */
+const REGRAS_PRIORITARIAS: { codigo?: string; palavras?: RegExp; mensagem: string }[] = [
+  {
+    codigo: "E0041",
+    palavras: /municipio emissor nao corresponde/,
+    mensagem: "O município da empresa no emissor não confere com o município do CNPJ. Ajuste o endereço da empresa no painel da Spedy.",
+  },
+];
+
+const REGRAS_MOTIVO: { codigo?: string; palavras?: RegExp; exceto?: RegExp; mensagem: string }[] = [
   { codigo: "SPD003", mensagem: "O emissor recusou os dados antes de enviar. Confira os códigos da NFS-e e a alíquota na tela Fiscal." },
   { codigo: "SPD004", mensagem: "Esta nota já estava autorizada no emissor. Clique em Atualizar status." },
   { codigo: "SPD005", mensagem: "O emissor não aceita este tipo de serviço ou operação neste município." },
@@ -185,17 +200,23 @@ const REGRAS_MOTIVO: { codigo?: string; palavras?: RegExp; mensagem: string }[] 
   { palavras: /tributacao nacional|ctribnac|codigo de tributacao/, mensagem: "O código de tributação nacional foi recusado. Confira com seu contador na tela Fiscal." },
   { palavras: /\bnbs\b/, mensagem: "O código NBS foi recusado. Confira com seu contador na tela Fiscal." },
   { palavras: /(dps|rps|numero).*(utilizad|duplicad|ja existe|existente)/, mensagem: "A numeração da nota já foi usada. Ajuste a sequência no painel do emissor e tente de novo." },
-  { palavras: /tomador|cpf|cnpj/, mensagem: "Os dados do cliente foram recusados. Confira o nome e o CPF ou CNPJ no cadastro do cliente." },
+  { palavras: /tomador|receiver/, mensagem: MOTIVO_DADOS_CLIENTE },
+  // CPF/CNPJ sozinho só vira "dados do cliente" se o texto não falar do emitente.
+  { palavras: /cpf|cnpj/, exceto: /emitente|prestador|emissor/, mensagem: MOTIVO_DADOS_CLIENTE },
 ];
 
 export function traduzirMotivo(m: { codigo?: string | null; mensagem?: string | null; semTomador?: boolean }): string {
   const texto = normalizado(m.mensagem);
   const codigo = String(m.codigo ?? "").trim().toUpperCase();
+  for (const r of REGRAS_PRIORITARIAS) {
+    if ((r.codigo && r.codigo === codigo) || (r.palavras && texto && r.palavras.test(texto))) return r.mensagem;
+  }
   // Decisão de 2026-12-16: nota sem receiver recusada por falta de tomador.
-  if (m.semTomador && /tomador|cpf|cnpj|documento|receiver/.test(texto)) return MOTIVO_DOCUMENTO_TOMADOR;
+  // Só quando o texto fala do tomador; "cpf"/"cnpj" sozinhos podem ser do emitente.
+  if (m.semTomador && /tomador|receiver/.test(texto)) return MOTIVO_DOCUMENTO_TOMADOR;
   for (const r of REGRAS_MOTIVO) {
     if (r.codigo && r.codigo === codigo) return r.mensagem;
-    if (r.palavras && texto && r.palavras.test(texto)) return r.mensagem;
+    if (r.palavras && texto && r.palavras.test(texto) && !(r.exceto && r.exceto.test(texto))) return r.mensagem;
   }
   return MOTIVO_GENERICO;
 }

@@ -153,3 +153,50 @@ Deno.test("motivo: códigos SPD, palavras, tomador sem documento e o genérico",
   assertEquals(traduzirMotivo({ mensagem: "algo que ninguém previu" }), MOTIVO_GENERICO);
   assertEquals(traduzirMotivo({}), MOTIVO_GENERICO);
 });
+
+const MSG_E0041 = "O município da empresa no emissor não confere com o município do CNPJ. Ajuste o endereço da empresa no painel da Spedy.";
+const TEXTO_E0041 = "O município emissor não corresponde ao município do emitente MEI ou ME/EPP no CNPJ.";
+
+Deno.test("motivo E0041: CNPJ do emitente não vira pedido de documento do cliente", () => {
+  // (a) nota sem tomador
+  assertEquals(traduzirMotivo({ codigo: "E0041", mensagem: TEXTO_E0041, semTomador: true }), MSG_E0041);
+  // (b) nota com tomador
+  assertEquals(traduzirMotivo({ codigo: "E0041", mensagem: TEXTO_E0041, semTomador: false }), MSG_E0041);
+  // só o código, só o texto, código em minúsculas
+  assertEquals(traduzirMotivo({ codigo: "e0041", semTomador: true }), MSG_E0041);
+  assertEquals(traduzirMotivo({ mensagem: TEXTO_E0041, semTomador: true }), MSG_E0041);
+  assertEquals(traduzirMotivo({ mensagem: TEXTO_E0041 }), MSG_E0041);
+});
+
+Deno.test("motivo: tomador ausente só quando o texto fala do tomador", () => {
+  // (c) texto que cita o tomador/receiver
+  assertEquals(traduzirMotivo({ mensagem: "CPF/CNPJ do tomador nao informado", semTomador: true }), MOTIVO_DOCUMENTO_TOMADOR);
+  assertEquals(traduzirMotivo({ mensagem: "Documento do tomador obrigatório", semTomador: true }), MOTIVO_DOCUMENTO_TOMADOR);
+  assertEquals(traduzirMotivo({ mensagem: "receiver is required", semTomador: true }), MOTIVO_DOCUMENTO_TOMADOR);
+  // CPF/CNPJ do emitente/prestador não é do cliente, com ou sem tomador
+  for (const semTomador of [true, false]) {
+    assertEquals(traduzirMotivo({ mensagem: "CNPJ do emitente inválido", semTomador }), MOTIVO_GENERICO);
+    assertEquals(traduzirMotivo({ mensagem: "CNPJ do prestador não habilitado", semTomador }), MOTIVO_GENERICO);
+    assertEquals(traduzirMotivo({ mensagem: "Documento inválido", semTomador }), MOTIVO_GENERICO);
+  }
+  // CPF/CNPJ sem dono no texto continua como dado do cliente (nota com tomador)
+  assert(traduzirMotivo({ mensagem: "CPF invalido" }).includes("cadastro do cliente"));
+});
+
+Deno.test("motivo: casos antigos seguem iguais", () => {
+  const casos: [Parameters<typeof traduzirMotivo>[0], string][] = [
+    [{ codigo: "SPD003" }, "O emissor recusou os dados antes de enviar. Confira os códigos da NFS-e e a alíquota na tela Fiscal."],
+    [{ codigo: "SPD004" }, "Esta nota já estava autorizada no emissor. Clique em Atualizar status."],
+    [{ codigo: "SPD005" }, "O emissor não aceita este tipo de serviço ou operação neste município."],
+    [{ codigo: "SPD999" }, "O emissor não conseguiu falar com a prefeitura. Clique em Atualizar status em alguns minutos."],
+    [{ mensagem: "Certificado expirado" }, "Houve um problema com o certificado digital. Confira o certificado na tela Fiscal."],
+    [{ mensagem: "Alíquota informada inválida" }, "A alíquota foi recusada. Confira a alíquota do Simples Nacional com seu contador."],
+    [{ mensagem: "Código de tributação nacional inexistente" }, "O código de tributação nacional foi recusado. Confira com seu contador na tela Fiscal."],
+    [{ mensagem: "Código NBS inválido" }, "O código NBS foi recusado. Confira com seu contador na tela Fiscal."],
+    [{ mensagem: "DPS com numero ja utilizado" }, "A numeração da nota já foi usada. Ajuste a sequência no painel do emissor e tente de novo."],
+    [{ mensagem: "CNPJ do tomador invalido" }, "Os dados do cliente foram recusados. Confira o nome e o CPF ou CNPJ no cadastro do cliente."],
+    [{ mensagem: "Tomador obrigatorio", semTomador: true }, MOTIVO_DOCUMENTO_TOMADOR],
+    [{ codigo: "999", mensagem: "Rejeicao 999: falha qualquer do municipio" }, MOTIVO_GENERICO],
+  ];
+  for (const [entrada, esperado] of casos) assertEquals(traduzirMotivo(entrada), esperado, JSON.stringify(entrada));
+});
