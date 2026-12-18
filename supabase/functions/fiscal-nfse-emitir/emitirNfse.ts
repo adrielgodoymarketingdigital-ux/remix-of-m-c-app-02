@@ -2,7 +2,7 @@
 //   1. token + admin; corpo { ordem_servico_id }
 //   2. fiscal_config da matriz em homologação
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal
-//   4. OS do próprio usuário (matriz), não apagada
+//   4. OS do próprio usuário, não apagada, da matriz (empresa_id null ou = id da matriz ativa do dono)
 //   5. mão de obra > 0 (só serviço; peça fica fora) e descrição não vazia
 //   6. ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
 //   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development (homologação) e
@@ -32,6 +32,7 @@ import {
 import {
   chaveTitularParaLeitura,
   type DependenciasNfse,
+  matrizIdDoDono,
   MSG_NFSE_FLUXO as MSG,
   notaPublica,
   REGIME_SPEDY,
@@ -42,6 +43,7 @@ import {
   descricaoDoServico,
   issPodeSerRetido,
   maoDeObraDaOS,
+  osEhDaMatriz,
   pendenciasNfse,
   tomadorDoCliente,
   traduzirMotivo,
@@ -111,7 +113,11 @@ export function criarHandler(deps: Dependencias) {
     if (rOs.error) throw new Error(rOs.error.message);
     const os = rOs.data as Linha | null;
     if (!os || os.deleted_at) return json({ error: MSG.osNaoEncontrada }, 404);
-    if (os.empresa_id) return json({ error: MSG.filial }, 409);
+    // OS da matriz: empresa_id null ou o id da matriz do dono; filial (ou matriz não identificada) bloqueia.
+    if (os.empresa_id !== null && os.empresa_id !== undefined) {
+      const matrizId = await matrizIdDoDono(deps, userId);
+      if (!osEhDaMatriz(os.empresa_id, matrizId)) return json({ error: MSG.filial }, 409);
+    }
 
     // 5
     const mo = maoDeObraDaOS(os.avarias);

@@ -1,10 +1,13 @@
 // deno test supabase/functions/fiscal-nfse-emitir/
 // Emissão da NFS-e da OS com token, banco, emissor e Storage simulados (sem rede).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { CHAVE_EMPRESA_FALSA, CHAVE_TITULAR_FALSA, type Linha, LOJISTA, postJson } from "../_shared/testes/fiscalFake.ts";
+import { ADMIN, CHAVE_EMPRESA_FALSA, CHAVE_TITULAR_FALSA, type Linha, LOJISTA, postJson } from "../_shared/testes/fiscalFake.ts";
 import {
   CLIENTE_ID,
   clienteCpf,
+  FILIAL_ID,
+  MATRIZ_ID,
+  MATRIZ_OUTRO_USUARIO,
   montarDepsNfse,
   notaEmissor,
   OS_ID,
@@ -16,7 +19,7 @@ import {
 } from "../_shared/testes/nfseFake.ts";
 import { MSG as MSG_ACESSO } from "../_shared/fiscal/acesso.ts";
 import { MSG_NFSE_FLUXO as MSG } from "../_shared/fiscal/nfseAcesso.ts";
-import { MOTIVO_DOCUMENTO_TOMADOR } from "../_shared/fiscal/nfseRegras.ts";
+import { MOTIVO_DOCUMENTO_TOMADOR, osEhDaMatriz } from "../_shared/fiscal/nfseRegras.ts";
 import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
 import { criarHandler, MSG_CANCELADA } from "./emitirNfse.ts";
 
@@ -307,12 +310,91 @@ Deno.test("isolamento: OS de outra loja e OS de filial não emitem", async () =>
 
   const filial = await montar({ os: [osBase({ empresa_id: "emp-filial" })] });
   assertEquals((await emitir(filial.handler)).status, 409);
+  assertEquals(filial.p.chamadas.length, 0);
 
   // Cliente de outro usuário (cliente_id apontando para fora) não vira tomador.
   const clienteAlheio = await montar({ clientes: [clienteCpf({ user_id: OUTRO_USUARIO })] });
   assertEquals((await emitir(clienteAlheio.handler)).status, 200);
   assertEquals("receiver" in corpoEnviado(clienteAlheio.p), false);
   assert(CLIENTE_ID);
+});
+
+// --- Matriz x filial: OS do dono com matriz é gravada com empresa_id = id da matriz (resolverLojaGravacao).
+
+const recusadaComoFilial = async (r: Response, p: ReturnType<typeof provedorNfseFake>, tabelas: Record<string, Linha[]>) => {
+  assertEquals(r.status, 409);
+  assertEquals((await r.json()).error, MSG.filial);
+  assertEquals(p.chamadas.length, 0);
+  assertEquals(tabelas.notas_fiscais.length, 0);
+};
+
+Deno.test("matriz (a): OS com empresa_id null emite (mesmo sem empresa cadastrada)", async () => {
+  const { handler, tabelas } = await montar({ os: [osBase({ empresa_id: null })], empresas: [] });
+  assertEquals((await emitir(handler)).status, 200);
+  assertEquals(tabelas.notas_fiscais.length, 1);
+});
+
+Deno.test("matriz (b): OS com empresa_id = id da matriz do dono emite; nota segue com empresa_id null", async () => {
+  const { handler, tabelas, p } = await montar({ os: [osBase({ empresa_id: MATRIZ_ID })] });
+  assertEquals((await emitir(handler)).status, 200);
+  assert(p.chamadas.some((c) => c.metodo === "emitir"));
+  assertEquals(tabelas.notas_fiscais.length, 1);
+  assertEquals(tabelas.notas_fiscais[0].empresa_id, null);
+});
+
+Deno.test("matriz (c): OS com empresa_id de filial do dono -> 409", async () => {
+  const { handler, tabelas, p } = await montar({ os: [osBase({ empresa_id: FILIAL_ID })] });
+  await recusadaComoFilial(await emitir(handler), p, tabelas);
+});
+
+Deno.test("matriz (c'): OS com empresa_id = matriz de OUTRO usuário -> 409", async () => {
+  const { handler, tabelas, p } = await montar({ os: [osBase({ empresa_id: MATRIZ_OUTRO_USUARIO })] });
+  await recusadaComoFilial(await emitir(handler), p, tabelas);
+});
+
+Deno.test("matriz (d): empresa_id preenchido e matriz não identificável -> 409 (falha fechada)", async () => {
+  const casos: Linha[][] = [
+    [], // dono sem matriz
+    [{ id: MATRIZ_ID, proprietario_id: ADMIN, tipo: "matriz", ativa: false }], // matriz inativa
+    [ // duas matrizes ativas: ambíguo
+      { id: MATRIZ_ID, proprietario_id: ADMIN, tipo: "matriz", ativa: true },
+      { id: FILIAL_ID, proprietario_id: ADMIN, tipo: "matriz", ativa: true },
+    ],
+  ];
+  for (const empresas of casos) {
+    const { handler, tabelas, p } = await montar({ os: [osBase({ empresa_id: MATRIZ_ID })], empresas });
+    await recusadaComoFilial(await emitir(handler), p, tabelas);
+  }
+
+  // Erro de leitura da tabela empresas também bloqueia (não vira 500 nem libera).
+  const tabelas = await tabelasNfse({ os: [osBase({ empresa_id: MATRIZ_ID })] });
+  const p = provedorNfseFake({});
+  const { deps } = montarDepsNfse(tabelas, p.provedor);
+  const db = deps.db;
+  const erro = { data: null, error: { message: "falha de leitura" } };
+  // deno-lint-ignore no-explicit-any
+  const falha: any = { select: () => falha, eq: () => falha, limit: () => falha, then: (ok: (v: unknown) => unknown) => Promise.resolve(erro).then(ok) };
+  const handler = criarHandler({ ...deps, db: { from: (t: string) => (t === "empresas" ? falha : db.from(t)) } as typeof db });
+  await recusadaComoFilial(await emitir(handler), p, tabelas);
+});
+
+Deno.test("matriz (e): OS de outro usuário com empresa_id da matriz dele continua recusada (404)", async () => {
+  const daOutra = osBase({ id: OS_OUTRA_LOJA, user_id: OUTRO_USUARIO, empresa_id: MATRIZ_OUTRO_USUARIO });
+  const { handler, p, tabelas } = await montar({ os: [osBase(), daOutra] });
+  const r = await emitir(handler, "token-admin", OS_OUTRA_LOJA);
+  assertEquals(r.status, 404);
+  assertEquals((await r.json()).error, MSG.osNaoEncontrada);
+  assertEquals(p.chamadas.length, 0);
+  assertEquals(tabelas.notas_fiscais.length, 0);
+});
+
+Deno.test("osEhDaMatriz: regra pura", () => {
+  assertEquals(osEhDaMatriz(null, null), true);
+  assertEquals(osEhDaMatriz(undefined, MATRIZ_ID), true);
+  assertEquals(osEhDaMatriz(MATRIZ_ID, MATRIZ_ID), true);
+  assertEquals(osEhDaMatriz(FILIAL_ID, MATRIZ_ID), false);
+  assertEquals(osEhDaMatriz(MATRIZ_ID, null), false);
+  assertEquals(osEhDaMatriz("", MATRIZ_ID), false);
 });
 
 Deno.test("timeout do emissor: registro mantido em conferência; novo clique não reenvia", async () => {

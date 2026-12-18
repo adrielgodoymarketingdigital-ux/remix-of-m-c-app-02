@@ -10,6 +10,9 @@ export const OS_ID = "aaaaaaaa-0000-4000-8000-000000000001";
 export const OS_OUTRA_LOJA = "aaaaaaaa-0000-4000-8000-000000000002";
 export const CLIENTE_ID = "cccccccc-0000-4000-8000-000000000001";
 export const OUTRO_USUARIO = "33333333-3333-3333-3333-333333333333";
+export const MATRIZ_ID = "eeeeeeee-0000-4000-8000-000000000001";
+export const FILIAL_ID = "eeeeeeee-0000-4000-8000-000000000002";
+export const MATRIZ_OUTRO_USUARIO = "eeeeeeee-0000-4000-8000-000000000003";
 
 type Resposta<T> = T | Error | (() => T | Promise<T>);
 
@@ -143,7 +146,9 @@ export const clienteCpf = (extra: Linha = {}): Linha => ({
   ...extra,
 });
 
-export async function tabelasNfse(over: { config?: Linha; os?: Linha[]; clientes?: Linha[]; notas?: Linha[]; loja?: Linha[] } = {}) {
+export async function tabelasNfse(
+  over: { config?: Linha; os?: Linha[]; clientes?: Linha[]; notas?: Linha[]; loja?: Linha[]; empresas?: Linha[] } = {},
+) {
   return {
     fiscal_config: [configNfse(over.config)],
     fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: await segredoCifrado() }],
@@ -152,6 +157,12 @@ export async function tabelasNfse(over: { config?: Linha; os?: Linha[]; clientes
     configuracoes_loja: over.loja ?? [{ id: "loja-1", user_id: ADMIN, empresa_id: null, cidade: "Araras", estado: "SP", created_at: "2026-01-01" }],
     notas_fiscais: over.notas ?? [],
     notas_fiscais_eventos: [] as Linha[],
+    // Matriz e filial do admin; matriz de outro usuário (nunca vale para o admin).
+    empresas: over.empresas ?? [
+      { id: MATRIZ_ID, proprietario_id: ADMIN, tipo: "matriz", ativa: true },
+      { id: FILIAL_ID, proprietario_id: ADMIN, tipo: "filial", ativa: true },
+      { id: MATRIZ_OUTRO_USUARIO, proprietario_id: OUTRO_USUARIO, tipo: "matriz", ativa: true },
+    ],
   } as Record<string, Linha[]>;
 }
 

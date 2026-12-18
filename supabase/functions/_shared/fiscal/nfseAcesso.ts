@@ -101,3 +101,24 @@ export async function uuidDoCorpo(req: Request, campo: string): Promise<string |
     return null;
   }
 }
+
+/**
+ * Id da matriz ativa do dono (empresas: proprietario_id = dono, tipo = 'matriz',
+ * ativa = true). Mesma consulta de buscarMatrizIdCore (src/lib/multiempresas/
+ * identidadeGravacao.core.ts), mais o filtro de ativa. Nunca lança: erro de
+ * leitura, nenhuma ou mais de uma matriz = desconhecida = null (falha fechada
+ * em quem usa).
+ */
+export async function matrizIdDoDono(deps: DependenciasFiscais, donoId: string): Promise<string | null> {
+  try {
+    const r = await deps.db.from("empresas").select("id")
+      .eq("proprietario_id", donoId).eq("tipo", "matriz").eq("ativa", true).limit(2);
+    if (r.error) return null;
+    const linhas = (r.data as Linha[] | null) ?? [];
+    if (linhas.length !== 1) return null;
+    const id = linhas[0].id;
+    return typeof id === "string" && id.length > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}

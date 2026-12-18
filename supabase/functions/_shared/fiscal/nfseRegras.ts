@@ -114,6 +114,17 @@ const normalizado = (v: unknown) =>
   String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
+ * OS da matriz: empresa_id null (conta sem multiempresa / gravação antiga) OU
+ * igual ao id da matriz do dono (resolverLojaGravacao grava o id da matriz
+ * quando o dono não escolhe filial). Qualquer outro id é filial. Falha fechada:
+ * empresa_id preenchido e matriz desconhecida (null) = não é da matriz.
+ */
+export function osEhDaMatriz(empresaIdOs: unknown, matrizId: string | null): boolean {
+  if (empresaIdOs === null || empresaIdOs === undefined) return true;
+  return matrizId !== null && empresaIdOs === matrizId;
+}
+
+/**
  * Decisão de 2026-12-16: tomador CNPJ do MESMO município da loja pode ter ISS
  * retido -> não emitir. Cidade/UF do cliente ou da loja desconhecida também
  * bloqueia. CPF ou sem documento: segue.
