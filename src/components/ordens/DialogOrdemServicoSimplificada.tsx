@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Dialog,
   DialogContent,
@@ -65,6 +66,19 @@ import { montarContasTaxaCartaoOS } from "@/lib/ordemServico/pagamentoOS";
 import { montarDadosPagamentoSimplificadaOS } from "@/lib/ordemServico/dadosPagamentoOS";
 import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { formatCurrency } from "@/lib/formatters";
+import { useSecoesRecolhidasOS } from "@/hooks/useSecoesRecolhidasOS";
+import {
+  CabecalhoSecaoRecolhivel,
+  ConteudoSecaoRecolhivel,
+  SecaoRecolhivel,
+} from "./SecaoRecolhivel";
+import { rolarAteErroNaSecao } from "./secaoRecolhivelContexto";
+import {
+  contarItensChecklist,
+  primeiraLinha,
+  resumoDispositivo,
+  rotuloOrigemCliente,
+} from "@/lib/ordemServico/secoesRecolhiveisOS";
 
 interface DialogOrdemServicoSimplificadaProps {
   open: boolean;
@@ -170,6 +184,9 @@ export const DialogOrdemServicoSimplificada = ({
   const nomeInputRef = useRef<HTMLDivElement>(null);
   const cpfInputRef = useRef<HTMLDivElement>(null);
   const defeitoRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Botão Esconder/Mostrar das seções (só visual); escolha lembrada no aparelho.
+  const secoes = useSecoesRecolhidasOS("simplificada", open);
 
   useEffect(() => {
     if (!open) return;
@@ -285,7 +302,7 @@ export const DialogOrdemServicoSimplificada = ({
 
   // Serviços (peça repassada = mão de obra + custo da peça) + peças/produtos − desconto,
   // a mesma conta da OS completa. Sem produto, igual ao que era antes.
-  const { subtotal, total, entrada: entradaPaga, saldo } = calcularTotaisOSSimplificada({
+  const { totalServicos, totalProdutos, subtotal, total, entrada: entradaPaga, saldo } = calcularTotaisOSSimplificada({
     servicos: formData.servicos,
     produtos: formData.produtos,
     desconto: formData.desconto,
@@ -323,12 +340,47 @@ export const DialogOrdemServicoSimplificada = ({
       })
     : null;
 
+  /** Props de uma seção recolhível; resumo = linha mostrada com ela recolhida. */
+  const secao = (id: string, resumo?: string | null) => ({
+    id,
+    aberta: secoes.estaAberta(id),
+    onAbertaChange: (aberta: boolean) => secoes.definirAberta(id, aberta),
+    resumo: resumo || null,
+  });
+  const resumoItens = (chave: "servicos" | "itens", quantidade: number, valor: number) =>
+    quantidade > 0 ? `${t(`secaoRecolhivel.${chave}`, { count: quantidade })} · ${formatCurrency(valor)}` : null;
+  const itensChecklist = contarItensChecklist(formData.checklistEntrada.entrada);
+
+  /** Abre a seção (sem mudar a escolha guardada); se estava recolhida, rola até o campo. */
+  const abrirSecaoComErro = (id: string, idCampo?: string) => {
+    if (flushSync(() => secoes.abrirSemLembrar([id]))) {
+      rolarAteErroNaSecao(formRef.current?.querySelector(`[data-secao-os="${id}"]`) ?? null, idCampo);
+    }
+  };
+
+  /**
+   * Clique em "Criar Ordem" (antes da validação nativa do formulário): campo
+   * obrigatório vazio dentro de seção recolhida abre a seção, para o navegador
+   * conseguir focar o campo e mostrar o aviso de sempre.
+   */
+  const abrirSecoesComCampoInvalido = () => {
+    const form = formRef.current;
+    if (!form) return;
+    const ids = new Set<string>();
+    form.querySelectorAll(":invalid").forEach((el) => {
+      const id = el.closest("[data-secao-os]")?.getAttribute("data-secao-os");
+      if (id) ids.add(id);
+    });
+    if (ids.size > 0) flushSync(() => secoes.abrirSemLembrar([...ids]));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // Marca/Modelo em modo combobox renderizam um <button>, então o required
     // nativo do <form> não os cobre — valida explicitamente.
     if (!formData.dispositivoMarca.trim() || !formData.dispositivoModelo.trim()) {
+      abrirSecaoComErro("dispositivo", !formData.dispositivoMarca.trim() ? "dispositivoMarca" : "dispositivoModelo");
       toast({
         title: "Preencha os dados do dispositivo",
         description: "Marca e modelo são obrigatórios.",
@@ -339,12 +391,14 @@ export const DialogOrdemServicoSimplificada = ({
 
     if (retiradaIncompleta(formData.retirada)) {
       toast({ title: t("retiradaOS.titulo"), description: t("retiradaOS.salvarIncompleto"), variant: "destructive" });
+      flushSync(() => secoes.abrirSemLembrar(["servico"]));
       document.querySelector("[data-campo-retirada]")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
     const errosDuplo = validarEstadoPagamentoDuploOS(formData.pagamentoDuplo, formData.formaPagamento, saldo);
     if (errosDuplo.length > 0) {
+      abrirSecaoComErro("financeiro");
       toast({ title: "Pagamento em duas formas", description: errosDuplo[0], variant: "destructive" });
       return;
     }
@@ -551,12 +605,14 @@ export const DialogOrdemServicoSimplificada = ({
           <DialogTitle className="text-lg">Nova Ordem de Serviço Simplificada</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6 overflow-x-hidden">
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 sm:space-y-6 overflow-x-hidden">
           {/* Origem do Cliente */}
+          <SecaoRecolhivel {...secao("origem", rotuloOrigemCliente(formData.origemCliente))}>
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Origem do Cliente</CardTitle>
+            <CardHeader className="py-3">
+              <CabecalhoSecaoRecolhivel titulo="Origem do Cliente" classeTitulo="text-base font-semibold leading-none tracking-tight" />
             </CardHeader>
+            <ConteudoSecaoRecolhivel>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="origemCliente">Canal de origem</Label>
@@ -595,7 +651,9 @@ export const DialogOrdemServicoSimplificada = ({
                 </Select>
               </div>
             </CardContent>
+            </ConteudoSecaoRecolhivel>
           </Card>
+          </SecaoRecolhivel>
 
           {/* Dados do Cliente */}
           <Card>
@@ -690,10 +748,12 @@ export const DialogOrdemServicoSimplificada = ({
           </Card>
 
           {/* Dados do Dispositivo */}
+          <SecaoRecolhivel {...secao("dispositivo", resumoDispositivo(formData.dispositivoMarca, formData.dispositivoModelo))}>
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Dados do Dispositivo</CardTitle>
+            <CardHeader className="py-3">
+              <CabecalhoSecaoRecolhivel titulo="Dados do Dispositivo" classeTitulo="text-base font-semibold leading-none tracking-tight" />
             </CardHeader>
+            <ConteudoSecaoRecolhivel>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="dispositivoTipo">Tipo *</Label>
@@ -838,13 +898,17 @@ export const DialogOrdemServicoSimplificada = ({
                 </div>
               </div>
             </CardContent>
+            </ConteudoSecaoRecolhivel>
           </Card>
+          </SecaoRecolhivel>
 
           {/* Defeito Relatado + Observações */}
+          <SecaoRecolhivel {...secao("servico", primeiraLinha(formData.defeitoRelatado))}>
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Informações do Serviço</CardTitle>
+            <CardHeader className="py-3">
+              <CabecalhoSecaoRecolhivel titulo="Informações do Serviço" classeTitulo="text-base font-semibold leading-none tracking-tight" />
             </CardHeader>
+            <ConteudoSecaoRecolhivel>
             <CardContent className="space-y-4">
               <div>
                 <Label htmlFor="defeitoRelatado">Defeito Relatado *</Label>
@@ -879,13 +943,17 @@ export const DialogOrdemServicoSimplificada = ({
                 chavePreferencia={chavePreferenciaAvisos(lojaUserId, funcionarioId)}
               />
             </CardContent>
+            </ConteudoSecaoRecolhivel>
           </Card>
+          </SecaoRecolhivel>
 
           {/* Checklist de Entrada */}
+          <SecaoRecolhivel {...secao("checklist", itensChecklist > 0 ? t("secaoRecolhivel.itensMarcados", { count: itensChecklist }) : null)}>
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Checklist de Entrada</CardTitle>
+            <CardHeader className="py-3">
+              <CabecalhoSecaoRecolhivel titulo="Checklist de Entrada" classeTitulo="text-base font-semibold leading-none tracking-tight" />
             </CardHeader>
+            <ConteudoSecaoRecolhivel>
             <CardContent className="pt-0">
               <ChecklistDispositivo
                 tipoDispositivo={formData.dispositivoTipo}
@@ -900,35 +968,53 @@ export const DialogOrdemServicoSimplificada = ({
                 apenasEntrada
               />
             </CardContent>
+            </ConteudoSecaoRecolhivel>
           </Card>
+          </SecaoRecolhivel>
 
           {/* Serviços */}
+          <SecaoRecolhivel {...secao("servicos", resumoItens("servicos", formData.servicos.length, totalServicos))}>
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Serviços</CardTitle>
+            <CardHeader className="py-3">
+              <CabecalhoSecaoRecolhivel titulo="Serviços" classeTitulo="text-base font-semibold leading-none tracking-tight" />
             </CardHeader>
+            <ConteudoSecaoRecolhivel>
             <CardContent className="pt-0">
               <SelecionadorServico
                 value={formData.servicos}
                 onChange={(servicos) => setFormData({ ...formData, servicos })}
               />
             </CardContent>
+            </ConteudoSecaoRecolhivel>
           </Card>
+          </SecaoRecolhivel>
 
           {/* Peças e Produtos */}
+          <SecaoRecolhivel {...secao("produtos", resumoItens("itens", formData.produtos.length, totalProdutos))}>
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">{t("osSimplificada.produtosPecas")}</CardTitle>
+            <CardHeader className="py-3">
+              <CabecalhoSecaoRecolhivel titulo={t("osSimplificada.produtosPecas")} classeTitulo="text-base font-semibold leading-none tracking-tight" />
             </CardHeader>
+            <ConteudoSecaoRecolhivel>
             <CardContent className="pt-0">
               <SelecionadorProduto
                 value={formData.produtos}
                 onChange={(produtos) => setFormData((atual) => ({ ...atual, produtos }))}
               />
             </CardContent>
+            </ConteudoSecaoRecolhivel>
           </Card>
+          </SecaoRecolhivel>
 
           {/* Resumo Financeiro */}
+          <SecaoRecolhivel
+            {...secao(
+              "financeiro",
+              formData.servicos.length + formData.produtos.length > 0
+                ? t("secaoRecolhivel.total", { valor: formatCurrency(total) })
+                : null,
+            )}
+          >
           <ResumoFinanceiro
             servicos={formData.servicos}
             produtos={formData.produtos}
@@ -953,6 +1039,7 @@ export const DialogOrdemServicoSimplificada = ({
               return calcularTaxa(taxaSel, formData.formaPagamento, undefined, total);
             })()}
           />
+          </SecaoRecolhivel>
 
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-4 pb-safe">
             <Button
@@ -964,7 +1051,7 @@ export const DialogOrdemServicoSimplificada = ({
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={loading} className="w-full sm:w-auto">
+            <Button type="submit" disabled={loading} className="w-full sm:w-auto" onClick={abrirSecoesComCampoInvalido}>
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

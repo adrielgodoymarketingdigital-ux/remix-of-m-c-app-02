@@ -1,6 +1,7 @@
 import { UserRound, MessageCircle, Image } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EtapaCabecalho } from "./EtapaCabecalho";
+import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { CampoLabel } from "./CampoLabel";
 import { DicaBox } from "./DicaBox";
 import { FormData } from "./tipos";
@@ -18,6 +19,7 @@ export function EtapaOrigemCliente({ formData, setFormData }: EtapaOrigemCliente
         titulo="Origem do Cliente"
         descricao="Informe de onde o cliente chegou até você."
       />
+      <ConteudoSecaoRecolhivel>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
@@ -62,6 +64,7 @@ export function EtapaOrigemCliente({ formData, setFormData }: EtapaOrigemCliente
       </div>
 
       <DicaBox texto="Essas informações nos ajudam a entender melhor como seus clientes chegam até você." />
+      </ConteudoSecaoRecolhivel>
     </div>
   );
 }

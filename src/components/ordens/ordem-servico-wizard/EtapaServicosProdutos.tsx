@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelecionadorServico } from "../SelecionadorServico";
 import { SelecionadorProduto } from "../SelecionadorProduto";
 import { EtapaCabecalho } from "./EtapaCabecalho";
+import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { FormData, TecnicoOS } from "./tipos";
 import { Funcionario } from "@/types/funcionario";
 import { useQuantidadeServicoOSVisivel } from "@/hooks/useQuantidadeServicoOSVisivel";
@@ -92,6 +93,7 @@ export function EtapaServicosProdutos({
         titulo="Serviços, Produtos e Peças"
         descricao="Selecione o que será utilizado neste atendimento."
       />
+      <ConteudoSecaoRecolhivel>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:items-start">
         <div>
@@ -235,6 +237,7 @@ export function EtapaServicosProdutos({
           )}
         </div>
       )}
+      </ConteudoSecaoRecolhivel>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Loader2, ChevronRight, ChevronLeft, ClipboardList, AlertTriangle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -76,6 +77,16 @@ import {
   type DecisaoAlteracaoCliente,
   type InfoConfirmacaoCliente,
 } from "@/lib/ordemServico/confirmacaoAlteracaoCliente";
+import { useSecoesRecolhidasOS } from "@/hooks/useSecoesRecolhidasOS";
+import { rolarAteErroNaSecao } from "./secaoRecolhivelContexto";
+import {
+  contarItensChecklist,
+  primeiraLinha,
+  resumoDispositivo,
+  rotuloOrigemCliente,
+} from "@/lib/ordemServico/secoesRecolhiveisOS";
+import { valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
+import { formatCurrency } from "@/lib/formatters";
 
 interface DialogOrdemServicoProps {
   open: boolean;
@@ -90,6 +101,16 @@ interface DialogOrdemServicoProps {
 }
 
 const TOTAL_ETAPAS: EtapaWizard = 7;
+
+/** Seção recolhível de cada etapa nos cartões do PWA (etapa 2, Dados do Cliente, fica sempre aberta). */
+const SECAO_DA_ETAPA: Partial<Record<EtapaWizard, string>> = {
+  1: "origem",
+  3: "dispositivo",
+  4: "servico",
+  5: "checklist",
+  6: "servicosProdutos",
+  7: "resumo",
+};
 
 export const DialogOrdemServico = ({
   open,
@@ -160,6 +181,7 @@ export const DialogOrdemServico = ({
   // Quem não vê o bloco: lista vazia na validação e nada vai para a gravação.
   const tecnicosAdicionaisTela = tecnicosAdicionaisVisiveis ? tecnicosAdicionais : [];
   const { t } = useTranslation("servicos");
+  const secoes = useSecoesRecolhidasOS("completa", open);
   const chavePreferenciaRetirada = chavePreferenciaAvisos(lojaUserId, funcionarioId);
   const tecnicosAdicionaisEtapa: TecnicosAdicionaisEtapa | undefined = tecnicosAdicionaisVisiveis
     ? {
@@ -304,8 +326,10 @@ export const DialogOrdemServico = ({
     // Data da retirada sem hora válida: não salva (nem apaga o horário que já havia).
     if (retiradaIncompleta(formData.retirada)) {
       toast({ title: t("retiradaOS.titulo"), description: t("retiradaOS.salvarIncompleto"), variant: "destructive" });
-      if (modoUnico) document.querySelector("[data-campo-retirada]")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      else setEtapaAtual(4);
+      if (modoUnico) {
+        flushSync(() => secoes.abrirSemLembrar(["servico"]));
+        document.querySelector("[data-campo-retirada]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else setEtapaAtual(4);
       return;
     }
     setLoading(true);
@@ -404,9 +428,12 @@ export const DialogOrdemServico = ({
         variant: "destructive",
       });
       setCampoComErro(invalida.resultado.campoComErro ?? null);
-      document
-        .querySelector(`[data-etapa="${invalida.etapa}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Seção recolhida: abre (sem mudar a escolha guardada) e rola até o campo.
+      const idSecao = SECAO_DA_ETAPA[invalida.etapa];
+      const abriu = idSecao ? flushSync(() => secoes.abrirSemLembrar([idSecao])) : false;
+      const cartao = document.querySelector(`[data-etapa="${invalida.etapa}"]`);
+      if (abriu) rolarAteErroNaSecao(cartao, invalida.resultado.campoComErro);
+      else cartao?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
@@ -436,6 +463,52 @@ export const DialogOrdemServico = ({
     (etapa) =>
       !validarEtapa({ etapa, formData, tecnicoId, tecnicoObrigatorioOS, funcionarioId, tecnicosAdicionais: tecnicosAdicionaisTela }).valido
   );
+
+  // Cartões do PWA: botão Esconder/Mostrar por etapa (só visual). Resumo de uma
+  // linha quando recolhida; OS em edição abre a etapa com pendência até o
+  // usuário mexer nela.
+  const resumosDasEtapas = ((): Partial<Record<EtapaWizard, string | null>> => {
+    if (!modoUnico) return {};
+    const juntar = (partes: (string | false | null | undefined)[]) => partes.filter(Boolean).join(" · ") || null;
+    const itensChecklist = contarItensChecklist(formData.checklist?.entrada);
+    const qtdAvarias = formData.avarias?.length ?? 0;
+    const totalServicos = formData.servicos.reduce((soma, s) => soma + valorLinhaServico(s), 0);
+    const totalProdutos = formData.produtos.reduce((soma, p) => soma + (Number(p.preco_total) || 0), 0);
+    const totalRepassado = (formData.custosAdicionais ?? [])
+      .filter((c) => c.repassar_cliente)
+      .reduce((soma, c) => soma + (Number(c.valor) || 0), 0);
+    const temValores = formData.servicos.length + formData.produtos.length > 0 || totalRepassado > 0;
+    return {
+      1: rotuloOrigemCliente(formData.origemCliente) || null,
+      3: resumoDispositivo(formData.dispositivoMarca, formData.dispositivoModelo) || null,
+      4: primeiraLinha(formData.defeitoRelatado) || null,
+      5: juntar([
+        itensChecklist > 0 && t("secaoRecolhivel.itensMarcados", { count: itensChecklist }),
+        qtdAvarias > 0 && t("secaoRecolhivel.avarias", { count: qtdAvarias }),
+      ]),
+      6: juntar([
+        formData.servicos.length > 0 && t("secaoRecolhivel.servicos", { count: formData.servicos.length }),
+        formData.produtos.length > 0 && t("secaoRecolhivel.itens", { count: formData.produtos.length }),
+        formData.servicos.length + formData.produtos.length > 0 && formatCurrency(totalServicos + totalProdutos),
+      ]),
+      7: temValores
+        ? t("secaoRecolhivel.total", {
+            valor: formatCurrency(Math.max(0, totalServicos + totalProdutos + totalRepassado - (Number(formData.desconto) || 0))),
+          })
+        : null,
+    };
+  })();
+  const recolhivel = (etapa: EtapaWizard) => {
+    const id = SECAO_DA_ETAPA[etapa];
+    if (!id) return undefined;
+    const pendenteNaEdicao = !!ordem && etapasComPendencia.includes(etapa) && !secoes.foiTocada(id);
+    return {
+      id,
+      aberta: secoes.estaAberta(id) || pendenteNaEdicao,
+      onAbertaChange: (aberta: boolean) => secoes.definirAberta(id, aberta),
+      resumo: resumosDasEtapas[etapa] ?? null,
+    };
+  };
 
   return (
     <Dialog open={open} onOpenChange={fecharAssistente}>
@@ -491,7 +564,7 @@ export const DialogOrdemServico = ({
           <div className="text-sm sm:max-w-5xl sm:mx-auto">
           {modoUnico ? (
             <div className="space-y-4">
-              <EtapaCardWrapper dataEtapa={1}>
+              <EtapaCardWrapper dataEtapa={1} recolhivel={recolhivel(1)}>
                 <EtapaOrigemCliente formData={formData} setFormData={setFormData} />
               </EtapaCardWrapper>
 
@@ -517,16 +590,17 @@ export const DialogOrdemServico = ({
                 />
               </EtapaCardWrapper>
 
-              <EtapaCardWrapper dataEtapa={3}>
+              <EtapaCardWrapper dataEtapa={3} recolhivel={recolhivel(3)}>
                 <EtapaDispositivo
                   formData={formData}
                   setFormData={setFormData}
                   campoComErro={campoComErro}
-                />
-                {secaoAdicionais}
+                >
+                  {secaoAdicionais}
+                </EtapaDispositivo>
               </EtapaCardWrapper>
 
-              <EtapaCardWrapper dataEtapa={4}>
+              <EtapaCardWrapper dataEtapa={4} recolhivel={recolhivel(4)}>
                 <EtapaInformacoesServico
                   formData={formData}
                   setFormData={setFormData}
@@ -551,11 +625,11 @@ export const DialogOrdemServico = ({
                 />
               </EtapaCardWrapper>
 
-              <EtapaCardWrapper dataEtapa={5}>
+              <EtapaCardWrapper dataEtapa={5} recolhivel={recolhivel(5)}>
                 <EtapaChecklistAvarias formData={formData} setFormData={setFormData} dispositivosAdicionais={aparelhosNasEtapas} />
               </EtapaCardWrapper>
 
-              <EtapaCardWrapper dataEtapa={6}>
+              <EtapaCardWrapper dataEtapa={6} recolhivel={recolhivel(6)}>
                 <EtapaServicosProdutos
                   formData={formData}
                   setFormData={setFormData}
@@ -568,7 +642,7 @@ export const DialogOrdemServico = ({
                 />
               </EtapaCardWrapper>
 
-              <EtapaCardWrapper dataEtapa={7}>
+              <EtapaCardWrapper dataEtapa={7} recolhivel={recolhivel(7)}>
                 <EtapaResumoAssinatura
                   formData={formData}
                   setFormData={setFormData}

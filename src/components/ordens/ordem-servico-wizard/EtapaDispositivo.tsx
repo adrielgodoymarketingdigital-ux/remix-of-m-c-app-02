@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Smartphone } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { UploadFotosOS } from "../UploadFotosOS";
 import { SenhaDesbloqueio } from "../SenhaDesbloqueio";
 import { EtapaCabecalho } from "./EtapaCabecalho";
+import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { CampoLabel } from "./CampoLabel";
 import { FormData } from "./tipos";
 import { ComboboxComTextoLivre } from "./ComboboxComTextoLivre";
@@ -20,9 +21,11 @@ interface EtapaDispositivoProps {
   formData: FormData;
   setFormData: (formData: FormData) => void;
   campoComErro: string | null;
+  /** Conteúdo extra no fim da etapa (aparelhos adicionais no cartão do PWA), recolhido junto. */
+  children?: ReactNode;
 }
 
-export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaDispositivoProps) {
+export function EtapaDispositivo({ formData, setFormData, campoComErro, children }: EtapaDispositivoProps) {
   const [subAba, setSubAba] = useState("dados");
 
   // Se o erro de validação for de um campo da sub-aba "Dados", troca
@@ -55,7 +58,7 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
         titulo="Dados do Dispositivo"
         descricao="Informe os detalhes do aparelho, fotos e senha de desbloqueio."
       />
-
+      <ConteudoSecaoRecolhivel>
       <Tabs value={subAba} onValueChange={setSubAba}>
         <TabsList className="grid w-full grid-cols-3 rounded-xl h-11">
           <TabsTrigger value="dados" className="rounded-lg">Dados</TabsTrigger>
@@ -224,6 +227,8 @@ export function EtapaDispositivo({ formData, setFormData, campoComErro }: EtapaD
           />
         </TabsContent>
       </Tabs>
+      {children}
+      </ConteudoSecaoRecolhivel>
     </div>
   );
 }

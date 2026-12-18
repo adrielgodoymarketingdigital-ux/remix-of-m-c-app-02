@@ -15,6 +15,7 @@ import { Funcionario } from "@/types/funcionario";
 import { TipoServico } from "@/hooks/useTiposServico";
 import { LocalizacaoOS } from "@/hooks/useLocalizacoesOS";
 import { EtapaCabecalho } from "./EtapaCabecalho";
+import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { CampoLabel } from "./CampoLabel";
 import { AparelhosNasEtapas, AvisoAparelhosNasEtapas, BlocoDispositivoEtapa } from "./BlocoDispositivoEtapa";
 import { FormData } from "./tipos";
@@ -139,6 +140,7 @@ export function EtapaInformacoesServico({
         titulo="Informações do Serviço"
         descricao="Descreva o problema e defina os responsáveis pelo atendimento."
       />
+      <ConteudoSecaoRecolhivel>
 
       <div className="space-y-5">
         {exibicaoAdicionais === "blocos" && dispositivosAdicionais ? (
@@ -439,6 +441,7 @@ export function EtapaInformacoesServico({
           chavePreferencia={chavePreferenciaRetirada}
         />
       </div>
+      </ConteudoSecaoRecolhivel>
     </div>
   );
 }

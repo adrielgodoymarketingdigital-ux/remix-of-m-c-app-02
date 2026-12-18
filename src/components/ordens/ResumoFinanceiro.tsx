@@ -28,6 +28,8 @@ import {
   type EstadoPagamentoDuploOS,
 } from "@/lib/ordemServico/pagamentoDuploTelaOS";
 import { ehFormaCartao } from "@/lib/ordemServico/taxaCartaoSaida";
+import { CabecalhoSecaoRecolhivel, ConteudoSecaoRecolhivel } from "./SecaoRecolhivel";
+import { useSecaoRecolhivel } from "./secaoRecolhivelContexto";
 
 interface Servico {
   id: string;
@@ -109,6 +111,8 @@ export const ResumoFinanceiro = ({
   onPagamentoDuploChange,
   taxaCalculadaSegunda = { percentual: 0, valor: 0 },
 }: ResumoFinanceiroProps) => {
+  // Seção recolhível em volta (OS simplificada); null na OS completa e no resto.
+  const secaoRecolhivel = useSecaoRecolhivel();
   // Serviço com peça repassada entra como mão de obra + custo da peça.
   const totalServicos = servicos.reduce((sum, servico) => sum + valorLinhaServico(servico), 0);
   const totalProdutos = produtos.reduce((sum, produto) => sum + produto.preco_total, 0);
@@ -165,12 +169,28 @@ export const ResumoFinanceiro = ({
 
   return (
     <Card className="p-1.5">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm flex items-center gap-2">
-          <DollarSign className="w-3.5 h-3.5" />
-          Resumo Financeiro
-        </CardTitle>
-      </CardHeader>
+      {secaoRecolhivel ? (
+        // Dentro de uma seção recolhível (OS simplificada): cabeçalho vira o botão Esconder/Mostrar.
+        <CardHeader className="py-1">
+          <CabecalhoSecaoRecolhivel
+            titulo={
+              <>
+                <DollarSign className="w-3.5 h-3.5" />
+                Resumo Financeiro
+              </>
+            }
+            classeTitulo="flex items-center gap-2 text-sm font-semibold leading-none tracking-tight"
+          />
+        </CardHeader>
+      ) : (
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <DollarSign className="w-3.5 h-3.5" />
+            Resumo Financeiro
+          </CardTitle>
+        </CardHeader>
+      )}
+      <ConteudoSecaoRecolhivel>
       <CardContent className="space-y-2.5 pt-0 text-xs">
         {/* Lista de Serviços */}
         {servicos.length > 0 && (
@@ -554,6 +574,7 @@ export const ResumoFinanceiro = ({
           </div>
         )}
       </CardContent>
+      </ConteudoSecaoRecolhivel>
     </Card>
   );
 };

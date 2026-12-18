@@ -3,6 +3,7 @@ import { ResumoFinanceiro } from "../ResumoFinanceiro";
 import { AssinaturaDigital } from "../AssinaturaDigital";
 import { TaxaCartao } from "@/hooks/useTaxasCartao";
 import { EtapaCabecalho } from "./EtapaCabecalho";
+import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { FormData } from "./tipos";
 import { valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import {
@@ -62,6 +63,7 @@ export function EtapaResumoAssinatura({
         titulo="Resumo Financeiro"
         descricao="Confira os valores e colete a assinatura do cliente."
       />
+      <ConteudoSecaoRecolhivel>
 
       <div className={`grid grid-cols-1 gap-5 lg:items-start ${temAssinaturaSaida ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
       <ResumoFinanceiro
@@ -132,6 +134,7 @@ export function EtapaResumoAssinatura({
         />
       )}
       </div>
+      </ConteudoSecaoRecolhivel>
     </div>
   );
 }

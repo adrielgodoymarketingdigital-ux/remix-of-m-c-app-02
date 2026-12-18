@@ -2,6 +2,7 @@ import { ListChecks } from "lucide-react";
 import { ChecklistDispositivo } from "../ChecklistDispositivo";
 import { MarcacaoAvarias } from "../MarcacaoAvarias";
 import { EtapaCabecalho } from "./EtapaCabecalho";
+import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { AparelhosNasEtapas, AvisoAparelhosNasEtapas, BlocoDispositivoEtapa, BlocoDispositivoRecolhivel } from "./BlocoDispositivoEtapa";
 import { FormData } from "./tipos";
 import {
@@ -57,6 +58,7 @@ export function EtapaChecklistAvarias({ formData, setFormData, dispositivosAdici
         titulo="Checklist e Avarias"
         descricao="Registre as condições de entrada e saída do aparelho."
       />
+      <ConteudoSecaoRecolhivel>
 
       {exibicaoAdicionais === "blocos" && dispositivosAdicionais ? (
         <div className="space-y-4">
@@ -119,6 +121,7 @@ export function EtapaChecklistAvarias({ formData, setFormData, dispositivosAdici
           />
         </div>
       )}
+      </ConteudoSecaoRecolhivel>
     </div>
   );
 }
