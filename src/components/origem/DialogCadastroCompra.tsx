@@ -473,6 +473,8 @@ export function DialogCadastroCompra({
       criadosPorIdRef.current = {};
       setCriadosPorId({});
       setUnidadeCopiada(null);
+      // Toda compra nova abre com o termo marcado (desmarcar valia para as próximas, em silêncio).
+      setGerarPDF(true);
     }
   }, [open]);
 
