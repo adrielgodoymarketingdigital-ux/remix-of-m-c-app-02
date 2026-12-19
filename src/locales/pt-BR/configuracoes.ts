@@ -682,6 +682,27 @@ const configuracoes = {
       resumoCarregando: "Carregando dados da OS...",
     },
   },
+  // Fiscal › aviso "sua cidade é atendida?" (fiscal-cidade-verificar, só leitura, produção do emissor).
+  cidadeAtendida: {
+    titulo: "Sua cidade na NFS-e",
+    verificando: "Verificando se sua cidade é atendida...",
+    tentarDeNovo: "Tentar de novo",
+    atendida: {
+      titulo: "Sua cidade é atendida",
+      descricao: "A NFS-e da sua cidade sai pelo Emissor Nacional, que o MecApp já usa.",
+    },
+    naoAtendida: {
+      titulo: "Ainda não atendemos sua cidade",
+      descricao: "A prefeitura da sua cidade usa um sistema próprio de nota, que o MecApp ainda não integra. Estamos ampliando as cidades atendidas.",
+      descricaoNaoIntegrada: "O nosso emissor ainda não tem integração com a prefeitura da sua cidade. Estamos ampliando as cidades atendidas.",
+      descricaoRegime: "Por enquanto a NFS-e do MecApp é só para empresas do Simples Nacional e MEI.",
+    },
+    indisponivel: {
+      titulo: "Não foi possível verificar agora, tente de novo",
+      descricao: "Não conseguimos consultar o emissor neste momento. Isso não quer dizer que sua cidade não é atendida.",
+      descricaoLimite: "Foram muitas verificações seguidas. Aguarde alguns minutos e tente de novo.",
+    },
+  },
 } as const;
 
 export default configuracoes;

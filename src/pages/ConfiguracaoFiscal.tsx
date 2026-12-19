@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFiscais";
+import { AvisoCidadeAtendida } from "@/components/fiscal/AvisoCidadeAtendida";
 import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
 import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
 import { AvisoPerfilCpf } from "@/components/fiscal/AvisoPerfilCpf";
@@ -422,6 +423,13 @@ export default function ConfiguracaoFiscal() {
           </form>
 
           {!bloqueadoFilial && !conectado && <PendenciasConexao pendencias={pendencias} />}
+
+          {/* Só informa se a cidade SALVA é atendida pela NFS-e; não bloqueia nada. */}
+          <AvisoCidadeAtendida
+            codigoIbge={config?.codigo_ibge_municipio}
+            regime={config?.regime_tributario}
+            habilitado={!bloqueadoFilial && !carregandoIdentidade && !carregando}
+          />
 
           <ConexaoEmissor
             config={config}

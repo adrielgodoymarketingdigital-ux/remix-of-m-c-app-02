@@ -671,6 +671,27 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
       resumoCarregando: "Cargando datos de la OS...",
     },
   },
+  // Fiscal › aviso "¿tu ciudad es atendida?" (fiscal-cidade-verificar). Siglas fiscales de Brasil iguales.
+  cidadeAtendida: {
+    titulo: "Tu ciudad en la NFS-e",
+    verificando: "Verificando si tu ciudad es atendida...",
+    tentarDeNovo: "Intentar de nuevo",
+    atendida: {
+      titulo: "Tu ciudad es atendida",
+      descricao: "La NFS-e de tu ciudad se emite por el Emissor Nacional, que MecApp ya usa.",
+    },
+    naoAtendida: {
+      titulo: "Todavía no atendemos tu ciudad",
+      descricao: "La alcaldía de tu ciudad usa un sistema propio de facturas que MecApp todavía no integra. Estamos ampliando las ciudades atendidas.",
+      descricaoNaoIntegrada: "Nuestro emisor todavía no tiene integración con la alcaldía de tu ciudad. Estamos ampliando las ciudades atendidas.",
+      descricaoRegime: "Por ahora la NFS-e de MecApp es solo para empresas del Simples Nacional y MEI.",
+    },
+    indisponivel: {
+      titulo: "No fue posible verificar ahora, intenta de nuevo",
+      descricao: "No pudimos consultar el emisor en este momento. Eso no significa que tu ciudad no sea atendida.",
+      descricaoLimite: "Fueron muchas verificaciones seguidas. Espera unos minutos e intenta de nuevo.",
+    },
+  },
 };
 
 export default configuracoes;
