@@ -1,28 +1,68 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { PainelNfseOS } from "@/components/fiscal/PainelNfseOS";
+import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
+import { supabase } from "@/integrations/supabase/client";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
 import { urlAssinadaNota, useNfseOS } from "@/hooks/useNfse";
-import { fiscalConectado } from "@/lib/fiscal/nfse";
+import {
+  ambienteNfseOS,
+  corpoEmissaoNfse,
+  mascararDocumento,
+  podeConfirmarEmissao,
+  valorMaoDeObraNfse,
+} from "@/lib/fiscal/nfse";
 /**
- * NFS-e da OS (fase 4): só para admin e só com o fiscal conectado em
- * homologação. Emitir pede confirmação (ambiente de TESTE); nada é emitido
- * automaticamente. Mostra o status, o motivo em português e baixa XML/PDF por
- * URL assinada de 60 s.
+ * NFS-e da OS: só para admin e só com o fiscal conectado. Homologação: emitir
+ * pede confirmação (ambiente de TESTE), como antes. Produção (controlada):
+ * "NFS-e REAL", diálogo com resumo e checkbox obrigatório; só então envia
+ * confirmarNotaReal: true (o servidor ainda confere a lista de usuários). Nada é
+ * emitido automaticamente. Baixa XML/PDF por URL assinada de 60 s.
  */
 export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
   const { t } = useTranslation("configuracoes");
   const visivel = useFiscalVisivel();
   const { config } = useConfigFiscal(visivel);
-  const habilitado = visivel && fiscalConectado(config);
+  const ambiente = ambienteNfseOS(config);
+  const habilitado = visivel && ambiente !== null;
   const { nota, carregando, erro, emitir, atualizar } = useNfseOS(ordemId, habilitado);
   const [confirmando, setConfirmando] = useState(false);
+  const [entendeNotaReal, setEntendeNotaReal] = useState(false);
   const [baixando, setBaixando] = useState<"xml" | "pdf" | null>(null);
 
-  if (!habilitado) return null;
+  // Resumo da nota real: só em produção e só com o diálogo aberto. Nada disso vai para log.
+  const resumo = useQuery({
+    queryKey: ["nfse-resumo-real", ordemId],
+    enabled: habilitado && ambiente === "producao" && confirmando,
+    staleTime: 0,
+    queryFn: async (): Promise<ResumoNotaReal> => {
+      const { data, error } = await supabase
+        .from("ordens_servico")
+        .select("numero_os, avarias, cliente:clientes!ordens_servico_cliente_fkey(nome, cpf, cnpj)")
+        .eq("id", ordemId)
+        .maybeSingle();
+      if (error) throw error;
+      const linha = data as { numero_os: string | null; avarias: unknown; cliente: { nome: string | null; cpf: string | null; cnpj: string | null } | null } | null;
+      const cli = linha?.cliente ?? null;
+      return {
+        numeroOs: linha?.numero_os ?? null,
+        cliente: cli?.nome ?? null,
+        documentoMascarado: mascararDocumento(cli?.cnpj) ?? mascararDocumento(cli?.cpf),
+        valor: valorMaoDeObraNfse(linha?.avarias),
+      };
+    },
+  });
+
+  if (!habilitado || !ambiente) return null;
+
+  const abrirConfirmacao = (aberto: boolean) => {
+    // Checkbox sempre começa desmarcado a cada abertura.
+    if (aberto) setEntendeNotaReal(false);
+    setConfirmando(aberto);
+  };
 
   const mostrarErro = (err: unknown) => {
     const e = err instanceof ErroFiscal ? err : null;
@@ -31,9 +71,12 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
   };
 
   const confirmarEmissao = async () => {
+    if (!podeConfirmarEmissao(ambiente, entendeNotaReal)) return;
+    const corpo = corpoEmissaoNfse(ordemId, ambiente, entendeNotaReal);
     setConfirmando(false);
+    setEntendeNotaReal(false);
     try {
-      const r = await emitir.mutateAsync();
+      const r = await emitir.mutateAsync(corpo);
       toast.success(t("nfse.os.enviada"));
       // Uma conferência automática logo depois do envio (polling manual depois disso).
       if (r?.nota?.status === "processando" && r.nota.id) {
@@ -66,7 +109,12 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
       atualizando={atualizar.isPending}
       baixando={baixando}
       confirmando={confirmando}
-      onConfirmando={setConfirmando}
+      onConfirmando={abrirConfirmacao}
+      ambiente={ambiente}
+      resumoReal={resumo.data ?? null}
+      carregandoResumo={resumo.isLoading}
+      entendeNotaReal={entendeNotaReal}
+      onEntendeNotaReal={setEntendeNotaReal}
       onConfirmarEmissao={() => void confirmarEmissao()}
       onAtualizar={() => nota && atualizar.mutate(nota.id, { onError: mostrarErro })}
       onBaixar={(tipo) => void baixar(tipo)}

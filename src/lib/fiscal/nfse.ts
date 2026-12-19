@@ -64,6 +64,68 @@ export function fiscalConectado(c: { spedy_company_id?: string | null; ambiente?
   return !!c?.spedy_company_id && c?.ambiente === "homologacao";
 }
 
+export type AmbienteNfse = "homologacao" | "producao";
+
+/**
+ * Ambiente da NFS-e na tela da OS: null = não mostra a caixa. Homologação como
+ * antes (fiscalConectado); produção só com 'producao' explícito e conectado.
+ * Quem pode emitir de verdade é o servidor (lista FISCAL_PRODUCAO_USER_IDS).
+ */
+export function ambienteNfseOS(c: { spedy_company_id?: string | null; ambiente?: string | null } | null): AmbienteNfse | null {
+  if (fiscalConectado(c)) return "homologacao";
+  if (!!c?.spedy_company_id && c?.ambiente === "producao") return "producao";
+  return null;
+}
+
+/** Botão de confirmar do diálogo: em produção só com o checkbox "Entendo que é uma nota fiscal real". */
+export function podeConfirmarEmissao(ambiente: AmbienteNfse, entendeNotaReal: boolean): boolean {
+  return ambiente === "homologacao" || entendeNotaReal === true;
+}
+
+/** Corpo de fiscal-nfse-emitir: confirmarNotaReal só vai (true) em produção depois do checkbox. */
+export function corpoEmissaoNfse(ordemId: string, ambiente: AmbienteNfse, entendeNotaReal: boolean): Record<string, unknown> {
+  if (ambiente === "producao" && entendeNotaReal === true) return { ordem_servico_id: ordemId, confirmarNotaReal: true };
+  return { ordem_servico_id: ordemId };
+}
+
+/** CPF/CNPJ mascarado para o resumo da nota real (só os dígitos do meio aparecem). */
+export function mascararDocumento(doc: string | null | undefined): string | null {
+  const d = String(doc ?? "").replace(/\D/g, "");
+  if (d.length === 11) return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+  if (d.length === 14) return `**.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-**`;
+  return null;
+}
+
+/**
+ * Valor da NFS-e (só mão de obra) para o resumo. Mesma regra do servidor
+ * (supabase/functions/_shared/fiscal/nfseRegras.ts › maoDeObraDaOS); se mudar
+ * uma, mude a outra. null quando o servidor vai recusar (sem mão de obra, peça
+ * embutida ou desconto). Só informativo: quem decide é o servidor.
+ */
+export function valorMaoDeObraNfse(avarias: unknown): number | null {
+  const a = (avarias && typeof avarias === "object" ? avarias : {}) as {
+    servicos_realizados?: unknown;
+    dados_pagamento?: { desconto?: unknown } | null;
+  };
+  const num = (v: unknown) => {
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const servicos = Array.isArray(a.servicos_realizados) ? (a.servicos_realizados as Record<string, unknown>[]) : [];
+  let total = 0;
+  for (const s of servicos) {
+    if (!s || typeof s !== "object") continue;
+    const temPeca = !!s.peca_id || num(s.peca_valor) > 0;
+    if (temPeca && s.peca_repassada !== true) return null;
+    const valor = num(s.preco);
+    if (valor > 0) total += valor;
+  }
+  const valor = Math.round(total * 100) / 100;
+  if (valor <= 0) return null;
+  if (num(a.dados_pagamento?.desconto) > 0) return null;
+  return valor;
+}
+
 export type StatusNfse = "processando" | "autorizada" | "rejeitada" | "cancelada" | "erro";
 
 export interface NotaNfseOS {

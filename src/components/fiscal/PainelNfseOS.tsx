@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Download, FileText, Loader2, RefreshCw, RotateCcw } from "lucide-react";
+import { AlertTriangle, Download, FileText, Loader2, RefreshCw, RotateCcw } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { acoesNfse, type NotaNfseOS, type StatusNfse } from "@/lib/fiscal/nfse";
+import { Checkbox } from "@/components/ui/checkbox";
+import { acoesNfse, type AmbienteNfse, type NotaNfseOS, podeConfirmarEmissao, type StatusNfse } from "@/lib/fiscal/nfse";
+import { formatCurrency } from "@/lib/formatters";
 
 const COR_STATUS: Record<StatusNfse, string> = {
   processando: "bg-amber-100 text-amber-800",
@@ -34,18 +36,47 @@ export interface PainelNfseOSProps {
   onConfirmarEmissao: () => void;
   onAtualizar: () => void;
   onBaixar: (tipo: "xml" | "pdf") => void;
+  /** Padrão homologação (tela de teste, igual a antes). "producao" = NFS-e REAL. */
+  ambiente?: AmbienteNfse;
+  /** Só produção: resumo do diálogo (documento JÁ mascarado). */
+  resumoReal?: ResumoNotaReal | null;
+  carregandoResumo?: boolean;
+  /** Só produção: checkbox "Entendo que é uma nota fiscal real". */
+  entendeNotaReal?: boolean;
+  onEntendeNotaReal?: (marcado: boolean) => void;
 }
 
-/** Parte visual (sem banco): status, motivo, ações e a confirmação de ambiente de TESTE. */
+export interface ResumoNotaReal {
+  numeroOs: string | null;
+  cliente: string | null;
+  documentoMascarado: string | null;
+  valor: number | null;
+}
+
+/**
+ * Parte visual (sem banco): status, motivo, ações e a confirmação. Homologação:
+ * caixa e diálogo de TESTE (como antes). Produção: "NFS-e REAL" em vermelho e
+ * diálogo forte com resumo e checkbox obrigatório.
+ */
 export function PainelNfseOS(p: PainelNfseOSProps) {
   const { t } = useTranslation("configuracoes");
   const acoes = acoesNfse(p.nota);
   const ocupado = p.emitindo || p.atualizando;
+  const ambiente = p.ambiente ?? "homologacao";
+  const real = ambiente === "producao";
   return (
-    <div className="mt-3 rounded-xl border p-3 space-y-2" data-testid="nfse-os">
+    <div
+      className={real ? "mt-3 rounded-xl border-2 border-red-500 bg-red-50 p-3 space-y-2 dark:bg-red-950/30" : "mt-3 rounded-xl border p-3 space-y-2"}
+      data-testid="nfse-os"
+      data-ambiente={ambiente}
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        <span className="text-sm font-semibold">{t("nfse.os.titulo")}</span>
+        {real
+          ? <AlertTriangle className="h-4 w-4 text-red-600" aria-hidden="true" />
+          : <FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+        {real
+          ? <span className="rounded bg-red-600 px-2 py-0.5 text-sm font-bold uppercase tracking-wide text-white">{t("nfse.os.tituloReal")}</span>
+          : <span className="text-sm font-semibold">{t("nfse.os.titulo")}</span>}
         {p.nota && (
           <Badge className={COR_STATUS[p.nota.status]} variant="secondary" data-status={p.nota.status}>
             {t(`nfse.os.status.${p.nota.status}`)}
@@ -87,6 +118,57 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
         )}
       </div>
 
+      {real
+        ? (
+          <AlertDialog open={p.confirmando} onOpenChange={p.onConfirmando}>
+            <AlertDialogContent className="border-2 border-red-500">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2 text-red-700 dark:text-red-400">
+                  <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                  {t("nfse.os.confirmarTituloReal")}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="font-medium text-red-700 dark:text-red-300">
+                  {t("nfse.os.confirmarTextoReal")}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {p.carregandoResumo
+                ? <p className="text-sm text-muted-foreground">{t("nfse.os.resumoCarregando")}</p>
+                : (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm" data-testid="nfse-resumo-real">
+                    <dt className="text-muted-foreground">{t("nfse.os.resumoOs")}</dt>
+                    <dd className="font-medium">{p.resumoReal?.numeroOs || "—"}</dd>
+                    <dt className="text-muted-foreground">{t("nfse.os.resumoCliente")}</dt>
+                    <dd className="font-medium">{p.resumoReal?.cliente || t("nfse.os.resumoSemCliente")}</dd>
+                    <dt className="text-muted-foreground">{t("nfse.os.resumoDocumento")}</dt>
+                    <dd className="font-medium">{p.resumoReal?.documentoMascarado || t("nfse.os.resumoSemDocumento")}</dd>
+                    <dt className="text-muted-foreground">{t("nfse.os.resumoValor")}</dt>
+                    <dd className="font-semibold">
+                      {p.resumoReal?.valor != null ? formatCurrency(p.resumoReal.valor) : t("nfse.os.resumoValorIndisponivel")}
+                    </dd>
+                  </dl>
+                )}
+              <label className="flex items-start gap-2 rounded-lg border border-red-300 p-3 text-sm font-medium">
+                <Checkbox
+                  checked={p.entendeNotaReal === true}
+                  onCheckedChange={(v) => p.onEntendeNotaReal?.(v === true)}
+                  data-testid="nfse-checkbox-real"
+                />
+                <span>{t("nfse.os.checkboxReal")}</span>
+              </label>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("nfse.os.cancelar")}</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-red-600 text-white hover:bg-red-700"
+                  disabled={!podeConfirmarEmissao(ambiente, p.entendeNotaReal === true)}
+                  onClick={p.onConfirmarEmissao}
+                >
+                  {t("nfse.os.confirmarReal")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )
+        : (
       <AlertDialog open={p.confirmando} onOpenChange={p.onConfirmando}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -99,6 +181,7 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+        )}
     </div>
   );
 }

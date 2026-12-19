@@ -61,9 +61,10 @@ export function useNfseOS(ordemId: string | null | undefined, habilitado: boolea
 
   const recarregar = () => queryClient.invalidateQueries({ queryKey: chave });
 
+  /** corpo: corpoEmissaoNfse (src/lib/fiscal/nfse.ts); sem corpo = homologação ({ ordem_servico_id }). */
   const emitir = useMutation({
-    mutationFn: () =>
-      invocar<{ nota: NotaNfseOS }>("fiscal-nfse-emitir", { ordem_servico_id: ordemId }, "Não foi possível emitir a NFS-e."),
+    mutationFn: (corpo?: Record<string, unknown>) =>
+      invocar<{ nota: NotaNfseOS }>("fiscal-nfse-emitir", corpo ?? { ordem_servico_id: ordemId }, "Não foi possível emitir a NFS-e."),
     onSettled: recarregar,
   });
 
