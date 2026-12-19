@@ -186,9 +186,10 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
     async baixarPdf(chave, notaId): Promise<ArquivoBaixado> {
       return { bytes: (await chamar("GET", `/service-invoices/${id(notaId)}/pdf`, chave, undefined, true)).bytes! };
     },
-    async lerMunicipio(codigoIbge) {
+    async lerMunicipio(codigoIbge, chave) {
       try {
-        const r = await chamar("GET", `/service-invoices/cities/${id(codigoIbge)}/settings`, null);
+        // Sem chave: rota pública, como sempre. Com chave (fiscal-cidade-verificar): vai no X-Api-Key.
+        const r = await chamar("GET", `/service-invoices/cities/${id(codigoIbge)}/settings`, chave ?? null);
         return municipioDoEmissor(r.json, codigoIbge);
       } catch (err) {
         if (err instanceof ErroNfse && err.status === 404) return null;

@@ -1,7 +1,7 @@
 // deno test supabase/functions/_shared/fiscal/spedyNfse.test.ts
 // Adaptador da Spedy para NFS-e com fetch falso (nenhuma chamada de rede).
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { SPEDY_SANDBOX_URL } from "./spedy.ts";
+import { SPEDY_PRODUCAO_URL, SPEDY_SANDBOX_URL } from "./spedy.ts";
 import { configDaEmpresa, criarSpedyNfse, ErroNfse, notaDoEmissor } from "./spedyNfse.ts";
 
 type Chamada = { url: string; method?: string; headers: Record<string, string>; body?: string };
@@ -113,4 +113,14 @@ Deno.test("município: provedores com regimes, método e autenticação", async 
     codigoIbge: "3503307", nome: "Araras", uf: "SP",
     provedores: [{ codigo: "sigissWeb", nome: "Sigiss Web", regimes: ["regimeNormal"], metodoEmissao: "normal", autenticacao: "userName" }],
   });
+});
+
+Deno.test("município em produção com chave: URL de produção e chave no X-Api-Key; sem chave continua sem header", async () => {
+  const f = fetchRoteiro(() => jsonResp({ name: "Araras", state: "SP", providers: [] }));
+  const p = criarSpedyNfse({ fetch: f.fn, ambiente: "producao" });
+  await p.lerMunicipio("3503307", "chave-prod-falsa");
+  assertEquals(f.chamadas[0].url, `${SPEDY_PRODUCAO_URL}/service-invoices/cities/3503307/settings`);
+  assertEquals(f.chamadas[0].headers["X-Api-Key"], "chave-prod-falsa");
+  await p.lerMunicipio("3503307");
+  assertEquals("X-Api-Key" in f.chamadas[1].headers, false);
 });

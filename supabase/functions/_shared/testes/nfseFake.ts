@@ -53,7 +53,7 @@ export function provedorNfseFake(roteiro: {
     buscarPorIntegracao: (chave, id) => (reg("buscarPorIntegracao", chave, id), responder(roteiro.buscar, null)),
     baixarXml: async (chave, id) => (reg("baixarXml", chave, id), { bytes: await responder(roteiro.xml, bytes("<?xml version=\"1.0\"?><NFSe/>")) }),
     baixarPdf: async (chave, id) => (reg("baixarPdf", chave, id), { bytes: await responder(roteiro.pdf, bytes("%PDF-1.4 teste")) }),
-    lerMunicipio: (ibge) => (reg("lerMunicipio", ibge), responder(roteiro.municipio, {
+    lerMunicipio: (ibge, chave) => (chave === undefined ? reg("lerMunicipio", ibge) : reg("lerMunicipio", ibge, chave), responder(roteiro.municipio, {
       codigoIbge: ibge,
       nome: "Cidade Teste",
       uf: "SP",

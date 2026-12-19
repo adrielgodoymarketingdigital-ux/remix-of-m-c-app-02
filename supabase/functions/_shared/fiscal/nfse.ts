@@ -63,8 +63,11 @@ export interface ProvedorNfse {
   buscarPorIntegracao(chaveEmpresa: string, integrationId: string): Promise<NotaServicoEmissor | null>;
   baixarXml(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
   baixarPdf(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
-  /** Endpoint público (sem chave). null quando o município não é integrado (404). */
-  lerMunicipio(codigoIbge: string): Promise<MunicipioNfse | null>;
+  /**
+   * Endpoint público. null quando o município não é integrado (404). Sem chave
+   * (emitir/info) não manda X-Api-Key; com chave (fiscal-cidade-verificar, produção) manda.
+   */
+  lerMunicipio(codigoIbge: string, chave?: string): Promise<MunicipioNfse | null>;
 }
 
 // ---------------------------------------------------------------------------
