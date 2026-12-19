@@ -134,8 +134,10 @@ Deno.test("isolamento, não admin e produção: recusados sem consultar o emisso
   assertEquals(alheia.p.chamadas.length, 0);
   const lojista = await montar(notaProcessando());
   assertEquals((await consultar(lojista.handler, NOTA_ID, "token-lojista")).status, 403);
+  // Loja em produção e nota de homologação: não mistura ambientes (409, sem emissor).
   const prod = await montar(notaProcessando(), {}, { ambiente: "producao" });
-  assertEquals((await consultar(prod.handler)).status, 403);
+  assertEquals((await consultar(prod.handler)).status, 409);
+  assertEquals(prod.p.chamadas.length, 0);
   assertEquals((await consultar(lojista.handler, "nao-e-uuid")).status, 400);
 });
 

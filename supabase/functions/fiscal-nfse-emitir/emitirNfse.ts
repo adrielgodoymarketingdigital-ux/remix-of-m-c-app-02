@@ -1,27 +1,30 @@
-// Fluxo de fiscal-nfse-emitir (fase 4, SÓ homologação). Ordem das guardas:
-//   1. token + admin; corpo { ordem_servico_id }
-//   2. fiscal_config da matriz em homologação
+// Fluxo de fiscal-nfse-emitir (homologação e PRODUÇÃO CONTROLADA). Ordem das guardas:
+//   1. token + admin; corpo { ordem_servico_id, confirmarNotaReal? }
+//   2. fiscal_config da matriz em homologação ou produção. Produção (antes de qualquer
+//      outra coisa): user_id em FISCAL_PRODUCAO_USER_IDS (senão 409 producao_nao_liberada),
+//      corpo com confirmarNotaReal === true (senão 409 confirmacao_nota_real) e os
+//      secrets SPEDY_PROD_* presentes (senão 500). Em produção tudo abaixo usa a URL
+//      e as chaves de produção; em homologação, as do sandbox (comportamento de antes).
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal
 //   4. OS do próprio usuário, não apagada, da matriz (empresa_id null ou = id da matriz ativa do dono)
 //   5. mão de obra > 0 (só serviço; peça fica fora) e descrição não vazia
 //   6. ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
-//   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development (homologação) e
-//      método = annfs (Emissor Nacional); senão bloqueia (login de prefeitura não suportado)
+//   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development
+//      (homologação) ou production (produção), conforme o passo 2, e método = annfs (Emissor Nacional);
+//      senão bloqueia (login de prefeitura não suportado)
 //   8. idempotência: NFS-e ativa da OS -> devolve a existente, sem reenviar
 // Depois: confere a tentativa anterior no emissor (nunca reenviar nota autorizada),
 // grava a linha "processando" ANTES de chamar o emissor e envia com
 // integrationId = id da OS (a Spedy atualiza em vez de duplicar).
 import {
   autenticarAdmin,
-  chaveDaEmpresa,
   comTratamento,
   hojeBrasilia,
   json,
   type Linha,
-  lerMatrizHomologacao,
 } from "../_shared/fiscal/acesso.ts";
 import {
-  AMBIENTE_HOMOLOGACAO,
+  AMBIENTE_EMISSOR_ESPERADO,
   type ConfigNfseEmpresa,
   corpoSemDadosPessoais,
   METODO_EMISSOR_NACIONAL,
@@ -30,8 +33,13 @@ import {
   statusDaNota,
 } from "../_shared/fiscal/nfse.ts";
 import {
+  ambienteDaNota,
+  chaveDaEmpresaNoAmbiente,
   chaveTitularParaLeitura,
   type DependenciasNfse,
+  depsDoAmbiente,
+  exigirLiberacaoProducao,
+  lerMatrizNfse,
   matrizIdDoDono,
   MSG_NFSE_FLUXO as MSG,
   notaPublica,
@@ -79,9 +87,9 @@ export function criarHandler(deps: Dependencias) {
   };
 
   /** Por que o método não é annfs: a consulta do município só escolhe a MENSAGEM, não libera nada. */
-  const mensagemMetodo = async (config: Linha, empresa: ConfigNfseEmpresa): Promise<{ msg: string; portal: boolean }> => {
+  const mensagemMetodo = async (amb: Dependencias, config: Linha, empresa: ConfigNfseEmpresa): Promise<{ msg: string; portal: boolean }> => {
     try {
-      const m = await deps.nfse.lerMunicipio(String(config.codigo_ibge_municipio ?? ""));
+      const m = await amb.nfse.lerMunicipio(String(config.codigo_ibge_municipio ?? ""));
       const regime = REGIME_SPEDY[String(config.regime_tributario)] ?? "";
       const doRegime = (m?.provedores ?? []).filter((p) => p.regimes.includes(regime));
       const p = doRegime.find((x) => x.metodoEmissao === empresa.metodoEmissao) ?? doRegime[0];
@@ -95,12 +103,24 @@ export function criarHandler(deps: Dependencias) {
   return comTratamento("fiscal-nfse-emitir", deps, async (req) => {
     // 1
     const userId = await autenticarAdmin(req, deps);
+    const corpoReq = await req.clone().json().catch(() => null) as Record<string, unknown> | null;
     const osId = await uuidDoCorpo(req, "ordem_servico_id");
     if (!osId) return json({ error: MSG.corpo }, 400);
 
     // 2
-    const config = await lerMatrizHomologacao(deps, userId);
+    const { config, ambiente } = await lerMatrizNfse(deps, userId);
     const configId = String(config.id);
+    if (ambiente === "producao") {
+      await exigirLiberacaoProducao(deps, userId, { ordem_servico_id: osId });
+      if (corpoReq?.confirmarNotaReal !== true) {
+        await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "confirmacao_nota_real", ordem_servico_id: osId });
+        return json({ error: MSG.confirmacaoNotaReal, motivo: "confirmacao_nota_real" }, 409);
+      }
+    }
+    // Homologação: as próprias deps (sandbox). Produção: URL e chaves de produção (ou 500 sem secrets).
+    const amb = await depsDoAmbiente(deps, ambiente, { ordem_servico_id: osId });
+    const ambienteEsperado = AMBIENTE_EMISSOR_ESPERADO[ambiente];
+    const msgAmbienteInesperado = ambiente === "producao" ? MSG.ambienteInesperadoProducao : MSG.ambienteInesperado;
 
     // 3
     const faltando = pendenciasNfse(config, hoje());
@@ -147,22 +167,22 @@ export function criarHandler(deps: Dependencias) {
     }
 
     // 7
-    const chave = await chaveDaEmpresa(deps, config);
-    const chaveLeitura = chaveTitularParaLeitura(deps);
+    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+    const chaveLeitura = chaveTitularParaLeitura(amb);
     let empresa: ConfigNfseEmpresa;
     try {
-      empresa = await deps.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
+      empresa = await amb.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
     } catch (err) {
       if (!(err instanceof ErroProvedor)) throw err;
       log("leitura das configurações falhou", { configId, motivo: err.motivo, status: err.status });
       return json({ error: err.message }, 502);
     }
-    if (empresa.ambiente !== AMBIENTE_HOMOLOGACAO) {
+    if (empresa.ambiente !== ambienteEsperado) {
       await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "ambiente_empresa", ambiente: empresa.ambiente, ordem_servico_id: osId });
-      return json({ error: MSG.ambienteEmpresa, motivo: "ambiente_empresa" }, 409);
+      return json({ error: ambiente === "producao" ? MSG.ambienteEmpresaProducao : MSG.ambienteEmpresa, motivo: "ambiente_empresa" }, 409);
     }
     if (empresa.metodoEmissao !== METODO_EMISSOR_NACIONAL) {
-      const { msg, portal } = await mensagemMetodo(config, empresa);
+      const { msg, portal } = await mensagemMetodo(amb, config, empresa);
       await registrarEvento(deps, null, "nfse.bloqueio", {
         motivo: portal ? "login_prefeitura" : "metodo_emissao",
         metodo: empresa.metodoEmissao,
@@ -171,9 +191,13 @@ export function criarHandler(deps: Dependencias) {
       return json({ error: msg, motivo: portal ? "login_prefeitura" : "metodo_emissao" }, 409);
     }
 
-    // 8
+    // 8 (nota ativa de OUTRO ambiente nunca é devolvida como se fosse deste)
+    const existente = (n: Linha) =>
+      (ambienteDaNota(n) === ambiente)
+        ? json({ nota: notaPublica(n), existente: true })
+        : json({ error: MSG.notaOutroAmbiente, motivo: "nota_outro_ambiente" }, 409);
     const ativa = await notaAtiva(osId);
-    if (ativa) return json({ nota: notaPublica(ativa), existente: true });
+    if (ativa) return existente(ativa);
 
     // Tentativa anterior: se o emissor já autorizou (ou ainda processa), NÃO reenviar.
     const rUlt = await deps.db.from("notas_fiscais").select("*")
@@ -181,10 +205,20 @@ export function criarHandler(deps: Dependencias) {
       .order("tentativa", { ascending: false }).limit(1);
     if (rUlt.error) throw new Error(rUlt.error.message);
     const ultima = ((rUlt.data as Linha[] | null) ?? [])[0] ?? null;
-    if (ultima?.spedy_id) {
+    // Só confere no emissor a tentativa do MESMO ambiente (o id de uma nota de teste não existe na produção).
+    // Em produção, se a última for de teste, confere a última de PRODUÇÃO (nunca duplicar nota real).
+    let conferir: Linha | null = ultima && ambienteDaNota(ultima) === ambiente ? ultima : null;
+    if (!conferir && ultima && ambiente === "producao") {
+      const rProd = await deps.db.from("notas_fiscais").select("*")
+        .eq("origem_id", osId).eq("tipo", "nfse").eq("origem", "os").eq("user_id", userId).eq("ambiente", "producao")
+        .order("tentativa", { ascending: false }).limit(1);
+      if (rProd.error) throw new Error(rProd.error.message);
+      conferir = ((rProd.data as Linha[] | null) ?? [])[0] ?? null;
+    }
+    if (conferir?.spedy_id) {
       let anterior: NotaServicoEmissor;
       try {
-        anterior = await deps.nfse.consultar(chave, String(ultima.spedy_id));
+        anterior = await amb.nfse.consultar(chave, String(conferir.spedy_id));
       } catch (err) {
         if (!(err instanceof ErroProvedor)) throw err;
         log("conferência da tentativa anterior falhou", { configId, motivo: err.motivo, status: err.status });
@@ -193,18 +227,18 @@ export function criarHandler(deps: Dependencias) {
       const st = statusDaNota(anterior.status);
       if (st === "cancelada") return json({ error: MSG_CANCELADA }, 409);
       if (st === "autorizada" || st === "processando") {
-        if (anterior.ambiente !== AMBIENTE_HOMOLOGACAO) return json({ error: MSG.ambienteInesperado }, 409);
+        if (anterior.ambiente !== ambienteEsperado) return json({ error: msgAmbienteInesperado }, 409);
         // Reativa a linha anterior; a consulta (fiscal-nfse-consultar) baixa XML/PDF.
         const up = await deps.db.from("notas_fiscais")
-          .update({ status: "processando", spedy_status: anterior.status, motivo_erro: null }).eq("id", ultima.id);
+          .update({ status: "processando", spedy_status: anterior.status, motivo_erro: null }).eq("id", conferir.id);
         if (up.error) {
           if (up.error.code !== "23505") throw new Error(up.error.message);
           const corrida = await notaAtiva(osId);
-          if (corrida) return json({ nota: notaPublica(corrida), existente: true });
+          if (corrida) return existente(corrida);
           throw new Error(up.error.message);
         }
-        await registrarEvento(deps, String(ultima.id), "nfse.reativada", { spedy_status: anterior.status });
-        return json({ nota: notaPublica({ ...ultima, status: "processando", spedy_status: anterior.status, motivo_erro: null }), existente: true });
+        await registrarEvento(deps, String(conferir.id), "nfse.reativada", { spedy_status: anterior.status });
+        return json({ nota: notaPublica({ ...conferir, status: "processando", spedy_status: anterior.status, motivo_erro: null }), existente: true });
       }
     }
 
@@ -231,7 +265,7 @@ export function criarHandler(deps: Dependencias) {
       origem_id: osId,
       referencia: `nfse-os-${osId}-${tentativa}`,
       status: "processando",
-      ambiente: "homologacao",
+      ambiente,
       tentativa,
       valor_total: mo.valor,
       payload_enviado: corpoSemDadosPessoais(corpo),
@@ -240,7 +274,7 @@ export function criarHandler(deps: Dependencias) {
     if (ins.error) {
       if (ins.error.code !== "23505") throw new Error(ins.error.message);
       const corrida = await notaAtiva(osId);
-      if (corrida) return json({ nota: notaPublica(corrida), existente: true });
+      if (corrida) return existente(corrida);
       throw new Error(ins.error.message);
     }
     const nota = ins.data as Linha;
@@ -249,7 +283,7 @@ export function criarHandler(deps: Dependencias) {
 
     let remota: NotaServicoEmissor;
     try {
-      remota = await deps.nfse.emitir(chave, corpo);
+      remota = await amb.nfse.emitir(chave, corpo);
     } catch (err) {
       const incerto = !(err instanceof ErroProvedor) || err.resultadoIncerto;
       if (incerto) {
@@ -279,12 +313,12 @@ export function criarHandler(deps: Dependencias) {
       ambiente_emissor: remota.ambiente,
       incerto: false,
     };
-    if (remota.ambiente !== AMBIENTE_HOMOLOGACAO) {
-      Object.assign(campos, { status: "erro", motivo_erro: MSG.ambienteInesperado });
+    if (remota.ambiente !== ambienteEsperado) {
+      Object.assign(campos, { status: "erro", motivo_erro: msgAmbienteInesperado });
       await atualizar(notaId, campos);
       await registrarEvento(deps, notaId, "nfse.ambiente_inesperado", { ambiente: remota.ambiente, spedy_status: remota.status });
       log("ambiente inesperado na nota", { configId, notaId, ambiente: remota.ambiente });
-      return json({ error: MSG.ambienteInesperado, nota: notaPublica({ ...nota, ...campos }) }, 502);
+      return json({ error: msgAmbienteInesperado, nota: notaPublica({ ...nota, ...campos }) }, 502);
     }
     const st = statusDaNota(remota.status);
     if (st === "rejeitada" || st === "cancelada" || st === "erro") {

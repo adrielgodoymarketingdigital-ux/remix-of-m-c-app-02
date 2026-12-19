@@ -292,11 +292,12 @@ Deno.test("não admin, sem token e corpo inválido: recusados sem nada gravado",
   assert(LOJISTA);
 });
 
-Deno.test("ambiente de produção no MecApp: bloqueado antes de tudo", async () => {
+Deno.test("ambiente de produção no MecApp sem liberação: bloqueado antes de tudo", async () => {
+  // Produção controlada: sem o acesso de produção (secrets/lista) = 409 producao_nao_liberada.
   const { handler, p } = await montar({ config: { ambiente: "producao" } });
   const r = await emitir(handler);
-  assertEquals(r.status, 403);
-  assert((await r.json()).error.includes("homologação"));
+  assertEquals(r.status, 409);
+  assertEquals((await r.json()).motivo, "producao_nao_liberada");
   assertEquals(p.chamadas.length, 0);
 });
 

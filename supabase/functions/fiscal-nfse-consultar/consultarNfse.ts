@@ -1,21 +1,22 @@
-// Fluxo de fiscal-nfse-consultar (fase 4, SÓ homologação): polling do status de
-// uma NFS-e no emissor (webhook fica para depois).
+// Fluxo de fiscal-nfse-consultar: polling do status de uma NFS-e no emissor
+// (webhook fica para depois). O ambiente é o GRAVADO NA NOTA (notas_fiscais.ambiente):
+// nota de homologação consulta o sandbox; nota de produção consulta a produção
+// (com a trava FISCAL_PRODUCAO_USER_IDS). Nunca mistura: se a configuração da loja
+// estiver em outro ambiente que a nota, não consulta.
 //   - Nota sem spedy_id (envio incerto): procura pelo integrationId (id da OS).
 //     Não achou depois de PRAZO_SEM_RASTRO_MS: o envio não chegou -> "erro", e
 //     "Tentar de novo" reenvia com o MESMO integrationId (a Spedy não duplica).
 //   - Autorizada: grava número/protocolo e guarda XML e PDF no bucket privado.
 //   - Rejeitada: motivo em português na nota; o texto bruto só em notas_fiscais_eventos.
+import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
-  autenticarAdmin,
-  chaveDaEmpresa,
-  comTratamento,
-  json,
-  type Linha,
-  lerMatrizHomologacao,
-} from "../_shared/fiscal/acesso.ts";
-import { AMBIENTE_HOMOLOGACAO, arquivoReal, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
-import {
+  ambienteDaNota,
+  chaveDaEmpresaNoAmbiente,
   type DependenciasNfse,
+  depsDoAmbiente,
+  exigirLiberacaoProducao,
+  lerMatrizNfse,
   MSG_NFSE_FLUXO as MSG,
   notaPublica,
   registrarEvento,
@@ -38,7 +39,7 @@ export function criarHandler(deps: Dependencias) {
     const userId = await autenticarAdmin(req, deps);
     const notaId = await uuidDoCorpo(req, "nota_id");
     if (!notaId) return json({ error: MSG.corpoNota }, 400);
-    const config = await lerMatrizHomologacao(deps, userId);
+    const { config, ambiente: ambienteConfig } = await lerMatrizNfse(deps, userId);
     const configId = String(config.id);
 
     // Isolamento: só nota do próprio usuário.
@@ -47,6 +48,10 @@ export function criarHandler(deps: Dependencias) {
     if (r.error) throw new Error(r.error.message);
     const nota = r.data as Linha | null;
     if (!nota) return json({ error: MSG.notaNaoEncontrada }, 404);
+    const ambiente = ambienteDaNota(nota);
+    if (!ambiente) return json({ error: MSG.ambienteDesconhecido }, 409);
+    // Trava por usuário também na consulta de nota real (antes de qualquer resposta).
+    if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { nota_id: notaId });
     if (FINAIS.includes(String(nota.status))) return json({ nota: notaPublica(nota) });
     if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url) return json({ nota: notaPublica(nota) });
 
@@ -56,12 +61,16 @@ export function criarHandler(deps: Dependencias) {
       Object.assign(nota, campos);
     };
 
-    const chave = await chaveDaEmpresa(deps, config);
+    // A chave sai da configuração da loja: só serve se ela estiver no mesmo ambiente da nota.
+    if (ambiente !== ambienteConfig) return json({ error: MSG.consultaOutroAmbiente, nota: notaPublica(nota) }, 409);
+    const amb = await depsDoAmbiente(deps, ambiente, { nota_id: notaId });
+    const ambienteEsperado = AMBIENTE_EMISSOR_ESPERADO[ambiente];
+    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
     let remota: NotaServicoEmissor | null;
     try {
       remota = nota.spedy_id
-        ? await deps.nfse.consultar(chave, String(nota.spedy_id))
-        : await deps.nfse.buscarPorIntegracao(chave, String(nota.origem_id));
+        ? await amb.nfse.consultar(chave, String(nota.spedy_id))
+        : await amb.nfse.buscarPorIntegracao(chave, String(nota.origem_id));
     } catch (err) {
       if (!(err instanceof ErroProvedor)) throw err;
       log("consulta no emissor falhou", { configId, notaId, motivo: err.motivo, status: err.status });
@@ -78,8 +87,8 @@ export function criarHandler(deps: Dependencias) {
     }
 
     const base: Linha = { spedy_id: remota.id, spedy_status: remota.status, ambiente_emissor: remota.ambiente, incerto: false };
-    if (remota.ambiente !== AMBIENTE_HOMOLOGACAO) {
-      await salvar({ ...base, status: "erro", motivo_erro: MSG.ambienteInesperado });
+    if (remota.ambiente !== ambienteEsperado) {
+      await salvar({ ...base, status: "erro", motivo_erro: ambiente === "producao" ? MSG.ambienteInesperadoProducao : MSG.ambienteInesperado });
       await registrarEvento(deps, notaId, "nfse.ambiente_inesperado", { ambiente: remota.ambiente, spedy_status: remota.status });
       return json({ nota: notaPublica(nota) });
     }
@@ -118,7 +127,7 @@ export function criarHandler(deps: Dependencias) {
       if (nota[coluna]) continue;
       const caminho = `${userId}/${notaId}.${tipo}`;
       try {
-        const baixado = tipo === "xml" ? await deps.nfse.baixarXml(chave, remota.id) : await deps.nfse.baixarPdf(chave, remota.id);
+        const baixado = tipo === "xml" ? await amb.nfse.baixarXml(chave, remota.id) : await amb.nfse.baixarPdf(chave, remota.id);
         const real = arquivoReal(baixado.bytes, tipo);
         if (!real) throw new Error(`arquivo ${tipo} irreconhecível`);
         await deps.armazenamento.gravar(caminho, real, tipo === "xml" ? "application/xml" : "application/pdf");

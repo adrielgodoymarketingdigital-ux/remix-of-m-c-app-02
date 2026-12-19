@@ -1,4 +1,6 @@
-// Adaptador da Spedy para NFS-e (fase 4) — SÓ sandbox (SPEDY_SANDBOX_URL de spedy.ts).
+// Adaptador da Spedy para NFS-e. Ambiente pela opção `ambiente`, sempre explícita:
+// sem ela é o sandbox (SPEDY_SANDBOX_URL); "producao" usa SPEDY_PRODUCAO_URL
+// (urlSpedy em spedy.ts). A chave vem de quem chama, do mesmo ambiente.
 // Endpoints (openapi v1, lido em 2026-12-16):
 //   GET  /companies/{id}/settings                 -> CompanySettingsDto (bloco serviceInvoice)
 //   POST /service-invoices                        -> ServiceInvoiceDto
@@ -14,7 +16,7 @@
 
 import type { ArquivoBaixado, ConfigNfseEmpresa, MunicipioNfse, NotaServicoEmissor, ProvedorNfse } from "./nfse.ts";
 import { ErroProvedor, type MotivoErroProvedor } from "./provedor.ts";
-import { SPEDY_SANDBOX_URL, TEMPO_LIMITE_PADRAO_MS } from "./spedy.ts";
+import { type AmbienteSpedy, TEMPO_LIMITE_PADRAO_MS, urlSpedy } from "./spedy.ts";
 
 /** ErroProvedor com o texto bruto do emissor (só para o evento; nunca exibir). */
 export class ErroNfse extends ErroProvedor {
@@ -109,10 +111,13 @@ export function municipioDoEmissor(corpo: unknown, codigoIbge: string): Municipi
 export interface OpcoesSpedyNfse {
   fetch: typeof fetch;
   tempoLimiteMs?: number;
+  /** Padrão "homologacao" (sandbox). "producao" só quando pedido explicitamente. */
+  ambiente?: AmbienteSpedy;
 }
 
 export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
   const tempo = op.tempoLimiteMs ?? TEMPO_LIMITE_PADRAO_MS;
+  const base = urlSpedy(op.ambiente ?? "homologacao");
 
   async function chamar(metodo: string, caminho: string, chave: string | null, corpo?: string, binario = false): Promise<{ status: number; json: unknown; bytes: Uint8Array | null }> {
     if (chave !== null && !chave) throw erro("nao_configurado", false);
@@ -123,7 +128,7 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
       const headers: Record<string, string> = { Accept: binario ? "*/*" : "application/json" };
       if (chave) headers["X-Api-Key"] = chave;
       if (corpo) headers["Content-Type"] = "application/json";
-      resp = await op.fetch(`${SPEDY_SANDBOX_URL}${caminho}`, { method: metodo, headers, body: corpo, signal: controle.signal });
+      resp = await op.fetch(`${base}${caminho}`, { method: metodo, headers, body: corpo, signal: controle.signal });
     } catch (err) {
       const abortou = controle.signal.aborted || (err instanceof DOMException && err.name === "AbortError");
       throw erro(abortou ? "tempo_esgotado" : "rede", true);

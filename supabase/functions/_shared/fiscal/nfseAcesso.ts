@@ -1,15 +1,43 @@
 // Partes comuns de fiscal-nfse-emitir, fiscal-nfse-consultar e fiscal-nfse-info
 // (fase 4). Estende DependenciasFiscais (acesso.ts) sem alterá-la.
-import { type DependenciasFiscais, json, type Linha, MSG as MSG_ACESSO, RespostaPronta } from "./acesso.ts";
+import {
+  chaveDaEmpresa,
+  type DependenciasFiscais,
+  json,
+  lerSegredo,
+  type Linha,
+  MARCADOR_TITULAR,
+  MSG as MSG_ACESSO,
+  RespostaPronta,
+} from "./acesso.ts";
 import type { ProvedorNfse } from "./nfse.ts";
+import type { AmbienteSpedy } from "./spedy.ts";
 
 export interface Armazenamento {
   /** Grava no bucket privado notas-fiscais (service role). Sobrescreve se já existir. */
   gravar(caminho: string, bytes: Uint8Array, tipo: "application/xml" | "application/pdf"): Promise<void>;
 }
 
-export type DependenciasNfse = DependenciasFiscais & {
+/**
+ * Acesso à PRODUÇÃO da Spedy (só fiscal-nfse-emitir e fiscal-nfse-consultar).
+ * Nada daqui é usado por homologação. Valores vêm de secrets; nunca logar.
+ */
+export interface AcessoProducaoNfse {
+  /** Provedor criado com ambiente "producao" (SPEDY_PRODUCAO_URL). */
   nfse: ProvedorNfse;
+  /** Secret SPEDY_PROD_API_KEY (chave da empresa titular em produção); "" se ausente. */
+  chaveTitular: () => string;
+  /** Secret SPEDY_PROD_TITULAR_ID (id da titular em produção); "" se ausente. */
+  titularId: () => string;
+  /** Secret FISCAL_PRODUCAO_USER_IDS (user_ids separados por vírgula); "" se ausente. */
+  usuariosLiberados: () => string;
+}
+
+export type DependenciasNfse = DependenciasFiscais & {
+  /** Provedor de HOMOLOGAÇÃO (sandbox). chaveTitular/titularId de DependenciasFiscais são do sandbox. */
+  nfse: ProvedorNfse;
+  /** Ausente = produção bloqueada (falha fechada). */
+  producao?: AcessoProducaoNfse;
   armazenamento: Armazenamento;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
@@ -31,10 +59,22 @@ export const MSG_NFSE_FLUXO = {
   descricaoVazia: "A descrição do serviço não pode ficar vazia.",
   issRetido: "Esta nota pode ter ISS retido. Confirme com seu contador antes de emitir.",
   ambienteEmpresa: "O ambiente desta empresa no emissor não está em homologação. Ajuste no painel do emissor.",
+  ambienteEmpresaProducao: "O ambiente desta empresa no emissor não está em produção. Ajuste no painel do emissor.",
   portal: "Este município exige login da prefeitura. Ainda não suportado.",
   soNacional: "Nesta fase a NFS-e só é emitida pelo Emissor Nacional. Ajuste o método de emissão no painel do emissor.",
   ambienteInesperado:
     "Ambiente inesperado: o emissor devolveu a nota fora da homologação. Ela não vale como teste; confira o painel do emissor.",
+  ambienteInesperadoProducao:
+    "Ambiente inesperado: o emissor devolveu a nota fora da produção. Confira o painel do emissor antes de tentar de novo.",
+  ambienteDesconhecido: "O ambiente fiscal da loja não é reconhecido. Fale com o suporte.",
+  producaoNaoLiberada: "A emissão de nota fiscal real não está liberada para esta conta.",
+  confirmacaoNotaReal: "Confirme que entende que esta é uma nota fiscal real antes de emitir.",
+  producaoNaoConfigurada: "A emissão de nota fiscal real não está configurada no servidor. Fale com o suporte.",
+  producaoSoTitular: "Em produção, a loja precisa estar ligada à empresa titular do emissor. Fale com o suporte.",
+  notaOutroAmbiente:
+    "Esta OS já tem uma NFS-e ativa em outro ambiente (teste ou real). Não é possível emitir outra para a mesma OS.",
+  consultaOutroAmbiente:
+    "Esta nota foi emitida em outro ambiente (teste ou real) e não pode ser atualizada com a configuração atual da loja.",
   incerto: "O emissor não respondeu a tempo. A nota ficou em conferência: clique em Atualizar status em alguns minutos.",
   conferirAntes: "Não foi possível conferir a tentativa anterior no emissor. Tente de novo em instantes.",
   arquivosPendentes: "Nota autorizada, mas o XML/PDF ainda não foi guardado. Clique em Atualizar status.",
@@ -121,4 +161,87 @@ export async function matrizIdDoDono(deps: DependenciasFiscais, donoId: string):
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Ambiente (homologação x produção controlada)
+// ---------------------------------------------------------------------------
+
+/**
+ * fiscal_config da matriz para as funções de NFS-e (emitir/consultar): aceita
+ * 'homologacao' e 'producao'. As demais funções fiscais continuam com
+ * lerMatrizHomologacao (acesso.ts), que recusa produção.
+ */
+export async function lerMatrizNfse(deps: DependenciasFiscais, userId: string): Promise<{ config: Linha; ambiente: AmbienteSpedy }> {
+  const r = await deps.db.from("fiscal_config").select("*").eq("user_id", userId).is("empresa_id", null).maybeSingle();
+  if (r.error) throw new Error(r.error.message);
+  if (!r.data) throw new RespostaPronta(json({ error: MSG_ACESSO.semConfig }, 400));
+  const ambiente = (r.data as Linha).ambiente;
+  if (ambiente === "homologacao" || ambiente === "producao") return { config: r.data as Linha, ambiente };
+  throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.ambienteDesconhecido }, 403));
+}
+
+/**
+ * Ambiente gravado na nota. Só 'producao' explícito é produção; 'homologacao'
+ * (ou ausente, como nas linhas antigas de teste) é homologação. Outro valor: null.
+ */
+export function ambienteDaNota(nota: Linha): AmbienteSpedy | null {
+  const a = nota.ambiente;
+  if (a === "producao") return "producao";
+  if (a === "homologacao" || a === undefined || a === null) return "homologacao";
+  return null;
+}
+
+/** FISCAL_PRODUCAO_USER_IDS: lista separada por vírgula, espaços nas pontas ignorados, comparação exata. */
+export function usuarioLiberadoProducao(lista: string | null | undefined, userId: string): boolean {
+  if (!userId) return false;
+  return String(lista ?? "").split(",").map((x) => x.trim()).filter(Boolean).includes(userId);
+}
+
+/**
+ * Trava por usuário da produção. Secret ausente/vazio ou usuário fora da lista:
+ * registra o bloqueio e responde 409 "producao_nao_liberada". Nada é chamado no emissor.
+ */
+export async function exigirLiberacaoProducao(deps: DependenciasNfse, userId: string, contexto: Record<string, unknown>): Promise<void> {
+  if (deps.producao && usuarioLiberadoProducao(deps.producao.usuariosLiberados(), userId)) return;
+  await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "producao_nao_liberada", ...contexto });
+  throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoLiberada, motivo: "producao_nao_liberada" }, 409));
+}
+
+/**
+ * Dependências do ambiente pedido. Homologação: as próprias deps (sandbox, nada
+ * muda). Produção: provedor, chave e id da titular de PRODUÇÃO no lugar dos do
+ * sandbox; qualquer secret de produção ausente/vazio = 500 sem chamar o emissor.
+ * Chame exigirLiberacaoProducao antes.
+ */
+export async function depsDoAmbiente(
+  deps: DependenciasNfse,
+  ambiente: AmbienteSpedy,
+  contexto: Record<string, unknown>,
+): Promise<DependenciasNfse> {
+  if (ambiente === "homologacao") return deps;
+  const p = deps.producao;
+  if (!p || !p.chaveTitular().trim() || !p.titularId().trim()) {
+    await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "producao_nao_configurada", ...contexto });
+    (deps.log ?? (() => {}))("produção sem secrets configurados", contexto);
+    throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoConfigurada, motivo: "producao_nao_configurada" }, 500));
+  }
+  return { ...deps, nfse: p.nfse, chaveTitular: p.chaveTitular, titularId: p.titularId };
+}
+
+/**
+ * Chave da empresa no ambiente. Em produção só o modo titular vale (a loja do
+ * dono, ligada à titular de produção pelo marcador): uma chave cifrada guardada
+ * é de uma empresa do sandbox e nunca vai para a URL de produção.
+ * `depsAmb` deve vir de depsDoAmbiente.
+ */
+export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasNfse, config: Linha, ambiente: AmbienteSpedy): Promise<string> {
+  if (ambiente === "producao") {
+    if (!config.spedy_company_id) throw new RespostaPronta(json({ error: MSG_ACESSO.naoConectado }, 409));
+    const segredo = await lerSegredo(depsAmb, String(config.id));
+    if (segredo?.api_key_cifrada !== MARCADOR_TITULAR) {
+      throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoSoTitular, motivo: "producao_so_titular" }, 409));
+    }
+  }
+  return await chaveDaEmpresa(depsAmb, config);
 }

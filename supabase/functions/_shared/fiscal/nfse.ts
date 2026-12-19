@@ -71,8 +71,16 @@ export interface ProvedorNfse {
 // Regras de ambiente e método de emissão
 // ---------------------------------------------------------------------------
 
-/** Único ambiente aceito nesta fase (settings e nota). "simulation" e "production" são recusados. */
+/** environmentType da Spedy para homologação (settings e nota). "simulation" é sempre recusado. */
 export const AMBIENTE_HOMOLOGACAO = "development";
+/** environmentType da Spedy para produção real. Só aceito quando fiscal_config.ambiente = 'producao'. */
+export const AMBIENTE_PRODUCAO = "production";
+
+/** environmentType esperado do emissor para cada ambiente do MecApp. */
+export const AMBIENTE_EMISSOR_ESPERADO = {
+  homologacao: AMBIENTE_HOMOLOGACAO,
+  producao: AMBIENTE_PRODUCAO,
+} as const;
 /** Único método de emissão aceito nesta fase. */
 export const METODO_EMISSOR_NACIONAL = "annfs";
 

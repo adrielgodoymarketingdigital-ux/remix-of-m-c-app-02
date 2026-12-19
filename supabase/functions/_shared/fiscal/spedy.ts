@@ -1,5 +1,9 @@
-// Adaptador da Spedy (https://docs.spedy.com.br) — SÓ homologação (sandbox) nesta fase.
-// A URL de produção não existe neste código de propósito.
+// Adaptador da Spedy (https://docs.spedy.com.br) para EMPRESA e CERTIFICADO — SÓ
+// homologação (sandbox). criarSpedy usa sempre SPEDY_SANDBOX_URL: criar empresa,
+// enviar certificado, ler status e vincular titular nunca falam com produção.
+// A URL de produção (SPEDY_PRODUCAO_URL) só é usada pelo adaptador de NFS-e
+// (spedyNfse.ts) quando o ambiente "producao" é pedido EXPLICITAMENTE
+// (urlSpedy("producao")); o padrão é sempre o sandbox.
 //
 // Regras da Spedy (documentação lida em 2026-12-16):
 //   - Header X-Api-Key. A chave da empresa TITULAR é a única que gerencia /v1/companies;
@@ -35,6 +39,21 @@ import {
 } from "./provedor.ts";
 
 export const SPEDY_SANDBOX_URL = "https://sandbox-api.spedy.com.br/v1";
+/** Produção real (notas com valor fiscal). Só via urlSpedy("producao"), nunca por inferência. */
+export const SPEDY_PRODUCAO_URL = "https://api.spedy.com.br/v1";
+
+/** Ambiente da Spedy, com os mesmos nomes de fiscal_config.ambiente / notas_fiscais.ambiente. */
+export type AmbienteSpedy = "homologacao" | "producao";
+
+/**
+ * URL base pelo ambiente informado. Sem ambiente = sandbox. Produção só com o
+ * texto exato "producao"; qualquer outro valor lança (falha fechada, sem chamar ninguém).
+ */
+export function urlSpedy(ambiente: AmbienteSpedy = "homologacao"): string {
+  if (ambiente === "homologacao") return SPEDY_SANDBOX_URL;
+  if (ambiente === "producao") return SPEDY_PRODUCAO_URL;
+  throw new Error("ambiente do emissor desconhecido");
+}
 export const TEMPO_LIMITE_PADRAO_MS = 20_000;
 
 /**

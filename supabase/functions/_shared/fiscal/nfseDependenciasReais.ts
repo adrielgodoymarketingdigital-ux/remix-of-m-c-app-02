@@ -4,6 +4,14 @@
 // Secrets: os mesmos da etapa 3. SPEDY_SANDBOX_API_KEY (chave TITULAR, via
 // chaveTitular) lê GET /companies/{id}/settings; FISCAL_CIPHER_KEY abre a chave
 // da empresa, usada na emissão e na consulta da nota.
+//
+// Produção controlada: SÓ quando quem chama pede { producao: true } (apenas
+// fiscal-nfse-emitir e fiscal-nfse-consultar). Secrets (nomes exatos; valores nunca
+// no código nem no log):
+//   SPEDY_PROD_API_KEY        chave da empresa TITULAR na produção da Spedy
+//   SPEDY_PROD_TITULAR_ID     id dessa empresa na produção
+//   FISCAL_PRODUCAO_USER_IDS  user_ids liberados, separados por vírgula
+// Ausente/vazio = produção bloqueada (as travas ficam em nfseAcesso.ts).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { dependenciasReais } from "./dependenciasReais.ts";
 import type { DependenciasNfse } from "./nfseAcesso.ts";
@@ -11,14 +19,22 @@ import { criarSpedyNfse } from "./spedyNfse.ts";
 
 export const BUCKET_NOTAS = "notas-fiscais";
 
-export function dependenciasNfseReais(nome: string): DependenciasNfse {
+export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean } = {}): DependenciasNfse {
   const base = dependenciasReais(nome);
   const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
     auth: { persistSession: false },
   });
   return {
     ...base,
-    nfse: criarSpedyNfse({ fetch: (...a) => fetch(...a) }),
+    nfse: criarSpedyNfse({ fetch: (...a) => fetch(...a), ambiente: "homologacao" }),
+    producao: opcoes.producao
+      ? {
+        nfse: criarSpedyNfse({ fetch: (...a) => fetch(...a), ambiente: "producao" }),
+        chaveTitular: () => Deno.env.get("SPEDY_PROD_API_KEY") ?? "",
+        titularId: () => Deno.env.get("SPEDY_PROD_TITULAR_ID") ?? "",
+        usuariosLiberados: () => Deno.env.get("FISCAL_PRODUCAO_USER_IDS") ?? "",
+      }
+      : undefined,
     armazenamento: {
       gravar: async (caminho, bytes, tipo) => {
         const { error } = await supabase.storage.from(BUCKET_NOTAS).upload(caminho, bytes, { contentType: tipo, upsert: true });
