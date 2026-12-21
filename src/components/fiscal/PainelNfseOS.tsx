@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { acoesNfse, type AmbienteNfse, type NotaNfseOS, podeConfirmarEmissao, type StatusNfse } from "@/lib/fiscal/nfse";
+import type { AvisoReformaNfse } from "@/lib/fiscal/reformaTributaria";
 import { formatCurrency } from "@/lib/formatters";
 
 const COR_STATUS: Record<StatusNfse, string> = {
@@ -44,6 +45,8 @@ export interface PainelNfseOSProps {
   /** Só produção: checkbox "Entendo que é uma nota fiscal real". */
   entendeNotaReal?: boolean;
   onEntendeNotaReal?: (marcado: boolean) => void;
+  /** Reforma tributária (avisosReformaNfseOS): só informam; quem bloqueia é o servidor. */
+  avisos?: AvisoReformaNfse[];
 }
 
 export interface ResumoNotaReal {
@@ -89,6 +92,16 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
 
       {p.erroCarregar && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
       {p.nota?.motivo_erro && <p className="text-sm text-muted-foreground" data-testid="nfse-os-motivo">{p.nota.motivo_erro}</p>}
+      {(acoes.emitir || acoes.tentarDeNovo) && (p.avisos ?? []).map((aviso) => (
+        <p
+          key={aviso}
+          className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+          data-testid={`nfse-os-aviso-${aviso}`}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t(`nfse.os.avisos.${aviso}`)}</span>
+        </p>
+      ))}
 
       <div className="flex flex-wrap gap-2">
         {(acoes.emitir || acoes.tentarDeNovo) && (

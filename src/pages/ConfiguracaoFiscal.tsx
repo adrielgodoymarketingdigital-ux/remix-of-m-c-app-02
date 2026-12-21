@@ -63,6 +63,7 @@ const FORM_VAZIO: CamposForm = {
   nfse_item_lista_servico: "",
   nfse_aliquota_simples: "",
   nfse_revisado_contador: false,
+  nfse_atividade_simples: "",
 };
 
 const formDaConfig = (c: ConfigFiscal | null): CamposForm => ({
@@ -78,6 +79,7 @@ const formDaConfig = (c: ConfigFiscal | null): CamposForm => ({
   nfse_item_lista_servico: c?.nfse_item_lista_servico ?? "",
   nfse_aliquota_simples: c?.nfse_aliquota_simples == null ? "" : String(c.nfse_aliquota_simples).replace(".", ","),
   nfse_revisado_contador: c?.nfse_revisado_contador === true,
+  nfse_atividade_simples: c?.nfse_atividade_simples ?? "",
 });
 
 /** Texto vazio vira null; a Edge Function valida e normaliza o resto. */
@@ -96,6 +98,7 @@ const paraEnvio = (f: CamposForm): DadosConfigFiscal => {
     nfse_item_lista_servico: n(f.nfse_item_lista_servico),
     nfse_aliquota_simples: n(f.nfse_aliquota_simples),
     nfse_revisado_contador: f.nfse_revisado_contador,
+    nfse_atividade_simples: n(f.nfse_atividade_simples),
   };
 };
 

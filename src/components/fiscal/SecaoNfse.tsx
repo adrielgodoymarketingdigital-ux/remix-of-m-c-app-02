@@ -6,8 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { InfoNfse } from "@/hooks/useNfse";
 import { type CamposChecklistNfse, checklistNfse, erroCodigoNfse } from "@/lib/fiscal/nfse";
+import { ATIVIDADES_SIMPLES_NFSE, regimeMeEpp } from "@/lib/fiscal/reformaTributaria";
 
 export interface CamposNfseForm {
   nfse_codigo_tributacao_nacional: string;
@@ -16,7 +18,11 @@ export interface CamposNfseForm {
   nfse_item_lista_servico: string;
   nfse_aliquota_simples: string;
   nfse_revisado_contador: boolean;
+  /** "" = não informada. Um de ATIVIDADES_SIMPLES_NFSE. */
+  nfse_atividade_simples: string;
 }
+
+const SEM_ATIVIDADE = "__sem_atividade__";
 
 export interface SecaoNfseProps {
   form: CamposNfseForm;
@@ -31,7 +37,7 @@ export interface SecaoNfseProps {
   info: { dados: InfoNfse | null; consultando: boolean; erro: string | null; onConsultar: () => void };
 }
 
-const CAMPOS_TEXTO: { campo: keyof Omit<CamposNfseForm, "nfse_revisado_contador" | "nfse_aliquota_simples">; rotulo: string; ajuda: string }[] = [
+const CAMPOS_TEXTO: { campo: keyof Omit<CamposNfseForm, "nfse_revisado_contador" | "nfse_aliquota_simples" | "nfse_atividade_simples">; rotulo: string; ajuda: string }[] = [
   { campo: "nfse_codigo_tributacao_nacional", rotulo: "codigoTributacao", ajuda: "codigoTributacaoAjuda" },
   { campo: "nfse_codigo_servico_municipal", rotulo: "codigoMunicipal", ajuda: "codigoMunicipalAjuda" },
   { campo: "nfse_codigo_nbs", rotulo: "nbs", ajuda: "nbsAjuda" },
@@ -102,6 +108,29 @@ export function SecaoNfse(p: SecaoNfseProps) {
               {t("nfse.aliquotaAjuda")}
             </p>
           </div>
+          {/* Reforma tributária: só ME/EPP (Simples Nacional). Sem valor sugerido: decisão do contador. */}
+          {regimeMeEpp(p.regime) && (
+            <div className="space-y-1.5 sm:col-span-2" data-testid="campo-atividade-simples">
+              <Label htmlFor="fiscal-nfse_atividade_simples">{t("nfse.atividadeSimples")}</Label>
+              <Select
+                value={p.form.nfse_atividade_simples || SEM_ATIVIDADE}
+                disabled={p.desabilitado}
+                onValueChange={(v) => p.onAlterar("nfse_atividade_simples", v === SEM_ATIVIDADE ? "" : v)}
+              >
+                <SelectTrigger id="fiscal-nfse_atividade_simples"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SEM_ATIVIDADE}>{t("nfse.atividadeSimplesNaoInformada")}</SelectItem>
+                  {ATIVIDADES_SIMPLES_NFSE.map((a) => (
+                    <SelectItem key={a} value={a}>{t(`nfse.atividadesSimples.${a}`)} ({a})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium">{t("nfse.atividadeSimplesObrigatoria")} </span>
+                {t("nfse.atividadeSimplesAjuda")}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex items-start gap-3 rounded-lg border p-3">

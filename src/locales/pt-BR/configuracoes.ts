@@ -607,6 +607,21 @@ const configuracoes = {
     aliquota: "Alíquota do Simples Nacional sobre serviços (%)",
     aliquotaAjuda: "Confirme com seu contador; revise quando o faturamento mudar de faixa.",
     aliquotaObrigatoria: "Obrigatória no Simples Nacional.",
+    atividadeSimples: "Atividade do Simples Nacional (NFS-e)",
+    atividadeSimplesNaoInformada: "Não informada",
+    atividadeSimplesObrigatoria: "Obrigatória para ME/EPP a partir de 25/12/2026; sem ela a nota não é emitida.",
+    atividadeSimplesAjuda: "Escolha com seu contador. O MecApp não sugere nenhuma opção.",
+    atividadesSimples: {
+      servicesAnnexIII: "Serviços do Anexo III",
+      accountingServicesWithFixedIss: "Serviços contábeis com ISS fixo",
+      servicesSubjectToFactorR: "Serviços sujeitos ao Fator R",
+      municipalPassengerTransport: "Transporte municipal de passageiros",
+      movableGoodsRentalAndServicesWithoutIss: "Locação de bens móveis e serviços sem ISS",
+      civilConstructionAnnexIII: "Construção civil (Anexo III)",
+      civilConstructionAnnexIV: "Construção civil (Anexo IV)",
+      servicesAnnexIV: "Serviços do Anexo IV",
+      nonTaxedOperations: "Operações não tributadas",
+    },
     revisado: "O contador revisou estes dados da NFS-e",
     checklistTitulo: "Para emitir",
     checklist: {
@@ -614,6 +629,7 @@ const configuracoes = {
       certificado: "Certificado digital válido",
       codigos: "Código de tributação nacional com 6 dígitos",
       aliquota: "Alíquota do Simples Nacional informada",
+      atividade: "Atividade do Simples Nacional escolhida",
       revisado: "Contador revisou",
     },
     avisoSalvar: "A lista acima considera o que já está salvo.",
@@ -680,6 +696,11 @@ const configuracoes = {
       resumoSemDocumento: "Sem CPF/CNPJ",
       resumoValorIndisponivel: "Será conferido pelo servidor",
       resumoCarregando: "Carregando dados da OS...",
+      // Reforma tributária: só a partir das datas de corte; quem bloqueia é o servidor.
+      avisos: {
+        atividadeSimples: "Configure a atividade do Simples Nacional da sua loja (tela Fiscal) para emitir a NFS-e.",
+        tomadorObrigatorio: "Cadastre o CPF ou CNPJ do cliente para emitir a NFS-e. Desde 01/01/2027 a nota exige o tomador.",
+      },
     },
   },
   // Fiscal › aviso "sua cidade é atendida?" (fiscal-cidade-verificar, só leitura, produção do emissor).

@@ -20,6 +20,8 @@ export interface DadosConfigFiscal {
   /** Texto do campo (aceita vírgula); a Edge Function valida e grava numérico. */
   nfse_aliquota_simples: string | null;
   nfse_revisado_contador: boolean;
+  /** Um dos ATIVIDADES_SIMPLES_NFSE (src/lib/fiscal/reformaTributaria.ts) ou null. */
+  nfse_atividade_simples: string | null;
 }
 
 /** Lê { error, faltando } do corpo JSON de uma resposta não-2xx de Edge Function fiscal. */

@@ -33,6 +33,7 @@ const FORM: CamposNfseForm = {
   nfse_item_lista_servico: "",
   nfse_aliquota_simples: "",
   nfse_revisado_contador: false,
+  nfse_atividade_simples: "",
 };
 const SALVA = {
   spedy_company_id: "emp-falsa-1", certificado_status: "valido", certificado_validade: "2027-03-09",
@@ -191,4 +192,49 @@ test("Regras do navegador: checklist, conexão e ações", () => {
   assert.equal(fiscalConectado(null), false);
   assert.deepEqual(acoesNfse({ ...NOTA, status: "erro" }), { emitir: false, atualizar: false, tentarDeNovo: true, baixar: false });
   assert.deepEqual(acoesNfse({ ...NOTA, status: "cancelada" }), { emitir: false, atualizar: false, tentarDeNovo: false, baixar: false });
+});
+
+// ---------------------------------------------------------------------------
+// Reforma tributária: seletor da atividade do Simples e avisos da OS
+// ---------------------------------------------------------------------------
+
+test("Seção NFS-e (reforma): atividade do Simples só no Simples Nacional, sem opção pré-escolhida", () => {
+  const sn = secao({ regime: "simples_nacional" });
+  assert.match(sn, /data-testid="campo-atividade-simples"/);
+  assert.match(sn, /Atividade do Simples Nacional \(NFS-e\)/);
+  assert.match(sn, /Escolha com seu contador\. O MecApp não sugere nenhuma opção/);
+  assert.match(sn, /Obrigatória para ME\/EPP a partir de 25\/12\/2026/);
+  // Nenhuma atividade vem marcada. (O Radix Select não desenha o texto do item escolhido
+  // no render sem navegador; o "Não informada" do gatilho só aparece no navegador.)
+  assert.doesNotMatch(sn, /Serviços do Anexo III/);
+  for (const regime of ["mei", "lucro_presumido", ""]) {
+    assert.doesNotMatch(secao({ regime }), /campo-atividade-simples/, regime);
+  }
+});
+
+test("Seção NFS-e (reforma): checklist do Simples ganha o item da atividade", () => {
+  const sem = secao({ salva: SALVA });
+  assert.match(sem, /Atividade do Simples Nacional escolhida/);
+  assert.equal((sem.match(/data-ok="false"/g) ?? []).length, 1);
+  const com = secao({ salva: { ...SALVA, nfse_atividade_simples: "servicesAnnexIII" } });
+  assert.equal((com.match(/data-ok="true"/g) ?? []).length, 6);
+});
+
+test("Painel da OS (reforma): avisos de atividade e tomador aparecem com Emitir/Tentar de novo", () => {
+  const html = painel({ avisos: ["atividadeSimples", "tomadorObrigatorio"] });
+  assert.match(html, /data-testid="nfse-os-aviso-atividadeSimples"/);
+  assert.match(html, /Configure a atividade do Simples Nacional da sua loja/);
+  assert.match(html, /data-testid="nfse-os-aviso-tomadorObrigatorio"/);
+  assert.match(html, /Cadastre o CPF ou CNPJ do cliente para emitir a NFS-e/);
+  // O botão continua ligado: quem bloqueia é o servidor (relógio do aparelho pode estar errado).
+  assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>[^<]*<svg[^>]*>.*?Emitir NFS-e/);
+  const rejeitada = painel({ nota: { ...NOTA, status: "rejeitada" }, avisos: ["tomadorObrigatorio"] });
+  assert.match(rejeitada, /nfse-os-aviso-tomadorObrigatorio/);
+});
+
+test("Painel da OS (reforma): sem avisos nada aparece; nota autorizada ou processando não mostra aviso", () => {
+  assert.doesNotMatch(painel({}), /nfse-os-aviso-/);
+  assert.doesNotMatch(painel({ avisos: [] }), /nfse-os-aviso-/);
+  assert.doesNotMatch(painel({ nota: NOTA, avisos: ["tomadorObrigatorio"] }), /nfse-os-aviso-/);
+  assert.doesNotMatch(painel({ nota: { ...NOTA, status: "autorizada" }, avisos: ["tomadorObrigatorio"] }), /nfse-os-aviso-/);
 });

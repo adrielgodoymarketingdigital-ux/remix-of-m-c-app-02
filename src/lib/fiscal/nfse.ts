@@ -4,6 +4,7 @@
  * nfseRegras.ts › pendenciasNfse); esta cópia só desenha a lista. Se mudar uma,
  * mude a outra.
  */
+import { atividadeSimplesValida, regimeMeEpp } from "./reformaTributaria.ts";
 
 export interface CamposChecklistNfse {
   spedy_company_id?: string | null;
@@ -13,6 +14,7 @@ export interface CamposChecklistNfse {
   nfse_codigo_tributacao_nacional?: string | null;
   nfse_aliquota_simples?: number | string | null;
   nfse_revisado_contador?: boolean | null;
+  nfse_atividade_simples?: string | null;
 }
 
 /**
@@ -44,9 +46,14 @@ export function erroCodigosNfse(f: { nfse_codigo_tributacao_nacional: string; nf
     ?? erroCodigoNfse("nfse_codigo_servico_municipal", f.nfse_codigo_servico_municipal);
 }
 
-export type ItemChecklistNfse = "conexao" | "certificado" | "codigos" | "aliquota" | "revisado";
+export type ItemChecklistNfse = "conexao" | "certificado" | "codigos" | "aliquota" | "atividade" | "revisado";
 
-/** Itens do checklist com ok/pendente. "aliquota" só aparece no Simples Nacional. hoje = YYYY-MM-DD. */
+/**
+ * Itens do checklist com ok/pendente. "aliquota" e "atividade" só aparecem no
+ * Simples Nacional (ME/EPP). A atividade é exigida pelo servidor a partir de
+ * 25/12/2026 (reformaTributaria.ts); o item aparece antes para a loja se preparar.
+ * hoje = YYYY-MM-DD.
+ */
 export function checklistNfse(c: CamposChecklistNfse | null, hoje: string): { item: ItemChecklistNfse; ok: boolean }[] {
   const validade = c?.certificado_validade ?? "";
   const itens: { item: ItemChecklistNfse; ok: boolean }[] = [
@@ -55,6 +62,7 @@ export function checklistNfse(c: CamposChecklistNfse | null, hoje: string): { it
     { item: "codigos", ok: codigoTributacaoValido(c?.nfse_codigo_tributacao_nacional) },
   ];
   if (c?.regime_tributario === "simples_nacional") itens.push({ item: "aliquota", ok: Number(c?.nfse_aliquota_simples) > 0 });
+  if (regimeMeEpp(c?.regime_tributario)) itens.push({ item: "atividade", ok: atividadeSimplesValida(c?.nfse_atividade_simples) });
   itens.push({ item: "revisado", ok: c?.nfse_revisado_contador === true });
   return itens;
 }

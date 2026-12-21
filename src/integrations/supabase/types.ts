@@ -2292,6 +2292,7 @@ export type Database = {
           empresa_id: string | null
           id: string
           nfse_aliquota_simples: number | null
+          nfse_atividade_simples: string | null
           nfse_codigo_nbs: string | null
           nfse_codigo_servico_municipal: string | null
           nfse_codigo_tributacao_nacional: string | null
@@ -2316,6 +2317,7 @@ export type Database = {
           empresa_id?: string | null
           id?: string
           nfse_aliquota_simples?: number | null
+          nfse_atividade_simples?: string | null
           nfse_codigo_nbs?: string | null
           nfse_codigo_servico_municipal?: string | null
           nfse_codigo_tributacao_nacional?: string | null
@@ -2340,6 +2342,7 @@ export type Database = {
           empresa_id?: string | null
           id?: string
           nfse_aliquota_simples?: number | null
+          nfse_atividade_simples?: string | null
           nfse_codigo_nbs?: string | null
           nfse_codigo_servico_municipal?: string | null
           nfse_codigo_tributacao_nacional?: string | null

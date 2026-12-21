@@ -15,6 +15,8 @@ import {
   podeConfirmarEmissao,
   valorMaoDeObraNfse,
 } from "@/lib/fiscal/nfse";
+import { avisosReformaNfseOS, type ClienteTomador } from "@/lib/fiscal/reformaTributaria";
+import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 /**
  * NFS-e da OS: só para admin e só com o fiscal conectado. Homologação: emitir
  * pede confirmação (ambiente de TESTE), como antes. Produção (controlada):
@@ -56,7 +58,30 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
     },
   });
 
+  // Cliente da OS só para o aviso de tomador obrigatório (2027). Nada disso vai para log.
+  const tomador = useQuery({
+    queryKey: ["nfse-tomador-os", ordemId],
+    enabled: habilitado,
+    queryFn: async (): Promise<ClienteTomador | null> => {
+      const { data, error } = await supabase
+        .from("ordens_servico")
+        .select("cliente:clientes!ordens_servico_cliente_fkey(nome, cpf, cnpj)")
+        .eq("id", ordemId)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as { cliente: ClienteTomador | null } | null)?.cliente ?? null;
+    },
+  });
+
   if (!habilitado || !ambiente) return null;
+
+  const avisos = avisosReformaNfseOS({
+    regime: config?.regime_tributario,
+    atividade: config?.nfse_atividade_simples,
+    // Carregando ou erro: não avisa sobre o tomador (o servidor confere de qualquer jeito).
+    cliente: tomador.isSuccess ? tomador.data : undefined,
+    hoje: dataBrasiliaISO(),
+  });
 
   const abrirConfirmacao = (aberto: boolean) => {
     // Checkbox sempre começa desmarcado a cada abertura.
@@ -84,6 +109,8 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
       }
     } catch (err) {
       mostrarErro(err);
+      // O cliente pode ter sido corrigido em outra aba: o aviso de tomador volta a ser conferido.
+      void tomador.refetch();
     }
   };
 
@@ -115,6 +142,7 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
       carregandoResumo={resumo.isLoading}
       entendeNotaReal={entendeNotaReal}
       onEntendeNotaReal={setEntendeNotaReal}
+      avisos={avisos}
       onConfirmarEmissao={() => void confirmarEmissao()}
       onAtualizar={() => nota && atualizar.mutate(nota.id, { onError: mostrarErro })}
       onBaixar={(tipo) => void baixar(tipo)}
