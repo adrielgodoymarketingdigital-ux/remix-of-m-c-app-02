@@ -8,8 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { useTranslation } from "react-i18next";
 import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFiscais";
+import { AmbienteStatusFiscal } from "@/components/fiscal/AmbienteStatusFiscal";
 import { AvisoCidadeAtendida } from "@/components/fiscal/AvisoCidadeAtendida";
 import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
 import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
@@ -32,7 +33,7 @@ import {
 } from "@/lib/fiscal/consultaCnpj";
 import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
-import { erroCodigosNfse } from "@/lib/fiscal/nfse";
+import { ambienteConfigFiscal, erroCodigosNfse } from "@/lib/fiscal/nfse";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useInfoNfse } from "@/hooks/useNfse";
@@ -110,14 +111,15 @@ const erroDaConexao = (err: unknown): ErroConexao => ({
 /**
  * Configurações › Fiscal: só admin (useFiscalVisivel), só a matriz
  * (fiscal_config com empresa_id nulo). Lê direto do Supabase (RLS) e grava
- * pela Edge Function fiscal-config-salvar. Ambiente fica em homologação e
- * "ativo" desligado. Etapa 3: seção "Conexão com o emissor" (conectar,
+ * pela Edge Function fiscal-config-salvar. Ambiente e "ativo" só aparecem (a
+ * tela nunca os troca; produção é ligada pelo suporte, só p/ contas autorizadas). Etapa 3: seção "Conexão com o emissor" (conectar,
  * enviar certificado, atualizar status) pelas Edge Functions fiscal-*.
  * Preenchimento por CNPJ: o CNPJ vem de Dados da loja (configuracoes_loja da
  * matriz); a busca (consultar-cnpj) só monta uma prévia; ao confirmar, cadastro
  * vai por useConfiguracaoLoja e regime/CNAE/IBGE por fiscal-config-salvar.
  */
 export default function ConfiguracaoFiscal() {
+  const { t } = useTranslation("configuracoes");
   const { visivel, carregando: carregandoVisibilidade } = useFiscalVisivelStatus();
   const { isFilial, carregando: carregandoIdentidade } = useIdentidade();
   const { config, carregando, erro, salvar } = useConfigFiscal(visivel);
@@ -256,7 +258,9 @@ export default function ConfiguracaoFiscal() {
             </nav>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-[28px]">Fiscal</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Dados da loja para emissão de notas fiscais. A NFS-e da OS é só de teste (homologação).
+              {ambienteConfigFiscal(config?.ambiente) === "producao"
+                ? t("fiscalAmbiente.subtituloProducao")
+                : t("fiscalAmbiente.subtituloHomologacao")}
             </p>
           </div>
 
@@ -391,27 +395,7 @@ export default function ConfiguracaoFiscal() {
               }}
             />
 
-            <Card className="rounded-2xl">
-              <CardHeader>
-                <CardTitle className="text-lg">Ambiente e status</CardTitle>
-                <CardDescription>Produção e ativação ainda não estão disponíveis.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="fiscal-ambiente">Ambiente</Label>
-                  <Select value="homologacao" disabled>
-                    <SelectTrigger id="fiscal-ambiente" data-testid="fiscal-ambiente"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="homologacao">Homologação</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-                  <Label htmlFor="fiscal-ativo" className="font-normal">Emissão ativa</Label>
-                  <Switch id="fiscal-ativo" checked={false} disabled aria-readonly="true" />
-                </div>
-              </CardContent>
-            </Card>
+            <AmbienteStatusFiscal ambiente={config?.ambiente} ativo={config?.ativo} />
 
             <div className="flex items-center justify-end gap-3">
               {config && (
@@ -443,6 +427,7 @@ export default function ConfiguracaoFiscal() {
             atualizando={conexao.atualizarStatus.isPending}
             erro={erroConexao}
             vinculadaTitular={conexao.conectar.data?.modoTitular === true}
+            ambiente={config?.ambiente}
             hoje={dataBrasiliaISO()}
             onConectar={() => void acaoConexao(() => conexao.conectar.mutateAsync(), "Loja conectada ao emissor.")}
             onEnviarCertificado={(arquivo, senha) =>

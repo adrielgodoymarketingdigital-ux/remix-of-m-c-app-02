@@ -8,6 +8,8 @@ import { atividadeSimplesValida, regimeMeEpp } from "./reformaTributaria.ts";
 
 export interface CamposChecklistNfse {
   spedy_company_id?: string | null;
+  /** fiscal_config.ambiente ('homologacao' | 'producao'); só para coerência com o emissor. */
+  ambiente?: string | null;
   certificado_status?: string | null;
   certificado_validade?: string | null;
   regime_tributario?: string | null;
@@ -83,6 +85,26 @@ export function ambienteNfseOS(c: { spedy_company_id?: string | null; ambiente?:
   if (fiscalConectado(c)) return "homologacao";
   if (!!c?.spedy_company_id && c?.ambiente === "producao") return "producao";
   return null;
+}
+
+/**
+ * Ambiente gravado na config fiscal, para a tela Fiscal (só leitura; a tela
+ * nunca troca). Só 'producao' explícito é produção; o resto, inclusive sem
+ * config ainda, é homologação (toda config nasce assim em fiscal-config-salvar).
+ */
+export function ambienteConfigFiscal(ambiente: string | null | undefined): AmbienteNfse {
+  return ambiente === "producao" ? "producao" : "homologacao";
+}
+
+/** environmentType que o emissor deve mostrar para cada ambiente da config (mesma tabela do servidor). */
+export const AMBIENTE_EMISSOR_ESPERADO: Record<AmbienteNfse, string> = {
+  homologacao: "development",
+  producao: "production",
+};
+
+/** O ambiente da empresa no emissor bate com o da config? (development x homologação, production x produção). */
+export function ambienteEmissorCoerente(ambienteConfig: string | null | undefined, ambienteEmissor: string | null | undefined): boolean {
+  return ambienteEmissor === AMBIENTE_EMISSOR_ESPERADO[ambienteConfigFiscal(ambienteConfig)];
 }
 
 /** Botão de confirmar do diálogo: em produção só com o checkbox "Entendo que é uma nota fiscal real". */

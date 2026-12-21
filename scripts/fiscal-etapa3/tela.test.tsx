@@ -4,8 +4,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+import configuracoesPtBR from "@/locales/pt-BR/configuracoes";
+import configuracoesEs from "@/locales/es/configuracoes";
 import { ConexaoEmissor, type ConexaoEmissorProps } from "@/components/fiscal/ConexaoEmissor";
 import { diasAte, estadoConexao, formatarData, validarArquivoCertificado } from "@/lib/fiscal/conexaoEmissor";
+
+await i18n.use(initReactI18next).init({
+  lng: "pt-BR",
+  fallbackLng: "pt-BR",
+  resources: { "pt-BR": { configuracoes: configuracoesPtBR }, es: { configuracoes: configuracoesEs } },
+  interpolation: { escapeValue: false },
+});
 
 const base: ConexaoEmissorProps = {
   config: null,
@@ -107,4 +118,58 @@ test("Modo titular: aviso de vínculo sem empresa nova e segue para 'falta certi
 test("Sem modo titular (ou ainda não conectado): sem o aviso da titular", () => {
   assert.doesNotMatch(render({ config: cfg({ spedy_company_id: "emp-falsa-1", certificado_status: "nao_enviado" }) }), /conexao-emissor-titular/);
   assert.doesNotMatch(render({ config: cfg({}), vinculadaTitular: true }), /conexao-emissor-titular/);
+});
+
+// ---------------------------------------------------------------------------
+// Ambiente da config (produção ligada pelo suporte)
+// ---------------------------------------------------------------------------
+
+test("Homologação (ou sem ambiente): texto de testes, igual a antes", () => {
+  for (const ambiente of [undefined, null, "homologacao", "qualquer"]) {
+    const html = render({ config: cfg({}), ambiente });
+    assert.match(html, /Ambiente de testes \(homologação\)\. Nenhuma nota é emitida\./);
+    assert.match(html, /data-ambiente="homologacao"/);
+    assert.doesNotMatch(html, /valor fiscal/);
+    assert.match(html, />Conectar</);
+  }
+});
+
+test("Produção: diz que as notas têm valor fiscal e nunca 'Nenhuma nota é emitida'", () => {
+  for (const config of [cfg({}), cfg({ spedy_company_id: "t-prod" }), cfg({ spedy_company_id: "t-prod", certificado_status: "valido", certificado_validade: "2027-03-09" })]) {
+    const html = render({ config, ambiente: "producao" });
+    assert.match(html, /Ambiente de produção: notas têm valor fiscal\./);
+    assert.match(html, /data-ambiente="producao"/);
+    assert.doesNotMatch(html, /Nenhuma nota é emitida/);
+    assert.doesNotMatch(html, /homologação/i);
+  }
+});
+
+test("Produção não conectada ou sem certificado: sem Conectar nem envio de certificado; aviso de configuração manual", () => {
+  const nao = render({ config: cfg({}), ambiente: "producao" });
+  assert.match(nao, /Em produção, o certificado e a empresa são configurados à mão\. Fale com o suporte\./);
+  assert.doesNotMatch(nao, />Conectar</);
+  const falta = render({ config: cfg({ spedy_company_id: "t-prod" }), ambiente: "producao" });
+  assert.match(falta, /configurados à mão/);
+  assert.doesNotMatch(falta, /type="file"/);
+  assert.doesNotMatch(falta, /type="password"/);
+  assert.doesNotMatch(falta, />Enviar</);
+  assert.match(falta, /Atualizar status/, "só conferir (leitura)");
+});
+
+test("Produção pronta: validade e Atualizar status, sem o aviso manual", () => {
+  const html = render({ config: cfg({ spedy_company_id: "t-prod", certificado_status: "valido", certificado_validade: "2027-03-09" }), ambiente: "producao" });
+  assert.match(html, /data-estado="pronto"/);
+  assert.match(html, /Atualizar status/);
+  assert.doesNotMatch(html, /configurados à mão/);
+});
+
+test("es: textos de ambiente traduzidos", async () => {
+  await i18n.changeLanguage("es");
+  try {
+    assert.match(render({ config: cfg({}), ambiente: "producao" }), /Ambiente de producción: las notas tienen valor fiscal\./);
+    assert.match(render({ config: cfg({}), ambiente: "producao" }), /se configuran manualmente/);
+    assert.match(render({ config: cfg({}) }), /Ambiente de pruebas \(homologación\)\. No se emite ninguna nota\./);
+  } finally {
+    await i18n.changeLanguage("pt-BR");
+  }
 });

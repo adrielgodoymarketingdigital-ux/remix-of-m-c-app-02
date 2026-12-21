@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import configuracoesPtBR from "@/locales/pt-BR/configuracoes";
+import configuracoesEs from "@/locales/es/configuracoes";
+import { AmbienteStatusFiscal } from "@/components/fiscal/AmbienteStatusFiscal";
 import { type CamposNfseForm, SecaoNfse, type SecaoNfseProps } from "@/components/fiscal/SecaoNfse";
 import { PainelNfseOS, type PainelNfseOSProps } from "@/components/fiscal/PainelNfseOS";
 import {
@@ -22,7 +24,7 @@ import {
 await i18n.use(initReactI18next).init({
   lng: "pt-BR",
   fallbackLng: "pt-BR",
-  resources: { "pt-BR": { configuracoes: configuracoesPtBR } },
+  resources: { "pt-BR": { configuracoes: configuracoesPtBR }, es: { configuracoes: configuracoesEs } },
   interpolation: { escapeValue: false },
 });
 
@@ -237,4 +239,72 @@ test("Painel da OS (reforma): sem avisos nada aparece; nota autorizada ou proces
   assert.doesNotMatch(painel({ avisos: [] }), /nfse-os-aviso-/);
   assert.doesNotMatch(painel({ nota: NOTA, avisos: ["tomadorObrigatorio"] }), /nfse-os-aviso-/);
   assert.doesNotMatch(painel({ nota: { ...NOTA, status: "autorizada" }, avisos: ["tomadorObrigatorio"] }), /nfse-os-aviso-/);
+});
+
+// ---------------------------------------------------------------------------
+// Ambiente da config: produção (ligada pelo suporte) x homologação
+// ---------------------------------------------------------------------------
+
+const dadosEmissor = (ambiente: string) => ({
+  empresa: { ambiente, metodoEmissao: "annfs", serie: "1", proximoNumero: 15 },
+  municipio: null,
+  erros: {},
+});
+const comEmissor = (ambienteConfig: string | undefined, ambienteEmissor: string) =>
+  secao({ salva: { ...SALVA, ambiente: ambienteConfig }, info: { dados: dadosEmissor(ambienteEmissor), consultando: false, erro: null, onConsultar: () => {} } });
+
+test("Seção NFS-e: config em produção + emissor production é coerente (sem aviso); descrição de produção", () => {
+  const html = comEmissor("producao", "production");
+  assert.match(html, />Produção</);
+  assert.doesNotMatch(html, /precisa estar em/);
+  assert.match(html, /Ambiente de produção: notas têm valor fiscal/);
+  assert.doesNotMatch(html, /Ambiente de testes \(homologação\)/);
+});
+
+test("Seção NFS-e: só avisa quando config e emissor divergem, com o ambiente certo no texto", () => {
+  assert.match(comEmissor("producao", "development"), /precisa estar em Produção/);
+  assert.match(comEmissor("producao", "simulation"), /precisa estar em Produção/);
+  assert.match(comEmissor("homologacao", "production"), /precisa estar em Homologação/);
+  assert.match(comEmissor(undefined, "production"), /precisa estar em Homologação/);
+  assert.doesNotMatch(comEmissor("homologacao", "development"), /precisa estar em/);
+  assert.doesNotMatch(comEmissor(undefined, "development"), /precisa estar em/);
+});
+
+const ambienteHtml = (ambiente: string | null | undefined, ativo?: boolean | null) =>
+  renderToStaticMarkup(<AmbienteStatusFiscal ambiente={ambiente} ativo={ativo} />);
+
+test("Ambiente e status: mostra o ambiente REAL da config, só leitura", () => {
+  const prod = ambienteHtml("producao", true);
+  assert.match(prod, /data-ambiente="producao"/);
+  assert.match(prod, /Produção: liberada só para contas autorizadas/);
+  assert.match(prod, /id="fiscal-ambiente"[^>]*><span[^>]*>Produção<\/span>/, "o select mostra Produção");
+  assert.match(ambienteHtml("homologacao"), /id="fiscal-ambiente"[^>]*><span[^>]*>Homologação<\/span>/);
+  assert.doesNotMatch(prod, /ainda não estão disponíveis/);
+  for (const ambiente of ["homologacao", null, undefined, "production"]) {
+    const h = ambienteHtml(ambiente);
+    assert.match(h, /data-ambiente="homologacao"/);
+    assert.match(h, /Produção e ativação ainda não estão disponíveis\./);
+    assert.doesNotMatch(h, /liberada só para contas autorizadas/);
+  }
+});
+
+test("Ambiente e status: select e 'Emissão ativa' desabilitados; nenhum botão troca o ambiente", () => {
+  const tag = (html: string, id: string) => html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+  for (const html of [ambienteHtml("producao", true), ambienteHtml("homologacao", false)]) {
+    assert.match(tag(html, "fiscal-ambiente"), /disabled=""/);
+    assert.match(tag(html, "fiscal-ativo"), /disabled=""/);
+    assert.match(html, /Emissão ativa/);
+    assert.equal((html.match(/<button/g) ?? []).length, 2, "só o select e o switch, ambos desabilitados");
+  }
+});
+
+test("Ambiente e status (es): textos traduzidos", async () => {
+  await i18n.changeLanguage("es");
+  try {
+    assert.match(ambienteHtml("producao"), /Producción: habilitada solo para cuentas autorizadas/);
+    assert.match(ambienteHtml("homologacao"), /Ambiente y estado/);
+    assert.match(comEmissor("producao", "development"), /debe estar en Producción/);
+  } finally {
+    await i18n.changeLanguage("pt-BR");
+  }
 });

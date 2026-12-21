@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, Info, KeyRound, Loader2, PlugZap, RefreshCw, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import {
   motivoFaltaCertificado,
   validarArquivoCertificado,
 } from "@/lib/fiscal/conexaoEmissor";
+import { ambienteConfigFiscal } from "@/lib/fiscal/nfse";
 
 export interface ErroConexao {
   mensagem: string;
@@ -34,6 +36,8 @@ export interface ConexaoEmissorProps {
   vinculadaTitular?: boolean;
   /** YYYY-MM-DD de Brasília. */
   hoje: string;
+  /** fiscal_config.ambiente. Em produção: texto de produção e sem Conectar/Enviar (configurados à mão). */
+  ambiente?: string | null;
   onConectar: () => void;
   /** Devolve true se deu certo (limpa a senha). */
   onEnviarCertificado: (arquivo: File, senha: string) => Promise<boolean>;
@@ -41,12 +45,17 @@ export interface ConexaoEmissorProps {
 }
 
 /**
- * Seção "Conexão com o emissor" (etapa 3, só admin, só homologação). Só exibe e
- * dispara ações; as chamadas ficam em useConexaoEmissor. Três estados:
- * Não conectado -> Conectado, falta certificado -> Pronto. Nada de emitir nota.
+ * Seção "Conexão com o emissor" (etapa 3, só admin). Só exibe e dispara ações;
+ * as chamadas ficam em useConexaoEmissor. Três estados: Não conectado ->
+ * Conectado, falta certificado -> Pronto. Nada de emitir nota. Em produção
+ * (ligada pelo suporte) conectar e enviar certificado não existem na tela: o
+ * servidor recusa e a empresa/certificado são configurados à mão; Atualizar
+ * status continua (só leitura, para contas liberadas).
  */
 export function ConexaoEmissor(p: ConexaoEmissorProps) {
+  const { t } = useTranslation("configuracoes");
   const estado = estadoConexao(p.config);
+  const producao = ambienteConfigFiscal(p.ambiente) === "producao";
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [senha, setSenha] = useState("");
   const [erroLocal, setErroLocal] = useState<string | null>(null);
@@ -71,7 +80,9 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
     <Card className="rounded-2xl" data-testid="conexao-emissor" data-estado={estado}>
       <CardHeader>
         <CardTitle className="text-lg">Conexão com o emissor</CardTitle>
-        <CardDescription>Ambiente de testes (homologação). Nenhuma nota é emitida.</CardDescription>
+        <CardDescription data-testid="conexao-emissor-ambiente" data-ambiente={producao ? "producao" : "homologacao"}>
+          {producao ? t("conexaoEmissor.descricaoProducao") : t("conexaoEmissor.descricaoHomologacao")}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {p.vinculadaTitular && estado !== "nao_conectado" && (
@@ -81,7 +92,22 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
           </Alert>
         )}
 
-        {estado === "nao_conectado" && (
+        {producao && estado !== "pronto" && (
+          <Alert data-testid="conexao-emissor-producao-manual">
+            <Info className="h-4 w-4" />
+            <AlertDescription>{t("conexaoEmissor.producaoManual")}</AlertDescription>
+          </Alert>
+        )}
+
+        {/* Produção sem certificado válido: depois que o suporte configurar, a loja só confere (leitura). */}
+        {producao && estado === "falta_certificado" && (
+          <Button type="button" variant="outline" onClick={p.onAtualizarStatus} disabled={!p.habilitado || ocupado} className="w-full sm:w-auto">
+            {p.atualizando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            {p.atualizando ? "Atualizando..." : "Atualizar status"}
+          </Button>
+        )}
+
+        {!producao && estado === "nao_conectado" && (
           <div className="space-y-3">
             <div className="flex gap-3">
               <PlugZap className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -102,7 +128,7 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
           </div>
         )}
 
-        {estado === "falta_certificado" && p.config && (
+        {!producao && estado === "falta_certificado" && p.config && (
           <form onSubmit={enviar} className="space-y-3">
             <div className="flex gap-3">
               <KeyRound className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />

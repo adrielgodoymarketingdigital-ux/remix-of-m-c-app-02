@@ -585,6 +585,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
   nfse: {
     titulo: "NFS-e (servicio)",
     descricao: "Factura de servicio de la mano de obra de la OS. Ambiente de pruebas (homologación).",
+    descricaoProducao: "Factura de servicio de la mano de obra de la OS. Ambiente de producción: las notas tienen valor fiscal.",
     codigoTributacao: "Código de tributación nacional",
     codigoTributacaoAjuda: "6 dígitos, solo números. Confirme con su contador.",
     codigoMunicipal: "Código del servicio en el municipio (opcional)",
@@ -642,6 +643,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
       alt: "Canal alternativo de la alcaldía",
     },
     avisoAmbiente: "Para emitir, el ambiente en el panel del emisor debe estar en Homologación.",
+    avisoAmbienteProducao: "Para emitir, el ambiente en el panel del emisor debe estar en Producción.",
     avisoSequencia: "Si la tienda ya emitió por el portal nacional, ajuste la secuencia en el panel del emisor antes de emitir.",
     avisoSemSerieNumero: "La empresa en el emisor aún no tiene serie y número. Configúrelos antes de la primera emisión.",
     municipioTitulo: "Municipio (informativo)",
@@ -741,6 +743,22 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     },
   },
   // Fiscal › aviso "¿tu ciudad es atendida?" (fiscal-cidade-verificar). Siglas fiscales de Brasil iguales.
+  fiscalAmbiente: {
+    subtituloHomologacao: "Datos de la tienda para la emisión de notas fiscales. La NFS-e de la OS es solo de prueba (homologación).",
+    subtituloProducao: "Datos de la tienda para la emisión de notas fiscales. La NFS-e de la OS se emite en producción (nota con valor fiscal).",
+    titulo: "Ambiente y estado",
+    descricaoHomologacao: "Producción y activación aún no están disponibles.",
+    descricaoProducao: "Producción: habilitada solo para cuentas autorizadas",
+    ambiente: "Ambiente",
+    homologacao: "Homologación",
+    producao: "Producción",
+    emissaoAtiva: "Emisión activa",
+  },
+  conexaoEmissor: {
+    descricaoHomologacao: "Ambiente de pruebas (homologación). No se emite ninguna nota.",
+    descricaoProducao: "Ambiente de producción: las notas tienen valor fiscal.",
+    producaoManual: "En producción, el certificado y la empresa se configuran manualmente. Hable con soporte.",
+  },
   cidadeAtendida: {
     titulo: "Tu ciudad en la NFS-e",
     verificando: "Verificando si tu ciudad es atendida...",

@@ -8,7 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { InfoNfse } from "@/hooks/useNfse";
-import { type CamposChecklistNfse, checklistNfse, erroCodigoNfse } from "@/lib/fiscal/nfse";
+import {
+  ambienteConfigFiscal,
+  ambienteEmissorCoerente,
+  type CamposChecklistNfse,
+  checklistNfse,
+  erroCodigoNfse,
+} from "@/lib/fiscal/nfse";
 import { ATIVIDADES_SIMPLES_NFSE, regimeMeEpp } from "@/lib/fiscal/reformaTributaria";
 
 export interface CamposNfseForm {
@@ -56,7 +62,9 @@ export function SecaoNfse(p: SecaoNfseProps) {
   const conectado = !!p.salva?.spedy_company_id;
   const itens = checklistNfse(p.salva, p.hoje);
   const empresa = info.dados?.empresa ?? null;
-  const ambienteOk = empresa?.ambiente === "development";
+  // Coerente com a config: homologação x development, produção x production. Só avisa quando divergem.
+  const producao = ambienteConfigFiscal(p.salva?.ambiente) === "producao";
+  const ambienteOk = ambienteEmissorCoerente(p.salva?.ambiente, empresa?.ambiente);
   // Sem série ou próximo número a empresa não emite (Spedy, 2026-12-17). Só avisa; nada é gravado.
   const semSerieOuNumero = !!empresa && (!(empresa.serie ?? "").trim() || empresa.proximoNumero == null);
 
@@ -67,7 +75,7 @@ export function SecaoNfse(p: SecaoNfseProps) {
     <Card className="rounded-2xl" data-testid="secao-nfse">
       <CardHeader id="fiscal-nfse">
         <CardTitle className="text-lg">{t("nfse.titulo")}</CardTitle>
-        <CardDescription>{t("nfse.descricao")}</CardDescription>
+        <CardDescription>{producao ? t("nfse.descricaoProducao") : t("nfse.descricao")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -180,7 +188,7 @@ export function SecaoNfse(p: SecaoNfseProps) {
           {empresa && !ambienteOk && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{t("nfse.avisoAmbiente")}</AlertDescription>
+              <AlertDescription>{producao ? t("nfse.avisoAmbienteProducao") : t("nfse.avisoAmbiente")}</AlertDescription>
             </Alert>
           )}
           {semSerieOuNumero && (
