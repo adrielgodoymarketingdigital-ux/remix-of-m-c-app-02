@@ -1,5 +1,6 @@
 // Partes comuns de fiscal-nfse-emitir, fiscal-nfse-consultar e fiscal-nfse-info
-// (fase 4). Estende DependenciasFiscais (acesso.ts) sem alterá-la.
+// (fase 4), e da leitura em produção de fiscal-status-sincronizar. Estende
+// DependenciasFiscais (acesso.ts) sem alterá-la.
 import {
   chaveDaEmpresa,
   type DependenciasFiscais,
@@ -11,6 +12,7 @@ import {
   RespostaPronta,
 } from "./acesso.ts";
 import type { ProvedorNfse } from "./nfse.ts";
+import type { ProvedorFiscal } from "./provedor.ts";
 import type { AmbienteSpedy } from "./spedy.ts";
 
 export interface Armazenamento {
@@ -19,8 +21,10 @@ export interface Armazenamento {
 }
 
 /**
- * Acesso à PRODUÇÃO da Spedy (só fiscal-nfse-emitir e fiscal-nfse-consultar).
- * Nada daqui é usado por homologação. Valores vêm de secrets; nunca logar.
+ * Acesso à PRODUÇÃO da Spedy: emissão e consulta (fiscal-nfse-emitir e
+ * fiscal-nfse-consultar) e só leitura (fiscal-nfse-info e
+ * fiscal-status-sincronizar). Nada daqui é usado por homologação. Valores vêm
+ * de secrets; nunca logar.
  */
 export interface AcessoProducaoNfse {
   /** Provedor criado com ambiente "producao" (SPEDY_PRODUCAO_URL). */
@@ -31,7 +35,15 @@ export interface AcessoProducaoNfse {
   titularId: () => string;
   /** Secret FISCAL_PRODUCAO_USER_IDS (user_ids separados por vírgula); "" se ausente. */
   usuariosLiberados: () => string;
+  /**
+   * Só leitura do certificado na PRODUÇÃO (criarSpedyLeituraEmpresa com ambiente
+   * "producao"). Ausente = fiscal-status-sincronizar em produção falha fechada.
+   */
+  empresa?: Pick<ProvedorFiscal, "lerEmpresa">;
 }
+
+/** O mínimo para decidir/trocar o ambiente: as dependências fiscais e, se houver, o acesso de produção. */
+export type DependenciasComProducao = DependenciasFiscais & { producao?: AcessoProducaoNfse; nfse?: ProvedorNfse };
 
 export type DependenciasNfse = DependenciasFiscais & {
   /** Provedor de HOMOLOGAÇÃO (sandbox). chaveTitular/titularId de DependenciasFiscais são do sandbox. */
@@ -113,7 +125,7 @@ export const notaPublica = (n: Linha) =>
  * Falha ao registrar não derruba o fluxo (vai para o log sem detalhe sensível).
  */
 export async function registrarEvento(
-  deps: DependenciasNfse,
+  deps: Pick<DependenciasFiscais, "db" | "log">,
   notaId: string | null,
   tipo: string,
   payload: Record<string, unknown>,
@@ -168,9 +180,9 @@ export async function matrizIdDoDono(deps: DependenciasFiscais, donoId: string):
 // ---------------------------------------------------------------------------
 
 /**
- * fiscal_config da matriz para as funções de NFS-e (emitir/consultar): aceita
- * 'homologacao' e 'producao'. As demais funções fiscais continuam com
- * lerMatrizHomologacao (acesso.ts), que recusa produção.
+ * fiscal_config da matriz para as funções de NFS-e (emitir/consultar) e as de
+ * leitura (info/status): aceita 'homologacao' e 'producao'. Criar empresa e
+ * enviar certificado continuam com lerMatrizHomologacao (acesso.ts), que recusa produção.
  */
 export async function lerMatrizNfse(deps: DependenciasFiscais, userId: string): Promise<{ config: Linha; ambiente: AmbienteSpedy }> {
   const r = await deps.db.from("fiscal_config").select("*").eq("user_id", userId).is("empresa_id", null).maybeSingle();
@@ -202,23 +214,42 @@ export function usuarioLiberadoProducao(lista: string | null | undefined, userId
  * Trava por usuário da produção. Secret ausente/vazio ou usuário fora da lista:
  * registra o bloqueio e responde 409 "producao_nao_liberada". Nada é chamado no emissor.
  */
-export async function exigirLiberacaoProducao(deps: DependenciasNfse, userId: string, contexto: Record<string, unknown>): Promise<void> {
+export async function exigirLiberacaoProducao(deps: DependenciasComProducao, userId: string, contexto: Record<string, unknown>): Promise<void> {
   if (deps.producao && usuarioLiberadoProducao(deps.producao.usuariosLiberados(), userId)) return;
   await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "producao_nao_liberada", ...contexto });
   throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoLiberada, motivo: "producao_nao_liberada" }, 409));
 }
 
 /**
- * Dependências do ambiente pedido. Homologação: as próprias deps (sandbox, nada
- * muda). Produção: provedor, chave e id da titular de PRODUÇÃO no lugar dos do
- * sandbox; qualquer secret de produção ausente/vazio = 500 sem chamar o emissor.
- * Chame exigirLiberacaoProducao antes.
+ * Provedor de EMPRESA na produção: só lerEmpresa (leitura do certificado), e só
+ * se o acesso de produção trouxer o leitor. Criar empresa, enviar certificado e
+ * ler a titular nunca vão à produção por aqui: recusam sem chamar nada. Assim o
+ * provedor do sandbox nunca sobra nas dependências de produção.
  */
-export async function depsDoAmbiente(
-  deps: DependenciasNfse,
+function provedorEmpresaProducao(p: AcessoProducaoNfse): ProvedorFiscal {
+  const proibido = () => Promise.reject(new Error("operação de empresa não permitida em produção"));
+  return {
+    lerEmpresa: (empresaId, chave) =>
+      p.empresa
+        ? p.empresa.lerEmpresa(empresaId, chave)
+        : Promise.reject(new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoConfigurada, motivo: "producao_nao_configurada" }, 500))),
+    criarEmpresa: proibido,
+    enviarCertificado: proibido,
+    lerEmpresaTitular: proibido,
+  };
+}
+
+/**
+ * Dependências do ambiente pedido. Homologação: as próprias deps (sandbox, nada
+ * muda). Produção: provedores (NFS-e e leitura de empresa), chave e id da
+ * titular de PRODUÇÃO no lugar dos do sandbox; qualquer secret de produção
+ * ausente/vazio = 500 sem chamar o emissor. Chame exigirLiberacaoProducao antes.
+ */
+export async function depsDoAmbiente<T extends DependenciasComProducao>(
+  deps: T,
   ambiente: AmbienteSpedy,
   contexto: Record<string, unknown>,
-): Promise<DependenciasNfse> {
+): Promise<T> {
   if (ambiente === "homologacao") return deps;
   const p = deps.producao;
   if (!p || !p.chaveTitular().trim() || !p.titularId().trim()) {
@@ -226,7 +257,7 @@ export async function depsDoAmbiente(
     (deps.log ?? (() => {}))("produção sem secrets configurados", contexto);
     throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoConfigurada, motivo: "producao_nao_configurada" }, 500));
   }
-  return { ...deps, nfse: p.nfse, chaveTitular: p.chaveTitular, titularId: p.titularId };
+  return { ...deps, nfse: p.nfse, provedor: provedorEmpresaProducao(p), chaveTitular: p.chaveTitular, titularId: p.titularId };
 }
 
 /**
@@ -235,7 +266,7 @@ export async function depsDoAmbiente(
  * é de uma empresa do sandbox e nunca vai para a URL de produção.
  * `depsAmb` deve vir de depsDoAmbiente.
  */
-export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasNfse, config: Linha, ambiente: AmbienteSpedy): Promise<string> {
+export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasFiscais, config: Linha, ambiente: AmbienteSpedy): Promise<string> {
   if (ambiente === "producao") {
     if (!config.spedy_company_id) throw new RespostaPronta(json({ error: MSG_ACESSO.naoConectado }, 409));
     const segredo = await lerSegredo(depsAmb, String(config.id));
@@ -244,4 +275,23 @@ export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasNfse, config
     }
   }
   return await chaveDaEmpresa(depsAmb, config);
+}
+
+/**
+ * Para as funções de SÓ LEITURA no emissor (fiscal-nfse-info e
+ * fiscal-status-sincronizar): config da matriz em homologação ou produção.
+ * Homologação: deps como estão (sandbox). Produção: a mesma liberação por
+ * usuário da emissão (FISCAL_PRODUCAO_USER_IDS; senão 409 producao_nao_liberada)
+ * e as dependências de PRODUÇÃO (URL e chave da titular de produção). Os dois
+ * ambientes nunca se misturam: em produção nada do sandbox sobra em `amb`.
+ */
+export async function matrizParaLeitura<T extends DependenciasComProducao>(
+  deps: T,
+  userId: string,
+  funcao: string,
+): Promise<{ config: Linha; ambiente: AmbienteSpedy; amb: T }> {
+  const { config, ambiente } = await lerMatrizNfse(deps, userId);
+  if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { funcao });
+  const amb = await depsDoAmbiente(deps, ambiente, { funcao });
+  return { config, ambiente, amb };
 }

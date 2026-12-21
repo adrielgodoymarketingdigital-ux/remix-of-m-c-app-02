@@ -5,8 +5,9 @@
 // chaveTitular) lê GET /companies/{id}/settings; FISCAL_CIPHER_KEY abre a chave
 // da empresa, usada na emissão e na consulta da nota.
 //
-// Produção controlada: SÓ quando quem chama pede { producao: true } (apenas
-// fiscal-nfse-emitir e fiscal-nfse-consultar). Secrets (nomes exatos; valores nunca
+// Produção controlada: SÓ quando quem chama pede { producao: true }:
+// fiscal-nfse-emitir e fiscal-nfse-consultar (emissão/consulta) e
+// fiscal-nfse-info e fiscal-status-sincronizar (só leitura). Secrets (nomes exatos; valores nunca
 // no código nem no log):
 //   SPEDY_PROD_API_KEY        chave da empresa TITULAR na produção da Spedy
 //   SPEDY_PROD_TITULAR_ID     id dessa empresa na produção
@@ -15,7 +16,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { dependenciasReais } from "./dependenciasReais.ts";
 import type { DependenciasNfse } from "./nfseAcesso.ts";
-import { criarSpedyNfse } from "./spedyNfse.ts";
+import { criarSpedyLeituraEmpresa, criarSpedyNfse } from "./spedyNfse.ts";
 
 export const BUCKET_NOTAS = "notas-fiscais";
 
@@ -33,6 +34,7 @@ export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean
         chaveTitular: () => Deno.env.get("SPEDY_PROD_API_KEY") ?? "",
         titularId: () => Deno.env.get("SPEDY_PROD_TITULAR_ID") ?? "",
         usuariosLiberados: () => Deno.env.get("FISCAL_PRODUCAO_USER_IDS") ?? "",
+        empresa: criarSpedyLeituraEmpresa({ fetch: (...a) => fetch(...a), ambiente: "producao" }),
       }
       : undefined,
     armazenamento: {

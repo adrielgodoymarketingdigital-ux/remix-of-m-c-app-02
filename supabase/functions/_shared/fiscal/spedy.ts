@@ -178,7 +178,7 @@ const digitos = (v: unknown) => (typeof v === "string" && v.replace(/\D/g, "")) 
 const semEnvelope = (corpo: unknown): unknown =>
   corpo && typeof corpo === "object" && !Array.isArray(corpo) && "result" in corpo ? (corpo as { result: unknown }).result : corpo;
 
-function listaDeCertificados(corpo: unknown): Record<string, unknown>[] {
+export function listaDeCertificados(corpo: unknown): Record<string, unknown>[] {
   const c = semEnvelope(corpo);
   const lista = Array.isArray(c) ? c : (c && typeof c === "object" && Array.isArray((c as { items?: unknown }).items) ? (c as { items: unknown[] }).items : null);
   if (!lista) throw erroProvedor("resposta_invalida", false);

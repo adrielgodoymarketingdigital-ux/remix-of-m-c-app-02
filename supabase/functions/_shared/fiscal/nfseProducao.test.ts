@@ -10,7 +10,8 @@ import { MARCADOR_TITULAR } from "./acesso.ts";
 import { AMBIENTE_PRODUCAO } from "./nfse.ts";
 import { type AcessoProducaoNfse, MSG_NFSE_FLUXO as MSG, usuarioLiberadoProducao } from "./nfseAcesso.ts";
 import { criarSpedy, SPEDY_PRODUCAO_URL, SPEDY_SANDBOX_URL, urlSpedy } from "./spedy.ts";
-import { criarSpedyNfse } from "./spedyNfse.ts";
+import { criarSpedyLeituraEmpresa, criarSpedyNfse } from "./spedyNfse.ts";
+import { depsDoAmbiente } from "./nfseAcesso.ts";
 import {
   ADMIN,
   CHAVE_EMPRESA_FALSA,
@@ -140,6 +141,41 @@ Deno.test("criarSpedyNfse: sem ambiente vai ao sandbox; com 'producao' toda cham
     assert(f.urls.length === 4 && f.urls.every((u) => u.startsWith(`${base}/`)), `${ambiente}: ${f.urls.join(", ")}`);
     if (base === SPEDY_SANDBOX_URL) assert(f.urls.every((u) => !u.startsWith(SPEDY_PRODUCAO_URL)));
   }
+});
+
+Deno.test("criarSpedyLeituraEmpresa: só GET de certificados, na URL do ambiente pedido (padrão sandbox)", async () => {
+  for (const [ambiente, base] of [[undefined, SPEDY_SANDBOX_URL], ["homologacao", SPEDY_SANDBOX_URL], ["producao", SPEDY_PRODUCAO_URL]] as const) {
+    const f = fetchFalso();
+    const metodos: string[] = [];
+    const fn = ((url: string, init: RequestInit = {}) => (metodos.push(init.method ?? "GET"), f.fn(url, init))) as typeof fetch;
+    const leitor = criarSpedyLeituraEmpresa({ fetch: fn, ambiente });
+    assertEquals(Object.keys(leitor), ["lerEmpresa"]);
+    const estado = await leitor.lerEmpresa("emp-1", "k-prod");
+    assertEquals(estado.certificado?.validade, "2026-12-31");
+    assertEquals(f.urls, [`${base}/companies/emp-1/certificates`]);
+    assertEquals([metodos, f.chaves], [["GET"], ["k-prod"]]);
+  }
+});
+
+Deno.test("depsDoAmbiente em produção: nenhum provedor do sandbox sobra (empresa só lê; criar/enviar recusam sem chamar)", async () => {
+  const m = await montar();
+  const chamadasEmpresa: unknown[][] = [];
+  const producao: AcessoProducaoNfse = {
+    ...m.deps.producao!,
+    empresa: { lerEmpresa: (id, k) => (chamadasEmpresa.push([id, k]), Promise.resolve({ certificado: null })) },
+  };
+  const amb = await depsDoAmbiente({ ...m.deps, producao }, "producao", {});
+  assert(amb.nfse === m.prod.provedor && amb.provedor !== m.deps.provedor);
+  assertEquals([amb.chaveTitular(), amb.titularId()], [CHAVE_PROD_FALSA, PROD_TITULAR_ID]);
+  await amb.provedor.lerEmpresa("t", "k");
+  assertEquals(chamadasEmpresa, [["t", "k"]]);
+  for (const op of [() => amb.provedor.criarEmpresa({} as never), () => amb.provedor.enviarCertificado("e", "k", { nome: "a.pfx", bytes: new Uint8Array() }, "s"), () => amb.provedor.lerEmpresaTitular("t")]) {
+    let recusou = false;
+    await op().catch(() => (recusou = true));
+    assert(recusou);
+  }
+  // Homologação: as próprias deps.
+  assert((await depsDoAmbiente(m.deps, "homologacao", {})) === m.deps);
 });
 
 Deno.test("criarSpedy (criar empresa, certificado, status, titular, settings): sempre sandbox, sem opção de produção", async () => {
@@ -399,7 +435,7 @@ Deno.test("consultar nota de produção que volta em development: erro 'ambiente
 const podeLer = Deno.permissions.querySync?.({ name: "read" }).state === "granted";
 
 Deno.test({
-  name: "criar empresa, salvar config, certificado, status, vínculo e info não referenciam URL, secrets nem acesso de produção",
+  name: "criar empresa, salvar config, certificado e vínculo não referenciam URL, secrets nem acesso de produção; info/status só pelo acesso de leitura",
   ignore: !podeLer,
   fn: async () => {
     const raiz = new URL("../../", import.meta.url);
@@ -413,10 +449,6 @@ Deno.test({
       "fiscal-config-salvar/index.ts",
       "fiscal-certificado-enviar/enviarCertificado.ts",
       "fiscal-certificado-enviar/index.ts",
-      "fiscal-status-sincronizar/sincronizarStatus.ts",
-      "fiscal-status-sincronizar/index.ts",
-      "fiscal-nfse-info/infoNfse.ts",
-      "fiscal-nfse-info/index.ts",
       "_shared/fiscal/dependenciasReais.ts",
       "_shared/fiscal/acesso.ts",
     ];
@@ -425,9 +457,23 @@ Deno.test({
       const fonte = await Deno.readTextFile(new URL(a, raiz));
       for (const p of proibidos) assert(!fonte.includes(p), `${a} contém ${p}`);
     }
-    // E as Edge Functions de NFS-e que pedem produção são só emitir e consultar.
-    const info = await Deno.readTextFile(new URL("fiscal-nfse-info/index.ts", raiz));
-    assert(info.includes(`dependenciasNfseReais("FISCAL-NFSE-INFO")`));
+    // info e status: produção só pelo caminho comum de leitura (matrizParaLeitura,
+    // que exige a liberação antes de trocar as dependências); nunca URL/secret direto.
+    for (const a of ["fiscal-nfse-info/infoNfse.ts", "fiscal-status-sincronizar/sincronizarStatus.ts"]) {
+      const fonte = await Deno.readTextFile(new URL(a, raiz));
+      assert(fonte.includes("matrizParaLeitura("), `${a} sem matrizParaLeitura`);
+      for (const p of ["SPEDY_PROD", "SPEDY_PRODUCAO_URL", "api.spedy.com.br", "urlSpedy", "lerMatrizHomologacao", "deps.nfse.", "deps.provedor."]) {
+        assert(!fonte.includes(p), `${a} contém ${p}`);
+      }
+    }
+    // Funções que recebem o acesso de produção: emitir, consultar (emissão) e info, status (leitura).
+    for (const [a, nome] of [["fiscal-nfse-info/index.ts", "FISCAL-NFSE-INFO"], ["fiscal-status-sincronizar/index.ts", "FISCAL-STATUS-SINCRONIZAR"]]) {
+      const fonte = await Deno.readTextFile(new URL(a, raiz));
+      assert(fonte.includes(`dependenciasNfseReais("${nome}", { producao: true })`), a);
+    }
+    for (const a of ["fiscal-empresa-criar/index.ts", "fiscal-certificado-enviar/index.ts", "fiscal-config-salvar/index.ts"]) {
+      assert(!(await Deno.readTextFile(new URL(a, raiz))).includes("producao: true"), a);
+    }
     const spedy = await Deno.readTextFile(new URL("_shared/fiscal/spedy.ts", raiz));
     const corpoCriarSpedy = spedy.slice(spedy.indexOf("export function criarSpedy"));
     assert(!corpoCriarSpedy.includes("SPEDY_PRODUCAO_URL") && !corpoCriarSpedy.includes("urlSpedy"));

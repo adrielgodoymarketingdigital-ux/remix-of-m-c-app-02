@@ -1,14 +1,15 @@
 // Fluxo de fiscal-nfse-info (fase 4): leitura para a tela Fiscal. A consulta do
 // município é SÓ informativa (sandbox e produção divergem; não decide nada).
-import {
-  autenticarAdmin,
-  chaveDaEmpresa,
-  comTratamento,
-  json,
-  lerMatrizHomologacao,
-} from "../_shared/fiscal/acesso.ts";
+// Ambiente da config da matriz: homologação lê no sandbox; produção exige a
+// mesma liberação da emissão e lê na produção (nunca mistura os dois).
+import { autenticarAdmin, comTratamento, json } from "../_shared/fiscal/acesso.ts";
 import type { ConfigNfseEmpresa, MunicipioNfse } from "../_shared/fiscal/nfse.ts";
-import { chaveTitularParaLeitura, type DependenciasNfse } from "../_shared/fiscal/nfseAcesso.ts";
+import {
+  chaveDaEmpresaNoAmbiente,
+  chaveTitularParaLeitura,
+  type DependenciasNfse,
+  matrizParaLeitura,
+} from "../_shared/fiscal/nfseAcesso.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 
 export type Dependencias = DependenciasNfse;
@@ -20,20 +21,21 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-nfse-info", deps, async (req) => {
     const userId = await autenticarAdmin(req, deps);
-    const config = await lerMatrizHomologacao(deps, userId);
+    const { config, ambiente, amb } = await matrizParaLeitura(deps, userId, "fiscal-nfse-info");
     const erros: { empresa?: string; municipio?: string } = {};
 
     let empresa: ConfigNfseEmpresa | null = null;
     if (config.spedy_company_id) {
       // Confere o vínculo (marcador da titular, chave guardada), mas a leitura das
       // settings usa a chave TITULAR: a chave da empresa recebe 403 em /companies.
-      await chaveDaEmpresa(deps, config);
-      const chaveLeitura = chaveTitularParaLeitura(deps);
+      // Em produção: só modo titular, com o id da titular de PRODUÇÃO.
+      await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+      const chaveLeitura = chaveTitularParaLeitura(amb);
       try {
-        empresa = await deps.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
+        empresa = await amb.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
       } catch (err) {
         if (!(err instanceof ErroProvedor)) throw err;
-        log("configurações da empresa não lidas", { configId: config.id, motivo: err.motivo, status: err.status });
+        log("configurações da empresa não lidas", { configId: config.id, ambiente, motivo: err.motivo, status: err.status });
         erros.empresa = err.message;
       }
     }
@@ -42,7 +44,7 @@ export function criarHandler(deps: Dependencias) {
     const ibge = String(config.codigo_ibge_municipio ?? "");
     if (/^\d{7}$/.test(ibge)) {
       try {
-        municipio = await deps.nfse.lerMunicipio(ibge);
+        municipio = await amb.nfse.lerMunicipio(ibge);
         if (!municipio) erros.municipio = MSG_MUNICIPIO_NAO_INTEGRADO;
       } catch (err) {
         if (!(err instanceof ErroProvedor)) throw err;

@@ -15,8 +15,8 @@
 // evento bruto (notas_fiscais_eventos); nunca vão para a tela nem para o log.
 
 import type { ArquivoBaixado, ConfigNfseEmpresa, MunicipioNfse, NotaServicoEmissor, ProvedorNfse } from "./nfse.ts";
-import { ErroProvedor, type MotivoErroProvedor } from "./provedor.ts";
-import { type AmbienteSpedy, TEMPO_LIMITE_PADRAO_MS, urlSpedy } from "./spedy.ts";
+import { ErroProvedor, type MotivoErroProvedor, type ProvedorFiscal } from "./provedor.ts";
+import { type AmbienteSpedy, escolherCertificado, listaDeCertificados, TEMPO_LIMITE_PADRAO_MS, urlSpedy } from "./spedy.ts";
 
 /** ErroProvedor com o texto bruto do emissor (só para o evento; nunca exibir). */
 export class ErroNfse extends ErroProvedor {
@@ -115,11 +115,12 @@ export interface OpcoesSpedyNfse {
   ambiente?: AmbienteSpedy;
 }
 
-export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
+/** Chamada HTTP à Spedy no ambiente de `op` (URL resolvida uma vez, por urlSpedy). */
+function criarChamada(op: OpcoesSpedyNfse) {
   const tempo = op.tempoLimiteMs ?? TEMPO_LIMITE_PADRAO_MS;
   const base = urlSpedy(op.ambiente ?? "homologacao");
 
-  async function chamar(metodo: string, caminho: string, chave: string | null, corpo?: string, binario = false): Promise<{ status: number; json: unknown; bytes: Uint8Array | null }> {
+  return async function chamar(metodo: string, caminho: string, chave: string | null, corpo?: string, binario = false): Promise<{ status: number; json: unknown; bytes: Uint8Array | null }> {
     if (chave !== null && !chave) throw erro("nao_configurado", false);
     const controle = new AbortController();
     const timer = setTimeout(() => controle.abort(), tempo);
@@ -151,8 +152,27 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
     if (s === 429) throw erro("limite", false, s);
     if (s >= 500) throw erro("indisponivel", true, s, detalhe);
     throw erro("validacao", false, s, detalhe);
-  }
+  };
+}
 
+/**
+ * Só leitura do certificado da empresa (GET /companies/{id}/certificates) no
+ * ambiente pedido. Hoje só fiscal-status-sincronizar usa, e só em PRODUÇÃO (o
+ * sandbox continua com criarSpedy.lerEmpresa). Rota /companies: chave TITULAR
+ * do mesmo ambiente. Não há nada aqui que grave no emissor.
+ */
+export function criarSpedyLeituraEmpresa(op: OpcoesSpedyNfse): Pick<ProvedorFiscal, "lerEmpresa"> {
+  const chamar = criarChamada(op);
+  return {
+    async lerEmpresa(empresaId, chave) {
+      const r = await chamar("GET", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave);
+      return { certificado: escolherCertificado(listaDeCertificados(r.json)) };
+    },
+  };
+}
+
+export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
+  const chamar = criarChamada(op);
   const id = encodeURIComponent;
 
   return {

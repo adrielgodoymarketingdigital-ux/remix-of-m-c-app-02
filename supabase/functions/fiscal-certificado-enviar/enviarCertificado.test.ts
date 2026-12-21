@@ -73,10 +73,21 @@ Deno.test("sem token, token inválido e não admin: 401/403 sem chamar o emissor
   assertEquals(chamadas.length, 0);
 });
 
-Deno.test("ambiente diferente de homologação: recusado", async () => {
-  const { handler, chamadas } = montar(await tabelasConectadas({ ambiente: "producao" }));
-  assertEquals((await handler(pedido("token-admin"))).status, 403);
+Deno.test("produção: recusado com o aviso de configuração manual, sem chamar o emissor", async () => {
+  const tabelas = await tabelasConectadas({ ambiente: "producao" });
+  const { handler, chamadas } = montar(tabelas);
+  const r = await handler(pedido("token-admin"));
+  const corpo = await r.json();
+  assertEquals([r.status, corpo.error, corpo.motivo], [403, MSG.configuracaoManualProducao, "producao_manual"]);
+  assertEquals(corpo.error, "Em produção, o certificado e a empresa são configurados à mão. Fale com o suporte.");
   assertEquals(chamadas.length, 0);
+  assertEquals(tabelas.fiscal_config[0].ambiente, "producao");
+  // Ambiente desconhecido continua com a mensagem de "só homologação".
+  const outro = montar(await tabelasConectadas({ ambiente: "teste" }));
+  const r2 = await outro.handler(pedido("token-admin"));
+  assertEquals(r2.status, 403);
+  assert((await r2.json()).error.includes("homologação"));
+  assertEquals(outro.chamadas.length, 0);
 });
 
 Deno.test("ainda não conectada: 409 pedindo para conectar", async () => {

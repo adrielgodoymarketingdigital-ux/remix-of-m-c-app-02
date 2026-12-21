@@ -1,7 +1,8 @@
 // Partes comuns de fiscal-empresa-criar, fiscal-certificado-enviar e
 // fiscal-status-sincronizar (etapa 3). Mesma autenticação do fiscal-config-salvar:
 // user_id SEMPRE do token, has_role admin conferido no servidor, só a matriz
-// (empresa_id nulo) e só homologação.
+// (empresa_id nulo). Criar empresa e enviar certificado: só homologação
+// (lerMatrizHomologacao). Leitura em produção fica em nfseAcesso.ts.
 import { corsHeaders } from "../cors.ts";
 import { decifrar, ErroCifra, pareceCifrado } from "./cifra.ts";
 import type { ProvedorFiscal } from "./provedor.ts";
@@ -47,6 +48,7 @@ export const MARCADOR_TITULAR = "titular:v1";
 export const MSG = {
   semConfig: "Salve os dados fiscais da loja antes de conectar ao emissor.",
   soHomologacao: "Nesta fase a conexão com o emissor só é permitida em homologação.",
+  configuracaoManualProducao: "Em produção, o certificado e a empresa são configurados à mão. Fale com o suporte.",
   naoConectado: "A loja ainda não está conectada ao emissor. Clique em Conectar primeiro.",
   chaveAusente:
     "A conexão com o emissor está incompleta (a chave de acesso não está salva). Precisa de intervenção do suporte.",
@@ -77,12 +79,19 @@ export async function autenticarAdmin(req: Request, deps: DependenciasFiscais): 
   return userId;
 }
 
-/** fiscal_config da matriz em homologação. Lança RespostaPronta se faltar ou não for homologação. */
+/**
+ * fiscal_config da matriz em homologação (criar empresa, enviar certificado).
+ * Lança RespostaPronta se faltar ou não for homologação; em produção, com o
+ * aviso de que empresa e certificado são configurados à mão (nada é chamado no emissor).
+ */
 export async function lerMatrizHomologacao(deps: DependenciasFiscais, userId: string): Promise<Linha> {
   const r = await deps.db.from("fiscal_config").select("*").eq("user_id", userId).is("empresa_id", null).maybeSingle();
   if (r.error) throw new Error(r.error.message);
   if (!r.data) throw new RespostaPronta(json({ error: MSG.semConfig }, 400));
   // Trava de código (não só de tela): nada fora de homologação nesta fase.
+  if (r.data.ambiente === "producao") {
+    throw new RespostaPronta(json({ error: MSG.configuracaoManualProducao, motivo: "producao_manual" }, 403));
+  }
   if (r.data.ambiente !== "homologacao") throw new RespostaPronta(json({ error: MSG.soHomologacao }, 403));
   return r.data as Linha;
 }

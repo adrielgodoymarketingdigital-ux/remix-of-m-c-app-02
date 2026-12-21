@@ -52,8 +52,21 @@ Deno.test("sem token, token inválido e não admin: 401/403, nada gravado e emis
   assertEquals(tabelas.fiscal_config[0].spedy_company_id, null);
 });
 
-Deno.test("ambiente diferente de homologação: recusado sem chamar o emissor", async () => {
-  const { handler, chamadas } = montar(tabelasBase({ ambiente: "producao" }));
+Deno.test("produção: recusado com o aviso de configuração manual, sem chamar o emissor nem gravar", async () => {
+  for (const cfg of [{ ambiente: "producao" }, { ambiente: "producao", spedy_company_id: "titular-prod-1" }]) {
+    const { handler, tabelas, chamadas } = montar(tabelasBase(cfg));
+    const r = await handler(postJson("token-admin"));
+    const corpo = await r.json();
+    assertEquals([r.status, corpo.error, corpo.motivo], [403, MSG.configuracaoManualProducao, "producao_manual"]);
+    assertEquals(corpo.error, "Em produção, o certificado e a empresa são configurados à mão. Fale com o suporte.");
+    assertEquals(chamadas.length, 0);
+    assertEquals(tabelas.fiscal_segredos.length, 0);
+    assertEquals(tabelas.fiscal_config[0].ambiente, "producao");
+  }
+});
+
+Deno.test("ambiente desconhecido: continua recusado como 'só homologação', sem chamar o emissor", async () => {
+  const { handler, chamadas } = montar(tabelasBase({ ambiente: "teste" }));
   const r = await handler(postJson("token-admin"));
   assertEquals(r.status, 403);
   assert((await r.json()).error.includes("homologação"));
@@ -332,7 +345,7 @@ Deno.test("titular: produção bloqueada antes de consultar a titular", async ()
   const { handler, tabelas, chamadas } = montar(tabelasTitular({ ambiente: "producao" }));
   const r = await handler(postJson("token-admin"));
   assertEquals(r.status, 403);
-  assert((await r.json()).error.includes("homologação"));
+  assertEquals((await r.json()).error, MSG.configuracaoManualProducao);
   assertEquals(chamadas.length, 0);
   assertEquals(tabelas.fiscal_segredos.length, 0);
 });
