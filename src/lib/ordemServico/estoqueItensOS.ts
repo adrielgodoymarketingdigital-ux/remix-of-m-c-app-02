@@ -14,11 +14,16 @@
  *
  * Linhas antigas de PEÇA não têm peca_id (só produto_id era gravado): são
  * atribuídas às peças da OS por quantidade/valor e, na falta, por ordem.
+ *
+ * Peça AVULSA (id "avulso-…", criada ao separar a peça do serviço para a
+ * NFS-e) não existe no cadastro: fica fora de toda baixa, devolução e estorno.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { itemAvulsoOS } from "./separarPecaOS";
 
 export interface ItemOSEstoque {
   id: string;
+  avulso?: boolean;
   tipo: "produto" | "peca";
   quantidade: number;
   preco_unitario?: number;
@@ -46,6 +51,8 @@ type FormaPagamentoVenda = "dinheiro" | "pix" | "debito" | "credito" | "credito_
 const chave = (item: { tipo: string; id: string }) => `${item.tipo}:${item.id}`;
 const observacaoOS = (numeroOS: string) => `Peça/Produto utilizado na OS ${numeroOS}`;
 const qtd = (n: unknown) => Math.max(0, Number(n) || 0);
+/** Só itens do cadastro mexem no estoque. */
+const doCadastro = (itens: ItemOSEstoque[]) => itens.filter((i) => !itemAvulsoOS(i));
 
 /** Linhas ativas (não excluídas, não canceladas) de itens da OS, agrupadas por item. */
 async function buscarLinhasPorItem(
@@ -199,9 +206,11 @@ export async function baixarEstoqueNovaOS(ctx: ContextoVendaOS, itens: ItemOSEst
  */
 export async function sincronizarEstoqueEdicaoOS(
   ctx: ContextoVendaOS,
-  anteriores: ItemOSEstoque[],
-  novos: ItemOSEstoque[],
+  anterioresTodos: ItemOSEstoque[],
+  novosTodos: ItemOSEstoque[],
 ): Promise<void> {
+  const anteriores = doCadastro(anterioresTodos);
+  const novos = doCadastro(novosTodos);
   const qtdAntes = new Map<string, number>();
   for (const i of anteriores) qtdAntes.set(chave(i), (qtdAntes.get(chave(i)) ?? 0) + qtd(i.quantidade));
   const itemNovo = new Map<string, ItemOSEstoque>();
@@ -234,7 +243,8 @@ export async function sincronizarEstoqueEdicaoOS(
  * Estorno da OS: devolve só o que as linhas mostram como baixado e marca as
  * linhas como canceladas/estornadas. Retorna quantas unidades voltaram.
  */
-export async function estornarEstoqueOS(userId: string, numeroOS: string, itens: ItemOSEstoque[]): Promise<number> {
+export async function estornarEstoqueOS(userId: string, numeroOS: string, itensTodos: ItemOSEstoque[]): Promise<number> {
+  const itens = doCadastro(itensTodos);
   const linhasPorItem = await buscarLinhasPorItem(userId, numeroOS, itens);
   let devolvido = 0;
   for (const item of itens) {

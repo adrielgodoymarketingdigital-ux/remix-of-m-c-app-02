@@ -779,6 +779,9 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
         preco_total: p.preco_total,
         preco_cadastro: p.preco_cadastro,
         preco_editado: p.preco_editado,
+        // Peça avulsa (separada do serviço para a NFS-e): marca preservada ao regravar.
+        ...(p.avulso ? { avulso: true } : {}),
+        ...(p.separado_da_linha ? { separado_da_linha: p.separado_da_linha } : {}),
       })),
       custos_adicionais: formData.custosAdicionais,
       assinaturas: {

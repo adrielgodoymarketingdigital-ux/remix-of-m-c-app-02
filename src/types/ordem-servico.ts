@@ -90,6 +90,13 @@ export interface ProdutoUtilizado {
   estoque_disponivel?: number; // Para validação no formulário
   preco_cadastro?: number; // Preço original do cadastro, para comparação e indicador visual
   preco_editado?: boolean; // true quando preco_unitario foi alterado manualmente nesta OS
+  /**
+   * Peça avulsa, sem cadastro (id "avulso-<uuid>"): criada ao "Separar a peça"
+   * para a NFS-e (função os_separar_peca_servico). O estoque nunca mexe nela.
+   */
+  avulso?: boolean;
+  /** Chave da linha de serviço de onde a peça foi separada (idempotência da separação). */
+  separado_da_linha?: string;
 }
 
 export interface CustoAdicional {

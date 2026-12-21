@@ -6895,6 +6895,10 @@ export type Database = {
       }
       is_funcionario_of: { Args: { owner_user_id: string }; Returns: boolean }
       mark_as_client: { Args: { p_user_id: string }; Returns: boolean }
+      os_separar_peca_servico: {
+        Args: { p_ordem_id: string; p_separacoes: Json }
+        Returns: Json
+      }
       registrar_entrada_estoque: {
         Args: {
           p_atualizar_custo_medio?: boolean
