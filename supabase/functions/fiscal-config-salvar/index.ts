@@ -5,7 +5,8 @@ import { criarHandler } from "./salvarConfig.ts";
 // Grava a configuração fiscal da MATRIZ (fiscal_config com empresa_id nulo).
 //   - verify_jwt = true (config.toml) e, aqui, user_id sempre do token.
 //   - Só admin (has_role), conferido no servidor.
-//   - Só os campos de validarCorpo.ts; ambiente = 'homologacao' e ativo = false forçados.
+//   - Só os campos de validarCorpo.ts. Config nova nasce com ambiente = 'homologacao' e
+//     ativo = false; numa existente, ambiente/ativo/spedy_company_id nunca mudam aqui.
 //   - Service role: o navegador só tem SELECT em fiscal_config (RLS da etapa 1).
 // Sem Spedy, certificado ou segredo nesta etapa.
 

@@ -19,8 +19,11 @@ export interface Dependencias {
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-// Forçados em toda gravação nesta etapa: nada sai de homologação nem fica ativo.
-const TRAVAS = { ambiente: "homologacao", ativo: false } as const;
+// Só na criação da config: toda loja nasce em homologação e desativada. Numa
+// config que já existe, ambiente, ativo e spedy_company_id NUNCA são tocados por
+// aqui (produção é ligada à mão, por SQL; salvar a tela não pode desfazer isso).
+// validarCorpo já recusa esses campos no corpo; o UPDATE leva só os validados.
+const INICIAIS = { ambiente: "homologacao", ativo: false } as const;
 
 export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
@@ -60,19 +63,20 @@ export function criarHandler(deps: Dependencias) {
       let id: string;
       if (existente.data) {
         id = existente.data.id;
-        const up = await deps.db.from("fiscal_config").update({ ...validacao.dados, ...TRAVAS }).eq("id", id);
+        const up = await deps.db.from("fiscal_config").update({ ...validacao.dados }).eq("id", id);
         if (up.error) throw new Error(up.error.message);
       } else {
         id = novoId();
         const ins = await deps.db.from("fiscal_config")
-          .insert({ id, user_id: userId, empresa_id: null, ...validacao.dados, ...TRAVAS });
+          .insert({ id, user_id: userId, empresa_id: null, ...validacao.dados, ...INICIAIS });
         if (ins.error) {
           // Duas abas salvando ao mesmo tempo: o índice único barrou a segunda; atualiza a que entrou.
           if (ins.error.code !== "23505") throw new Error(ins.error.message);
           const corrida = await lerMatriz(userId);
           if (corrida.error || !corrida.data) throw new Error(corrida.error?.message ?? ins.error.message);
           id = corrida.data.id;
-          const up = await deps.db.from("fiscal_config").update({ ...validacao.dados, ...TRAVAS }).eq("id", id);
+          // A linha que entrou já nasceu com os valores iniciais: só os campos validados.
+          const up = await deps.db.from("fiscal_config").update({ ...validacao.dados }).eq("id", id);
           if (up.error) throw new Error(up.error.message);
         }
       }

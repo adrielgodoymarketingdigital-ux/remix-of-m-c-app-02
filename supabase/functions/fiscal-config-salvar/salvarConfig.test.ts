@@ -1,7 +1,8 @@
 // deno test supabase/functions/fiscal-config-salvar/
 // Fluxo HTTP de fiscal-config-salvar com token, has_role e banco simulados
-// (bancoFake): 401 sem token, 403 sem admin, 400 com campo extra, e toda
-// gravação sai em homologação e desativada, com user_id do token.
+// (bancoFake): 401 sem token, 403 sem admin, 400 com campo extra, config nova
+// nasce em homologação e desativada (user_id do token) e config existente nunca
+// tem ambiente/ativo/spedy_company_id alterados.
 import { assertEquals } from "jsr:@std/assert@1";
 import { bancoFake } from "../_shared/testes/bancoFake.ts";
 import { criarHandler, type Dependencias } from "./salvarConfig.ts";
@@ -70,10 +71,10 @@ Deno.test("admin, primeira vez: insere a matriz com user_id do token, homologaç
     { user_id: ADMIN, empresa_id: null, ambiente: "homologacao", ativo: false, cnae: "9511800" });
 });
 
-Deno.test("linha existente em produção/ativa: volta para homologação e ativo=false, sem duplicar", async () => {
+Deno.test("linha existente em produção/ativa: salvar NÃO mexe em ambiente, ativo nem spedy_company_id, sem duplicar", async () => {
   const { handler, tabelas } = montar({
     fiscal_config: [
-      { id: "cfg-matriz", user_id: ADMIN, empresa_id: null, ambiente: "producao", ativo: true, cnae: "1111111", serie_nfe: "9" },
+      { id: "cfg-matriz", user_id: ADMIN, empresa_id: null, ambiente: "producao", ativo: true, spedy_company_id: "titular-prod-1", cnae: "1111111", serie_nfe: "9" },
       { id: "cfg-filial", user_id: ADMIN, empresa_id: "filial-1", ambiente: "producao", ativo: true },
       { id: "cfg-outro", user_id: OUTRO, empresa_id: null, ambiente: "producao", ativo: true },
     ],
@@ -82,11 +83,49 @@ Deno.test("linha existente em produção/ativa: volta para homologação e ativo
   assertEquals(r.status, 200);
   const { config } = await r.json();
   assertEquals(config.id, "cfg-matriz");
-  assertEquals([config.ambiente, config.ativo, config.cnae, config.serie_nfe], ["homologacao", false, "9511800", "9"]);
+  assertEquals(
+    [config.ambiente, config.ativo, config.spedy_company_id, config.cnae, config.serie_nfe],
+    ["producao", true, "titular-prod-1", "9511800", "9"],
+  );
+  // Corpo completo também não toca nos três.
+  assertEquals((await handler(post(CORPO, "token-admin"))).status, 200);
+  const matriz = tabelas.fiscal_config.find((l) => l.id === "cfg-matriz")!;
+  assertEquals([matriz.ambiente, matriz.ativo, matriz.spedy_company_id], ["producao", true, "titular-prod-1"]);
   // Filial e outro usuário intactos.
   assertEquals(tabelas.fiscal_config.find((l) => l.id === "cfg-filial")!.ambiente, "producao");
   assertEquals(tabelas.fiscal_config.find((l) => l.id === "cfg-outro")!.ativo, true);
   assertEquals(tabelas.fiscal_config.length, 3);
+});
+
+Deno.test("UPDATE leva só os campos validados (nada de ambiente/ativo/spedy_company_id no SET)", async () => {
+  const tabelas: Record<string, Linha[]> = {
+    fiscal_config: [{ id: "cfg-matriz", user_id: ADMIN, empresa_id: null, ambiente: "homologacao", ativo: false, spedy_company_id: "emp-1" }],
+  };
+  const base = bancoFake(tabelas);
+  const updates: Linha[] = [];
+  const db = {
+    from: (t: string) => {
+      const b = base.from(t);
+      const original = b.update;
+      b.update = (p: Linha) => (updates.push(p), original(p));
+      return b;
+    },
+  };
+  const { handler } = montar(tabelas, { db });
+  assertEquals((await handler(post(CORPO, "token-admin"))).status, 200);
+  assertEquals(updates.length, 1);
+  for (const proibido of ["ambiente", "ativo", "spedy_company_id", "user_id", "empresa_id", "id"]) {
+    assertEquals(proibido in updates[0], false, proibido);
+  }
+  assertEquals(tabelas.fiscal_config[0].spedy_company_id, "emp-1");
+});
+
+Deno.test("linha existente em homologação continua homologação/ativo=false", async () => {
+  const { handler, tabelas } = montar({
+    fiscal_config: [{ id: "cfg-matriz", user_id: ADMIN, empresa_id: null, ambiente: "homologacao", ativo: false, spedy_company_id: null }],
+  });
+  assertEquals((await handler(post(CORPO, "token-admin"))).status, 200);
+  assertEquals([tabelas.fiscal_config[0].ambiente, tabelas.fiscal_config[0].ativo, tabelas.fiscal_config[0].spedy_company_id], ["homologacao", false, null]);
 });
 
 Deno.test("campo vazio vira null na gravação", async () => {

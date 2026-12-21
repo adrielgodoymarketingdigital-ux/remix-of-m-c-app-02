@@ -1,8 +1,8 @@
 // Validação do corpo de fiscal-config-salvar: pura (sem rede nem banco), testada
 // em validarCorpo.test.ts. Aceita SÓ a lista fixa de campos; qualquer outro
 // (user_id, empresa_id, ambiente, ativo, spedy_company_id...) faz a chamada
-// inteira ser recusada — o user_id vem do token e ambiente/ativo são forçados
-// pelo servidor.
+// inteira ser recusada — o user_id vem do token; ambiente/ativo só têm valor
+// inicial na criação e nunca mudam por esta função.
 import { ATIVIDADES_SIMPLES_NFSE, atividadeSimplesValida } from "../_shared/fiscal/reformaTributaria.ts";
 
 export const CAMPOS_PERMITIDOS = [
