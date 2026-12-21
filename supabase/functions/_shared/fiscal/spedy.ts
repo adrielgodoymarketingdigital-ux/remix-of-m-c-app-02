@@ -37,6 +37,7 @@ import {
   type ProvedorFiscal,
   type RegimeTributario,
 } from "./provedor.ts";
+import { APURACAO_IBS_CBS_NOVA_EMPRESA, regimeMeEpp } from "./reformaTributaria.ts";
 
 export const SPEDY_SANDBOX_URL = "https://sandbox-api.spedy.com.br/v1";
 /** Produção real (notas com valor fiscal). Só via urlSpedy("producao"), nunca por inferência. */
@@ -78,7 +79,19 @@ const corta = (v: string | null | undefined, max: number) => {
   return t ? t.slice(0, max) : undefined;
 };
 
-/** Corpo do POST /v1/companies (só campos documentados; vazios ficam de fora). */
+/**
+ * Corpo do POST /v1/companies (só campos documentados; vazios ficam de fora).
+ *
+ * Inscrição municipal (cityTaxNumber) NUNCA vai: o MecApp só emite NFS-e pelo
+ * Emissor Nacional (METODO_EMISSOR_NACIONAL = annfs), e lá a IM do prestador é
+ * recusada (E0120) quando o município não tem dados no CNC NFS-e (caso real em
+ * Araras, 2026-12). DadosEmpresa.inscricaoMunicipal continua sendo lido, mas
+ * fica fora do corpo de propósito.
+ *
+ * Reforma tributária: ME/EPP (simples_nacional) vai com simplesNacionalIbsCbsRegime
+ * = "simplesNacional" (raiz do objeto da empresa). MEI e lucro presumido/real não
+ * levam o campo. Só na CRIAÇÃO: empresas já existentes não são alteradas aqui.
+ */
 export function payloadEmpresa(d: DadosEmpresa): Record<string, unknown> {
   const e = d.endereco;
   const city: Record<string, unknown> = { code: e.codigoIbge };
@@ -102,10 +115,9 @@ export function payloadEmpresa(d: DadosEmpresa): Record<string, unknown> {
     address,
   };
   const ie = corta(d.inscricaoEstadual, 20);
-  const im = corta(d.inscricaoMunicipal, 20);
   const email = corta(d.email, 80);
   if (ie) corpo.stateTaxNumber = ie;
-  if (im) corpo.cityTaxNumber = im;
+  if (regimeMeEpp(d.regime)) corpo.simplesNacionalIbsCbsRegime = APURACAO_IBS_CBS_NOVA_EMPRESA;
   if (email) corpo.email = email;
   if (d.cnae) corpo.economicActivities = [{ code: d.cnae, type: "main" }];
   return corpo;

@@ -46,13 +46,36 @@ Deno.test("payload: só campos documentados; regime traduzido; IBGE em address.c
     legalName: "Loja Teste Ltda",
     federalTaxNumber: "12345678000190",
     taxRegime: "simplesNacional",
-    cityTaxNumber: "123",
+    simplesNacionalIbsCbsRegime: "simplesNacional",
     economicActivities: [{ code: "9511800", type: "main" }],
     address: { city: { code: "3550308", state: "sp" }, street: "Rua Exemplo", number: "1", district: "Centro", postalCode: "01000000" },
   });
   assertEquals(payloadEmpresa({ ...DADOS, regime: "mei" }).taxRegime, "simplesNacionalMEI");
   assertEquals(payloadEmpresa({ ...DADOS, regime: "lucro_real" }).taxRegime, "regimeNormal");
   assertEquals((payloadEmpresa({ ...DADOS, razaoSocial: "x".repeat(200) }).legalName as string).length, 80);
+});
+
+Deno.test("payload: inscrição municipal NUNCA vai (Emissor Nacional recusa com E0120), mesmo preenchida", () => {
+  for (const regime of ["mei", "simples_nacional", "lucro_presumido", "lucro_real"] as const) {
+    const p = payloadEmpresa({ ...DADOS, regime, inscricaoMunicipal: "987654" });
+    assertEquals("cityTaxNumber" in p, false, regime);
+    assertEquals(JSON.stringify(p).includes("987654"), false, regime);
+  }
+});
+
+Deno.test("payload: simplesNacionalIbsCbsRegime = simplesNacional só para ME/EPP; MEI e lucro sem o campo", () => {
+  assertEquals(payloadEmpresa({ ...DADOS, regime: "simples_nacional" }).simplesNacionalIbsCbsRegime, "simplesNacional");
+  for (const regime of ["mei", "lucro_presumido", "lucro_real"] as const) {
+    assertEquals("simplesNacionalIbsCbsRegime" in payloadEmpresa({ ...DADOS, regime }), false, regime);
+  }
+});
+
+Deno.test("criarEmpresa: corpo enviado ao emissor leva a apuração (ME/EPP) e não leva a inscrição municipal", async () => {
+  const f = fetchRoteiro([jsonResp({ id: "emp-1", apiCredentials: { apiKey: "k-1" } })]);
+  await criarSpedy({ fetch: f.fn, chaveTitular: TITULAR }).criarEmpresa(DADOS);
+  const enviado = JSON.parse(String(f.chamadas[0].body));
+  assertEquals(enviado.simplesNacionalIbsCbsRegime, "simplesNacional");
+  assertEquals("cityTaxNumber" in enviado, false);
 });
 
 Deno.test("criarEmpresa: POST no sandbox com a chave da TITULAR; aceita resposta com ou sem envelope result", async () => {
