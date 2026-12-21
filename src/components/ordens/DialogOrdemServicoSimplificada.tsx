@@ -43,6 +43,7 @@ import { useTranslation } from "react-i18next";
 import { custoLinhaServico, lucroLinhaServico, LinhaServicoOS } from "@/lib/ordemServico/totaisPecasOS";
 import { calcularTotaisOSSimplificada, produtosUtilizadosParaGravar } from "@/lib/ordemServico/totaisOSSimplificada";
 import { baixarEstoqueNovaOS } from "@/lib/ordemServico/estoqueItensOS";
+import { DicaSepararPecaOS } from "@/components/fiscal/DicaSepararPecaOS";
 import { ResumoFinanceiro } from "./ResumoFinanceiro";
 import { ComboboxComTextoLivre } from "./ordem-servico-wizard/ComboboxComTextoLivre";
 import { useCatalogoNaOS } from "./ordem-servico-wizard/useCatalogoNaOS";
@@ -984,6 +985,7 @@ export const DialogOrdemServicoSimplificada = ({
                 value={formData.servicos}
                 onChange={(servicos) => setFormData({ ...formData, servicos })}
               />
+              <DicaSepararPecaOS servicos={formData.servicos} produtos={formData.produtos} />
             </CardContent>
             </ConteudoSecaoRecolhivel>
           </Card>

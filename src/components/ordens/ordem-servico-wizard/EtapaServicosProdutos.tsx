@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SelecionadorServico } from "../SelecionadorServico";
 import { SelecionadorProduto } from "../SelecionadorProduto";
+import { DicaSepararPecaOS } from "@/components/fiscal/DicaSepararPecaOS";
 import { EtapaCabecalho } from "./EtapaCabecalho";
 import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { FormData, TecnicoOS } from "./tipos";
@@ -105,6 +106,7 @@ export function EtapaServicosProdutos({
             permitirQuantidade={permitirQuantidade}
             extraLinha={seletorAparelho}
           />
+          <DicaSepararPecaOS servicos={formData.servicos} produtos={formData.produtos} />
         </div>
 
         <div>

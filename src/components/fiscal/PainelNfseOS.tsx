@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Download, FileText, Loader2, RefreshCw, RotateCcw } from "lucide-react";
+import { AlertTriangle, Download, FileText, Loader2, RefreshCw, RotateCcw, Scissors } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { acoesNfse, type AmbienteNfse, type NotaNfseOS, podeConfirmarEmissao, type StatusNfse } from "@/lib/fiscal/nfse";
 import type { AvisoReformaNfse } from "@/lib/fiscal/reformaTributaria";
+import type { SituacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { formatCurrency } from "@/lib/formatters";
 
 const COR_STATUS: Record<StatusNfse, string> = {
@@ -47,6 +48,9 @@ export interface PainelNfseOSProps {
   onEntendeNotaReal?: (marcado: boolean) => void;
   /** Reforma tributária (avisosReformaNfseOS): só informam; quem bloqueia é o servidor. */
   avisos?: AvisoReformaNfse[];
+  /** Peça embutida no preço do serviço (situacaoPecaEmbutida): explica e oferece "Separar a peça". */
+  pecaEmbutida?: SituacaoPecaEmbutida;
+  onSepararPeca?: () => void;
 }
 
 export interface ResumoNotaReal {
@@ -102,6 +106,28 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
           <span>{t(`nfse.os.avisos.${aviso}`)}</span>
         </p>
       ))}
+
+      {p.pecaEmbutida?.tipo === "separar" && (
+        <div
+          className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+          data-testid="nfse-os-peca-embutida"
+        >
+          <p className="flex items-start gap-1.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t("nfse.os.separar.explicacao")}</span>
+          </p>
+          {p.onSepararPeca && (
+            <Button type="button" size="sm" variant="outline" className="bg-background" disabled={ocupado} onClick={p.onSepararPeca}
+              data-testid="nfse-os-separar-peca">
+              <Scissors className="mr-2 h-4 w-4" />
+              {t("nfse.os.separar.botao")}
+            </Button>
+          )}
+        </div>
+      )}
+      {p.pecaEmbutida?.tipo === "ja_tem_nfse" && (
+        <p className="text-sm text-muted-foreground" data-testid="nfse-os-ja-tem-nfse">{t("nfse.os.separar.jaTemNfse")}</p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {(acoes.emitir || acoes.tentarDeNovo) && (

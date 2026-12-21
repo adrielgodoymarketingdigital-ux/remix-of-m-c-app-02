@@ -1624,6 +1624,14 @@ export default function OrdemServicoPage() {
             onOpenChange={setDialogVisualizacao}
             ordem={ordemSelecionada}
             onEditar={(ordem) => { setDialogVisualizacao(false); handleEditar(ordem); }}
+            onOsAlterada={async () => {
+              // "Separar a peça" (caixa da NFS-e) mudou serviços e peças: relê a OS exibida e a lista.
+              if (ordemSelecionada) {
+                const atualizada = await buscarOrdemCompleta(ordemSelecionada.id);
+                if (atualizada) setOrdemSelecionada(atualizada);
+              }
+              await carregarOrdens();
+            }}
           />
 
           <DialogAssinaturaSaida

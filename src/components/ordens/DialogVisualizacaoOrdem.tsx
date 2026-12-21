@@ -44,9 +44,11 @@ interface DialogVisualizacaoOrdemProps {
   ordem: OrdemServico | null;
   onSuccess?: () => void;
   onEditar?: (ordem: OrdemServico) => void;
+  /** A caixa da NFS-e alterou a OS ("Separar a peça"): recarregar a OS exibida. */
+  onOsAlterada?: () => void;
 }
 
-export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, onEditar }: DialogVisualizacaoOrdemProps) => {
+export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, onEditar, onOsAlterada }: DialogVisualizacaoOrdemProps) => {
   const { t: tServicos } = useTranslation("servicos");
   const [dialogAssinaturaSaidaAberto, setDialogAssinaturaSaidaAberto] = useState(false);
   const [dialogWhatsAppAberto, setDialogWhatsAppAberto] = useState(false);
@@ -207,7 +209,7 @@ export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, 
             <MetaChip icon={<DollarSign className="h-3.5 w-3.5" />} value={<ValorMonetario valor={ordem.total || 0} tipo="preco" />} highlight />
           </div>
           {/* NFS-e de teste: só admin com o fiscal conectado (o componente decide). */}
-          <NfseOrdemServico ordemId={ordem.id} />
+          <NfseOrdemServico ordemId={ordem.id} onOsAlterada={onOsAlterada} />
         </div>
 
         {/* Tabs */}

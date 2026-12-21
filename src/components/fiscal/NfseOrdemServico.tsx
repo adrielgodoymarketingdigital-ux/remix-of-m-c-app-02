@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
+import { DialogSepararPecaOS } from "@/components/fiscal/DialogSepararPecaOS";
+import { ErroSepararPecaOS, useSepararPecaOS } from "@/hooks/useSepararPecaOS";
+import { linhasComPecaEmbutida, type SeparacaoPeca, situacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { supabase } from "@/integrations/supabase/client";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
@@ -24,7 +27,7 @@ import { dataBrasiliaISO } from "@/lib/dataBrasilia";
  * confirmarNotaReal: true (o servidor ainda confere a lista de usuários). Nada é
  * emitido automaticamente. Baixa XML/PDF por URL assinada de 60 s.
  */
-export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
+export function NfseOrdemServico({ ordemId, onOsAlterada }: { ordemId: string; onOsAlterada?: () => void }) {
   const { t } = useTranslation("configuracoes");
   const visivel = useFiscalVisivel();
   const { config } = useConfigFiscal(visivel);
@@ -34,6 +37,19 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
   const [confirmando, setConfirmando] = useState(false);
   const [entendeNotaReal, setEntendeNotaReal] = useState(false);
   const [baixando, setBaixando] = useState<"xml" | "pdf" | null>(null);
+  const [separando, setSeparando] = useState(false);
+  const separar = useSepararPecaOS(ordemId);
+
+  // Linhas de serviço da OS, só para saber se há peça embutida (mesma regra do servidor).
+  const avariasOS = useQuery({
+    queryKey: ["nfse-os-avarias", ordemId],
+    enabled: visivel && ambiente !== null,
+    queryFn: async (): Promise<unknown> => {
+      const { data, error } = await supabase.from("ordens_servico").select("avarias").eq("id", ordemId).maybeSingle();
+      if (error) throw error;
+      return (data as { avarias: unknown } | null)?.avarias ?? null;
+    },
+  });
 
   // Resumo da nota real: só em produção e só com o diálogo aberto. Nada disso vai para log.
   const resumo = useQuery({
@@ -83,6 +99,21 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
     hoje: dataBrasiliaISO(),
   });
 
+  const linhasPeca = avariasOS.isSuccess ? linhasComPecaEmbutida(avariasOS.data) : [];
+  const pecaEmbutida = situacaoPecaEmbutida(linhasPeca, nota?.status);
+
+  const confirmarSeparacao = async (separacoes: SeparacaoPeca[]) => {
+    try {
+      const r = await separar.mutateAsync(separacoes);
+      setSeparando(false);
+      toast.success(r.separadas > 0 ? t("nfse.os.separar.sucesso") : t("nfse.os.separar.jaSeparada"));
+      if (r.separadas > 0) onOsAlterada?.();
+    } catch (err) {
+      const codigo = err instanceof ErroSepararPecaOS ? err.codigo : "desconhecido";
+      toast.error(t(`nfse.os.separar.falha.${codigo}`));
+    }
+  };
+
   const abrirConfirmacao = (aberto: boolean) => {
     // Checkbox sempre começa desmarcado a cada abertura.
     if (aberto) setEntendeNotaReal(false);
@@ -111,6 +142,8 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
       mostrarErro(err);
       // O cliente pode ter sido corrigido em outra aba: o aviso de tomador volta a ser conferido.
       void tomador.refetch();
+      // Recusa por peça embutida: a OS pode ter mudado; a caixa volta a conferir as linhas.
+      void avariasOS.refetch();
     }
   };
 
@@ -128,6 +161,7 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
   };
 
   return (
+    <>
     <PainelNfseOS
       nota={nota}
       carregando={carregando}
@@ -146,6 +180,18 @@ export function NfseOrdemServico({ ordemId }: { ordemId: string }) {
       onConfirmarEmissao={() => void confirmarEmissao()}
       onAtualizar={() => nota && atualizar.mutate(nota.id, { onError: mostrarErro })}
       onBaixar={(tipo) => void baixar(tipo)}
+      pecaEmbutida={pecaEmbutida}
+      onSepararPeca={() => setSeparando(true)}
     />
+    {pecaEmbutida.tipo === "separar" && (
+      <DialogSepararPecaOS
+        open={separando}
+        onOpenChange={setSeparando}
+        linhas={pecaEmbutida.linhas}
+        salvando={separar.isPending}
+        onConfirmar={(s) => void confirmarSeparacao(s)}
+      />
+    )}
+    </>
   );
 }
