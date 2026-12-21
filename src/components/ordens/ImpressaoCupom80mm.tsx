@@ -1,3 +1,4 @@
+import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { useState } from "react";
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
@@ -78,7 +79,14 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
       lucro: s.valor || 0,
     }));
   }
-  const produtosUtilizados = (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[];
+  // "Mostrar só o total no recibo": peça separada do serviço volta somada a ele (só apresentação).
+  const itensCliente = itensDocumentoCliente(
+    servicosRealizados,
+    (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[],
+    juntarPecaSeparadaAtiva(configuracaoLoja),
+  );
+  servicosRealizados = itensCliente.servicos;
+  const produtosUtilizados = itensCliente.produtos;
   const custosAdicionais = (avariasData?.custos_adicionais || []) as CustoAdicional[];
   // 1 forma: [nome da forma]. 2 formas e/ou entrada: uma linha por parte (a entrada primeiro).
   const linhasFormaPagamento = linhasFormasPagamentoOS(ordem, formatCurrency);

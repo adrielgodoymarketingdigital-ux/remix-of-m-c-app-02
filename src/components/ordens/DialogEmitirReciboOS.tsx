@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { camposDocumentoLoja } from "@/lib/documentoLoja";
+import { juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import {
   Dialog,
   DialogContent,
@@ -105,7 +106,7 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
       ...camposDocumentoLoja(configLoja),
       telefone: configLoja?.telefone,
       endereco: configLoja?.endereco,
-    }, assinaturaLojaAtiva(configLoja), adicionais);
+    }, assinaturaLojaAtiva(configLoja), adicionais, juntarPecaSeparadaAtiva(configLoja));
 
   const compartilharPDF = async (formato: FormatoReciboOS, comMensagem: boolean) => {
     const dados = dadosRecibo();

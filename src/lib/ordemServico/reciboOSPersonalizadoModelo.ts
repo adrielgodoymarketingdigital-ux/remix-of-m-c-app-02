@@ -13,6 +13,7 @@ import type {
   ServicoRealizado,
 } from "@/types/ordem-servico";
 import type { LayoutOSConfig } from "@/types/configuracao-loja";
+import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "./juntarPecaSeparadaRecibo.ts";
 
 export interface ItemChecklistRecibo {
   /** Chave gravada na OS (ex.: "camera_traseira") — escolhe o ícone. */
@@ -79,7 +80,7 @@ function montarChecklist(
 
 export function montarDadosReciboOSPersonalizado(
   ordem: { avarias?: unknown; total?: number | null },
-  layoutConfig: Pick<LayoutOSConfig, "mostrar_checklist" | "mostrar_avarias">,
+  layoutConfig: Pick<LayoutOSConfig, "mostrar_checklist" | "mostrar_avarias" | "juntar_peca_separada_recibo">,
 ): DadosReciboOSPersonalizado {
   const avarias = (ordem.avarias ?? null) as AvariasComInline | null;
   const checklist = avarias?.checklist;
@@ -89,10 +90,16 @@ export function montarDadosReciboOSPersonalizado(
   const desconto = avarias?.dados_pagamento?.desconto || 0;
   const subtotal = avarias?.dados_pagamento?.subtotal ?? (desconto > 0 ? (ordem.total || 0) + desconto : undefined);
   const comChecklist = !!layoutConfig.mostrar_checklist;
+  // "Mostrar só o total no recibo": peça separada do serviço volta somada a ele (só apresentação).
+  const itens = itensDocumentoCliente(
+    servicosDaOS(avarias),
+    (avarias?.produtos_utilizados || []) as ProdutoUtilizado[],
+    juntarPecaSeparadaAtiva({ layout_os_config: layoutConfig }),
+  );
 
   return {
-    servicos: servicosDaOS(avarias),
-    produtos: (avarias?.produtos_utilizados || []) as ProdutoUtilizado[],
+    servicos: itens.servicos,
+    produtos: itens.produtos,
     custos: (avarias?.custos_adicionais || []) as CustoAdicional[],
     desconto,
     subtotal,

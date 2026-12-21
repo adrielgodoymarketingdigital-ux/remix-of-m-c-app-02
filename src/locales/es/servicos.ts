@@ -82,6 +82,8 @@ const servicos: Traducao<typeof servicosPtBR> = {
     avisoFalhaPersonalizado: "No fue posible generar el diseño personalizado; se generó el estándar.",
   },
   layoutOS: {
+    juntarPecaTitulo: "Mostrar solo el total en el recibo (unir pieza y servicio)",
+    juntarPecaDescricao: "Muestra al cliente solo el valor total del servicio, sin separar la pieza. La nota fiscal de servicio sigue solo con la mano de obra.",
     modeloTitulo: "Modelo del recibo A4",
     modeloPadrao: "Estándar",
     modeloPadraoDescricao: "El recibo de siempre, en la versión elegida abajo.",

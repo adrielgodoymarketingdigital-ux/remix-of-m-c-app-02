@@ -6,6 +6,7 @@ import type { AvariasOS, ServicoRealizado, ProdutoUtilizado } from "@/types/orde
 import { juntarDispositivos, nomeLinhaServicoComDispositivo, type DispositivoAdicionalOS } from "@/lib/ordemServico/dispositivosAdicionaisOS";
 import type { RecebimentoOS } from "@/lib/ordemServico/calcularRecebimentoOS";
 import { adicionarImagemContida } from "@/lib/assinaturaLoja";
+import { itensDocumentoCliente } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 
 export type FormatoReciboOS = "a4" | "80mm";
 
@@ -62,15 +63,22 @@ export function montarDadosReciboOS(
   assinaturaLoja: string | null = null,
   /** Dispositivos adicionais da OS; vazio = recibo de sempre. */
   adicionais: readonly Pick<DispositivoAdicionalOS, "id" | "dispositivo_marca" | "dispositivo_modelo">[] = [],
+  /** "Mostrar só o total no recibo" (juntarPecaSeparadaAtiva): peça separada não vira item à parte. */
+  juntarPecaSeparada = false,
 ): DadosReciboOS {
   const avarias = (ordem.avarias ?? null) as (AvariasOS & { servicos_inline?: { nome: string }[] }) | null;
 
   // Mesmo fallback da impressão da OS: servicos_realizados (novo) ou servicos_inline (onboarding)
-  const servicos: ServicoRealizado[] = avarias?.servicos_realizados ?? [];
+  const itensCliente = itensDocumentoCliente(
+    (avarias?.servicos_realizados ?? []) as ServicoRealizado[],
+    (avarias?.produtos_utilizados ?? []) as ProdutoUtilizado[],
+    juntarPecaSeparada,
+  );
+  const servicos: ServicoRealizado[] = itensCliente.servicos;
   const nomesServicos = servicos.length > 0
     ? servicos.map((s) => nomeLinhaServicoComDispositivo(s, adicionais))
     : (avarias?.servicos_inline ?? []).map((s) => s.nome);
-  const produtos: ProdutoUtilizado[] = avarias?.produtos_utilizados ?? [];
+  const produtos: ProdutoUtilizado[] = itensCliente.produtos;
   const nomesProdutos = produtos.map((p) => (p.quantidade > 1 ? `${p.quantidade}x ${p.nome}` : p.nome));
 
   return {

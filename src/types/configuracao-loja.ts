@@ -83,6 +83,12 @@ export interface LayoutOSConfig {
   mostrar_termos_condicoes?: boolean;
   /** Padrão da caixa "Incluir fotos na impressão" (A4 e PDF). Ausente = desligado. */
   mostrar_fotos_impressao?: boolean;
+  /**
+   * "Mostrar só o total no recibo": nos documentos do cliente, a peça separada
+   * do serviço (separado_da_linha) volta a aparecer somada ao serviço. Ausente =
+   * desligada. Só apresentação: ver lib/ordemServico/juntarPecaSeparadaRecibo.
+   */
+  juntar_peca_separada_recibo?: boolean;
   cor_primaria?: string;
   tamanho_fonte?: 'pequeno' | 'normal' | 'grande';
   formato_papel?: 'a4' | '80mm';

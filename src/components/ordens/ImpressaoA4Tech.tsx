@@ -1,3 +1,4 @@
+import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
 import { formatarDocumento } from "@/lib/formatarDocumento";
@@ -57,7 +58,14 @@ export function ImpressaoA4Tech({ ordem, configuracaoLoja, layoutConfig, termoGa
       lucro: s.valor || 0,
     }));
   }
-  const produtosUtilizados = (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[];
+  // "Mostrar só o total no recibo": peça separada do serviço volta somada a ele (só apresentação).
+  const itensCliente = itensDocumentoCliente(
+    servicosRealizados,
+    (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[],
+    juntarPecaSeparadaAtiva({ layout_os_config: layoutConfig }),
+  );
+  servicosRealizados = itensCliente.servicos;
+  const produtosUtilizados = itensCliente.produtos;
   const custosAdicionais = (avariasData?.custos_adicionais || []) as CustoAdicional[];
   const desconto = avariasData?.dados_pagamento?.desconto || 0;
   const subtotalPagamento = avariasData?.dados_pagamento?.subtotal ?? (desconto > 0 ? (ordem.total || 0) + desconto : undefined);

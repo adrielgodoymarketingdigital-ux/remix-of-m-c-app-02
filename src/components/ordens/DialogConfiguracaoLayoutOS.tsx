@@ -106,6 +106,10 @@ export function DialogConfiguracaoLayoutOS({
         ...(config.layout_os_config.modelo_recibo_a4 != null
           ? { modelo_recibo_a4: config.layout_os_config.modelo_recibo_a4 }
           : {}),
+        // Ausente = desligada; a chave só vai para o banco se já existia ou se a loja mexer.
+        ...(config.layout_os_config.juntar_peca_separada_recibo != null
+          ? { juntar_peca_separada_recibo: config.layout_os_config.juntar_peca_separada_recibo }
+          : {}),
         config_80mm: {
           ...CONFIG_80MM_PADRAO,
           ...(config.layout_os_config as any).config_80mm,
@@ -522,6 +526,20 @@ export function DialogConfiguracaoLayoutOS({
                   </div>
                 </>
               )}
+
+              {/* Vale para A4, 80mm, PDF e recibo: fica fora da escolha de formato. */}
+              <Separator />
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="juntar-peca-recibo" className="text-sm">{t("layoutOS.juntarPecaTitulo")}</Label>
+                  <p className="text-xs text-muted-foreground">{t("layoutOS.juntarPecaDescricao")}</p>
+                </div>
+                <Switch
+                  id="juntar-peca-recibo"
+                  checked={layout.juntar_peca_separada_recibo === true}
+                  onCheckedChange={() => handleToggle("juntar_peca_separada_recibo")}
+                />
+              </div>
             </div>
 
             {/* Right side - Preview 80mm only (A4 previews ficam no seletor acima) */}

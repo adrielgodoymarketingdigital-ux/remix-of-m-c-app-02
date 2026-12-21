@@ -1,3 +1,4 @@
+import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import jsPDF from 'jspdf';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -739,7 +740,14 @@ export async function gerarOrdemServicoPDF(
       lucro: s.valor || 0,
     }));
   }
-  const produtosUtilizados = avariasData?.produtos_utilizados || [];
+  // "Mostrar só o total no recibo": peça separada do serviço volta somada a ele (só apresentação).
+  const itensCliente = itensDocumentoCliente(
+    servicosRealizados,
+    avariasData?.produtos_utilizados || [],
+    juntarPecaSeparadaAtiva(loja),
+  );
+  servicosRealizados = itensCliente.servicos;
+  const produtosUtilizados = itensCliente.produtos;
   const desconto = avariasData?.dados_pagamento?.desconto || 0;
   const subtotalPagamento = avariasData?.dados_pagamento?.subtotal ?? (desconto > 0 ? (ordem.total || 0) + desconto : undefined);
 
@@ -1534,7 +1542,14 @@ export async function gerarOrdemServicoCupom80mmPDF(
         preco: s.valor || 0,
       }));
     }
-    const produtosUtilizados = avariasData?.produtos_utilizados || [];
+    // "Mostrar só o total no recibo": peça separada do serviço volta somada a ele (só apresentação).
+    const itensCliente = itensDocumentoCliente(
+      servicosRealizados,
+      avariasData?.produtos_utilizados || [],
+      juntarPecaSeparadaAtiva(loja),
+    );
+    servicosRealizados = itensCliente.servicos;
+    const produtosUtilizados = itensCliente.produtos;
 
     if (mostrar('mostrar_servicos', true) && (servicosRealizados.length > 0 || produtosUtilizados.length > 0)) {
       if (servicosRealizados.length > 0) {

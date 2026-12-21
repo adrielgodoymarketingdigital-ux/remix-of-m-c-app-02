@@ -18,7 +18,7 @@ const falso = {
   },
 };
 
-const arquivos = ["tela.test.tsx", "estoque.test.ts"];
+const arquivos = ["tela.test.tsx", "estoque.test.ts", "documentos.test.tsx"];
 for (const a of arquivos) {
   await build({
     entryPoints: [join(aqui, a)],
@@ -26,7 +26,8 @@ for (const a of arquivos) {
     platform: "node",
     format: "esm",
     jsx: "automatic",
-    alias: { "@": join(raiz, "src") },
+    // jsPDF: build ES (como scripts/impressao-endereco/run.sh); o build node perde o default export.
+    alias: { "@": join(raiz, "src"), jspdf: join(raiz, "node_modules/jspdf/dist/jspdf.es.min.js") },
     plugins: [falso],
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
     outfile: join(saida, a.replace(/\.tsx?$/, ".mjs")),

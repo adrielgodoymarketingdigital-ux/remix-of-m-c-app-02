@@ -89,6 +89,8 @@ const servicos = {
   },
   // Tela "Layout da OS" (DialogConfiguracaoLayoutOS): escolha do modelo do recibo A4.
   layoutOS: {
+    juntarPecaTitulo: "Mostrar só o total no recibo (juntar peça e serviço)",
+    juntarPecaDescricao: "Mostra ao cliente só o valor total do serviço, sem separar a peça. A nota fiscal de serviço continua só com a mão de obra.",
     modeloTitulo: "Modelo do recibo A4",
     modeloPadrao: "Padrão",
     modeloPadraoDescricao: "O recibo de sempre, na versão escolhida abaixo.",
