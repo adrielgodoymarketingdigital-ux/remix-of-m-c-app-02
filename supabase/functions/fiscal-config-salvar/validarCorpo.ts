@@ -3,6 +3,7 @@
 // (user_id, empresa_id, ambiente, ativo, spedy_company_id...) faz a chamada
 // inteira ser recusada — o user_id vem do token e ambiente/ativo são forçados
 // pelo servidor.
+import { ATIVIDADES_SIMPLES_NFSE, atividadeSimplesValida } from "../_shared/fiscal/reformaTributaria.ts";
 
 export const CAMPOS_PERMITIDOS = [
   "regime_tributario",
@@ -19,6 +20,9 @@ export const CAMPOS_PERMITIDOS = [
   "nfse_item_lista_servico",
   "nfse_aliquota_simples",
   "nfse_revisado_contador",
+  // Reforma tributária: simplesNacionalActivity da NFS-e (ME/EPP). Só um dos 9
+  // valores da Spedy; vazio/null limpa. Nenhum valor sugerido (decisão do contador).
+  "nfse_atividade_simples",
 ] as const;
 
 /** Únicos campos booleanos (o resto é texto ou null). */
@@ -44,6 +48,7 @@ const ROTULOS: Record<CampoPermitido, string> = {
   nfse_item_lista_servico: "Item da lista de serviços",
   nfse_aliquota_simples: "Alíquota do Simples Nacional sobre serviços",
   nfse_revisado_contador: "Revisado pelo contador",
+  nfse_atividade_simples: "Atividade do Simples Nacional",
 };
 
 /** Validação leve de NBS e item da lista: sem espaço e tamanho razoável; o valor fica como digitado. */
@@ -86,6 +91,9 @@ const REGRAS: Record<CampoPermitido, (v: string) => { valor: string } | { erro: 
     return /^\d{1,3}(\.\d{1,2})?$/.test(t) && n > 0 && n <= 100 ? { valor: t } : { erro: "informe um percentual entre 0 e 100 (ex.: 6 ou 6,5)" };
   },
   nfse_revisado_contador: () => ({ erro: "envie true ou false" }),
+  // Exatamente como a Spedy escreve (maiúsculas importam): a coluna tem CHECK com a mesma lista.
+  nfse_atividade_simples: (v) =>
+    atividadeSimplesValida(v) ? { valor: v } : { erro: `deve ser um de: ${ATIVIDADES_SIMPLES_NFSE.join(", ")}` },
 };
 
 export function validarCorpo(corpo: unknown): ResultadoValidacao {

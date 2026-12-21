@@ -119,3 +119,26 @@ Deno.test("NFS-e (fase 4): recusa NBS com espaço, alíquota fora da faixa e rev
   erro({ nfse_revisado_contador: "true" });
   erro({ nfse_revisado_contador: null });
 });
+
+Deno.test("reforma: atividade do Simples aceita só os 9 valores da Spedy (exatos); vazio/null limpa", () => {
+  for (const v of [
+    "servicesAnnexIII",
+    "accountingServicesWithFixedIss",
+    "servicesSubjectToFactorR",
+    "municipalPassengerTransport",
+    "movableGoodsRentalAndServicesWithoutIss",
+    "civilConstructionAnnexIII",
+    "civilConstructionAnnexIV",
+    "servicesAnnexIV",
+    "nonTaxedOperations",
+  ]) {
+    assertEquals(ok({ nfse_atividade_simples: v }), { nfse_atividade_simples: v });
+  }
+  assertEquals(ok({ nfse_atividade_simples: "  servicesAnnexIII  " }), { nfse_atividade_simples: "servicesAnnexIII" });
+  assertEquals(ok({ nfse_atividade_simples: "" }), { nfse_atividade_simples: null });
+  assertEquals(ok({ nfse_atividade_simples: null }), { nfse_atividade_simples: null });
+  for (const v of ["servicesannexiii", "anexo III", "resaleOrIndustrializationAnnexI"]) {
+    assertEquals(erro({ nfse_atividade_simples: v }).startsWith("Atividade do Simples Nacional: deve ser um de:"), true, v);
+  }
+  assertEquals(erro({ nfse_atividade_simples: 3 }), "Atividade do Simples Nacional: envie texto ou null.");
+});

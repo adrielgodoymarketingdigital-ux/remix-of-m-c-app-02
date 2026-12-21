@@ -126,6 +126,12 @@ export interface DadosNotaOS {
   codigoNbs: string | null;
   itemListaServico: string | null;
   aliquotaSimples: number | null;
+  /**
+   * simplesNacionalActivity (raiz do corpo). null = não envia (MEI, lucro
+   * presumido/real, ou ME/EPP antes de 25/12/2026 sem atividade configurada).
+   * Quem decide é decidirAtividadeSimples (reformaTributaria.ts).
+   */
+  atividadeSimples?: string | null;
   /** null = sem CPF/CNPJ no cadastro: o receiver é omitido (decisão de 2026-12-16). */
   tomador: TomadorNfse | null;
 }
@@ -170,6 +176,7 @@ export function montarCorpoNfse(d: DadosNotaOS): Record<string, unknown> {
   ];
   for (const [campo, valor] of opcionais) if (valor) corpo[campo] = valor;
   aplicarAliquotaSimples(corpo, d.aliquotaSimples);
+  if (d.atividadeSimples) corpo.simplesNacionalActivity = d.atividadeSimples;
   if (d.tomador) corpo.receiver = { name: d.tomador.nome, federalTaxNumber: d.tomador.documento };
   return corpo;
 }

@@ -5,10 +5,12 @@
 //      corpo com confirmarNotaReal === true (senão 409 confirmacao_nota_real) e os
 //      secrets SPEDY_PROD_* presentes (senão 500). Em produção tudo abaixo usa a URL
 //      e as chaves de produção; em homologação, as do sandbox (comportamento de antes).
-//   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal
+//   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal; ME/EPP sem atividade do
+//      Simples Nacional a partir de 25/12/2026 (Brasília) -> 422 atividade_simples
 //   4. OS do próprio usuário, não apagada, da matriz (empresa_id null ou = id da matriz ativa do dono)
 //   5. mão de obra > 0 (só serviço; peça fica fora) e descrição não vazia
-//   6. ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
+//   6. a partir de 01/01/2027 (Brasília), sem tomador válido (nome + CPF/CNPJ) -> 422
+//      tomador_obrigatorio; depois, ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
 //   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development
 //      (homologação) ou production (produção), conforme o passo 2, e método = annfs (Emissor Nacional);
 //      senão bloqueia (login de prefeitura não suportado)
@@ -57,6 +59,7 @@ import {
   traduzirMotivo,
 } from "../_shared/fiscal/nfseRegras.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
+import { decidirAtividadeSimples, MSG_REFORMA, tomadorFaltando } from "../_shared/fiscal/reformaTributaria.ts";
 import { ErroNfse } from "../_shared/fiscal/spedyNfse.ts";
 
 export type Dependencias = DependenciasNfse;
@@ -123,8 +126,16 @@ export function criarHandler(deps: Dependencias) {
     const msgAmbienteInesperado = ambiente === "producao" ? MSG.ambienteInesperadoProducao : MSG.ambienteInesperado;
 
     // 3
-    const faltando = pendenciasNfse(config, hoje());
+    // "hoje" lido UMA vez: todas as datas de corte usam o mesmo dia de Brasília.
+    const dia = hoje();
+    const faltando = pendenciasNfse(config, dia);
     if (faltando.length > 0) return json({ error: MSG.faltaDados, faltando }, 400);
+    // Reforma tributária: atividade do Simples (ME/EPP). Bloqueia antes de qualquer chamada ao emissor.
+    const atividade = decidirAtividadeSimples(config.regime_tributario, config.nfse_atividade_simples, dia);
+    if (!atividade.ok) {
+      await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "atividade_simples", ordem_servico_id: osId });
+      return json({ error: MSG_REFORMA.atividadeSimples, motivo: "atividade_simples" }, 422);
+    }
 
     // 4 (isolamento: a OS precisa ser do usuário do token)
     const rOs = await deps.db.from("ordens_servico")
@@ -155,6 +166,11 @@ export function criarHandler(deps: Dependencias) {
       cliente = (rc.data as Linha | null) ?? null;
     }
     const tomador = tomadorDoCliente(cliente);
+    // A partir de 01/01/2027 o tomador é obrigatório. Evento sem nome nem documento.
+    if (tomadorFaltando(tomador, dia)) {
+      await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "tomador_obrigatorio", ordem_servico_id: osId });
+      return json({ error: MSG_REFORMA.tomadorObrigatorio, motivo: "tomador_obrigatorio" }, 422);
+    }
     if (tomador?.tipo === "cnpj") {
       const rl = await deps.db.from("configuracoes_loja").select("cidade,estado,created_at")
         .eq("user_id", userId).is("empresa_id", null).order("created_at", { ascending: true }).limit(1);
@@ -253,6 +269,7 @@ export function criarHandler(deps: Dependencias) {
       codigoNbs: (config.nfse_codigo_nbs as string | null) ?? null,
       itemListaServico: (config.nfse_item_lista_servico as string | null) ?? null,
       aliquotaSimples: aliquota !== null && aliquota > 0 ? aliquota : null,
+      atividadeSimples: atividade.atividade,
       tomador: tomador ? { nome: tomador.nome, documento: tomador.documento } : null,
     });
 

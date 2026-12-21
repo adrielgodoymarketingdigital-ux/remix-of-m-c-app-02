@@ -21,6 +21,7 @@ import { MSG as MSG_ACESSO } from "../_shared/fiscal/acesso.ts";
 import { MSG_NFSE_FLUXO as MSG } from "../_shared/fiscal/nfseAcesso.ts";
 import { MOTIVO_DOCUMENTO_TOMADOR, osEhDaMatriz } from "../_shared/fiscal/nfseRegras.ts";
 import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
+import { MSG_REFORMA } from "../_shared/fiscal/reformaTributaria.ts";
 import { criarHandler, MSG_CANCELADA } from "./emitirNfse.ts";
 
 type Roteiro = Parameters<typeof provedorNfseFake>[0];
@@ -461,4 +462,154 @@ Deno.test("erro de validação no envio (400): nota em erro com motivo em portug
   assertEquals(nota.status, "erro");
   assert(!String(nota.motivo_erro).includes("invalido"));
   assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo_bruto === detalhe));
+});
+
+// ---------------------------------------------------------------------------
+// Reforma tributária: atividade do Simples (25/12/2026) e tomador (01/01/2027).
+// A data vem SEMPRE de deps.hoje (injetada); nunca do relógio real.
+// ---------------------------------------------------------------------------
+
+const dia = (d: string) => ({ hoje: () => d });
+
+Deno.test("atividade do Simples: ME/EPP com atividade configurada envia simplesNacionalActivity na raiz (antes e depois do corte)", async () => {
+  for (const d of ["2026-12-16", "2026-12-25", "2027-02-01"]) {
+    const { handler, p, tabelas } = await montar({ config: { nfse_atividade_simples: "servicesAnnexIII" } }, {}, dia(d));
+    assertEquals((await emitir(handler)).status, 200, d);
+    const corpo = corpoEnviado(p);
+    assertEquals(corpo.simplesNacionalActivity, "servicesAnnexIII", d);
+    assertEquals("simplesNacionalActivity" in (corpo.total as Linha), false);
+    // payload_enviado guarda a atividade (não é dado pessoal).
+    assertEquals((tabelas.notas_fiscais[0].payload_enviado as Linha).simplesNacionalActivity, "servicesAnnexIII");
+  }
+});
+
+Deno.test("atividade do Simples: ME/EPP sem atividade antes de 25/12/2026 emite como antes, sem o campo", async () => {
+  for (const d of ["2026-12-16", "2026-12-24"]) {
+    const { handler, p } = await montar({ config: { nfse_atividade_simples: null } }, {}, dia(d));
+    assertEquals((await emitir(handler)).status, 200, d);
+    assertEquals("simplesNacionalActivity" in corpoEnviado(p), false, d);
+  }
+});
+
+Deno.test("atividade do Simples: ME/EPP sem atividade a partir de 25/12/2026 bloqueia ANTES do emissor, sem linha", async () => {
+  for (const [d, atividade] of [["2026-12-25", null], ["2026-12-31", ""], ["2027-01-10", "valorInventado"]] as const) {
+    const { handler, p, tabelas } = await montar({ config: { nfse_atividade_simples: atividade } }, {}, dia(d));
+    const r = await emitir(handler);
+    assertEquals(r.status, 422, d);
+    const corpo = await r.json();
+    assertEquals([corpo.error, corpo.motivo], [MSG_REFORMA.atividadeSimples, "atividade_simples"]);
+    assertEquals(p.chamadas.length, 0, "nada chamado no emissor (nem settings)");
+    assertEquals(tabelas.notas_fiscais.length, 0);
+    assert(tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "atividade_simples"));
+  }
+});
+
+Deno.test("atividade do Simples: MEI e lucro presumido nunca enviam atividade, mesmo configurada e depois do corte", async () => {
+  for (const regime of ["mei", "lucro_presumido"]) {
+    for (const atividade of [null, "servicesAnnexIII"]) {
+      const { handler, p } = await montar({ config: { regime_tributario: regime, nfse_atividade_simples: atividade } }, {}, dia("2026-12-26"));
+      assertEquals((await emitir(handler)).status, 200, `${regime} ${atividade}`);
+      assertEquals("simplesNacionalActivity" in corpoEnviado(p), false, `${regime} ${atividade}`);
+    }
+  }
+});
+
+Deno.test("atividade do Simples: pré-requisitos continuam vindo antes (400 com a lista)", async () => {
+  const { handler, p } = await montar({ config: { nfse_atividade_simples: null, nfse_revisado_contador: false } }, {}, dia("2026-12-26"));
+  const r = await emitir(handler);
+  assertEquals(r.status, 400);
+  assertEquals((await r.json()).error, MSG.faltaDados);
+  assertEquals(p.chamadas.length, 0);
+});
+
+Deno.test("atividade do Simples: em produção a liberação por usuário continua vindo antes", async () => {
+  const { handler, p } = await montar({ config: { ambiente: "producao", nfse_atividade_simples: null } }, {}, dia("2026-12-26"));
+  const r = await emitir(handler);
+  assertEquals([r.status, (await r.json()).motivo], [409, "producao_nao_liberada"]);
+  assertEquals(p.chamadas.length, 0);
+});
+
+Deno.test("tomador: antes de 01/01/2027 nada muda (sem documento emite sem receiver)", async () => {
+  for (const d of ["2026-12-16", "2026-12-31"]) {
+    const { handler, p } = await montar(
+      { config: { nfse_atividade_simples: "servicesAnnexIII" }, clientes: [clienteCpf({ cpf: null, cnpj: null })] },
+      {},
+      dia(d),
+    );
+    assertEquals((await emitir(handler)).status, 200, d);
+    assertEquals("receiver" in corpoEnviado(p), false, d);
+  }
+  // Sem cliente na OS também segue em 2026.
+  const semCliente = await montar({ config: { nfse_atividade_simples: "servicesAnnexIII" }, os: [osBase({ cliente_id: null })] }, {}, dia("2026-12-31"));
+  assertEquals((await emitir(semCliente.handler)).status, 200);
+});
+
+Deno.test("tomador: a partir de 01/01/2027 sem tomador válido bloqueia ANTES do emissor; evento sem dados pessoais", async () => {
+  const casos: [string, Linha[], Linha?][] = [
+    ["sem documento", [clienteCpf({ cpf: null, cnpj: null })]],
+    ["CPF com dígito errado", [clienteCpf({ cpf: "123.456.789-00" })]],
+    ["CPF repetido", [clienteCpf({ cpf: "111.111.111-11" })]],
+    ["CNPJ com dígito errado", [clienteCpf({ cpf: null, cnpj: "11.222.333/0001-00" })]],
+    ["sem nome", [clienteCpf({ nome: "  " })]],
+    ["sem cliente", [clienteCpf()], osBase({ cliente_id: null })],
+  ];
+  for (const [nome, clientes, os] of casos) {
+    const { handler, p, tabelas, logs } = await montar(
+      { config: { nfse_atividade_simples: "servicesAnnexIII" }, clientes, os: os ? [os] : undefined },
+      {},
+      dia("2027-01-01"),
+    );
+    const r = await emitir(handler);
+    assertEquals(r.status, 422, nome);
+    const corpo = await r.json();
+    assertEquals([corpo.error, corpo.motivo], [MSG_REFORMA.tomadorObrigatorio, "tomador_obrigatorio"], nome);
+    assertEquals(p.chamadas.length, 0, nome);
+    assertEquals(tabelas.notas_fiscais.length, 0, nome);
+    const ev = tabelas.notas_fiscais_eventos.find((e) => (e.payload as Linha).motivo === "tomador_obrigatorio");
+    assert(ev, nome);
+    assertEquals(Object.keys(ev!.payload as Linha).sort(), ["motivo", "ordem_servico_id"]);
+    semDadosPessoais(tabelas, logs);
+  }
+});
+
+Deno.test("tomador: a partir de 01/01/2027 com CPF ou CNPJ válidos emite com receiver", async () => {
+  const cpf = await montar({ config: { nfse_atividade_simples: "servicesAnnexIII" } }, {}, dia("2027-01-01"));
+  assertEquals((await emitir(cpf.handler)).status, 200);
+  assertEquals(corpoEnviado(cpf.p).receiver, { name: "Cliente Teste", federalTaxNumber: "12345678909" });
+
+  // CNPJ válido de outra cidade (não cai no ISS retido).
+  const cnpj = await montar(
+    { config: { nfse_atividade_simples: "servicesAnnexIII" }, clientes: [clienteCpf({ cpf: null, cnpj: "11.222.333/0001-81", cidade: "Limeira" })] },
+    {},
+    dia("2027-01-15"),
+  );
+  assertEquals((await emitir(cnpj.handler)).status, 200);
+  assertEquals((corpoEnviado(cnpj.p).receiver as Linha).federalTaxNumber, "11222333000181");
+});
+
+Deno.test("tomador: ISS retido continua bloqueando em 2027 (CNPJ válido do mesmo município)", async () => {
+  const { handler, p } = await montar(
+    { config: { nfse_atividade_simples: "servicesAnnexIII" }, clientes: [clienteCpf({ cpf: null, cnpj: "11.222.333/0001-81" })] },
+    {},
+    dia("2027-01-05"),
+  );
+  const r = await emitir(handler);
+  assertEquals([r.status, (await r.json()).motivo], [422, "iss_retido"]);
+  assertEquals(p.chamadas.length, 0);
+});
+
+Deno.test("reforma: em 2027 a falta de atividade é avisada antes da falta de tomador", async () => {
+  const { handler } = await montar({ config: { nfse_atividade_simples: null }, clientes: [clienteCpf({ cpf: null })] }, {}, dia("2027-01-02"));
+  assertEquals((await (await emitir(handler)).json()).motivo, "atividade_simples");
+});
+
+Deno.test("E0120 (IM do prestador) vira a explicação de tirar a inscrição municipal na Spedy", async () => {
+  const bruto = "E0120 - IM do prestador não deve ser informado";
+  const { handler, tabelas } = await montar({}, { emitir: notaEmissor({ status: "rejected", codigoProcessamento: "E0120", mensagemProcessamento: bruto }) });
+  assertEquals((await emitir(handler)).status, 200);
+  const nota = tabelas.notas_fiscais[0];
+  assertEquals(nota.status, "rejeitada");
+  assert(String(nota.motivo_erro).includes("inscrição municipal"));
+  assert(String(nota.motivo_erro).includes("Spedy"));
+  assert(!String(nota.motivo_erro).includes("E0120"));
 });

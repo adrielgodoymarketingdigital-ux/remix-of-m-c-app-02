@@ -169,6 +169,10 @@ export function pendenciasNfse(c: Record<string, unknown>, hoje: string): string
 
 export const MOTIVO_GENERICO = "A prefeitura recusou a nota. Veja o detalhe e corrija o cadastro.";
 export const MOTIVO_DOCUMENTO_TOMADOR = "Informe o CPF ou CNPJ do cliente na OS e tente de novo.";
+export const MOTIVO_INSCRICAO_MUNICIPAL =
+  "Para este município o Emissor Nacional não aceita a inscrição municipal da empresa. Remova a inscrição municipal do cadastro da empresa no painel da Spedy e tente de novo.";
+export const MOTIVO_ATIVIDADE_SIMPLES =
+  "A nota foi recusada por falta da atividade do Simples Nacional. Configure a atividade do Simples Nacional da sua loja na tela Fiscal (confirme com seu contador).";
 
 /**
  * Tabela inicial (ampliar com rejeições reais do homologação). Casa por código
@@ -187,6 +191,19 @@ const REGRAS_PRIORITARIAS: { codigo?: string; palavras?: RegExp; mensagem: strin
     codigo: "E0041",
     palavras: /municipio emissor nao corresponde/,
     mensagem: "O município da empresa no emissor não confere com o município do CNPJ. Ajuste o endereço da empresa no painel da Spedy.",
+  },
+  // E0120 real (Araras, 2026-12): "IM do prestador não deve ser informado" quando o
+  // município não tem dados no CNC NFS-e. Resolvido limpando a inscrição municipal
+  // no cadastro da empresa na Spedy.
+  {
+    codigo: "E0120",
+    palavras: /(\bim\b|inscricao municipal) do prestador nao deve ser informad/,
+    mensagem: MOTIVO_INSCRICAO_MUNICIPAL,
+  },
+  // Rejeição por falta da atividade do Simples Nacional (obrigatória desde 25/12/2026).
+  {
+    palavras: /atividade do simples|simplesnacionalactivity|cativsn/,
+    mensagem: MOTIVO_ATIVIDADE_SIMPLES,
   },
 ];
 
