@@ -88,6 +88,13 @@ const servicos = {
     avisoFalhaPersonalizado: "Não foi possível gerar o layout personalizado; foi gerado o padrão.",
   },
   // Tela "Layout da OS" (DialogConfiguracaoLayoutOS): escolha do modelo do recibo A4.
+  // Peça separada do serviço ("Separar a peça"): escolha na impressão e aviso na OS.
+  pecaSeparada: {
+    escolhaTitulo: "Peça e serviço no documento",
+    escolhaTotal: "Mostrar só o total (peça e serviço juntos)",
+    escolhaSeparado: "Mostrar separado (peça e mão de obra)",
+    aviso: "Peça e mão de obra aparecem separadas por causa da nota fiscal: a NFS-e é emitida só com a mão de obra, e a peça é uma venda de mercadoria. Se quiser, na hora de imprimir você pode mostrar ao cliente só o valor total.",
+  },
   layoutOS: {
     juntarPecaTitulo: "Mostrar só o total no recibo (juntar peça e serviço)",
     juntarPecaDescricao: "Mostra ao cliente só o valor total do serviço, sem separar a peça. A nota fiscal de serviço continua só com a mão de obra.",

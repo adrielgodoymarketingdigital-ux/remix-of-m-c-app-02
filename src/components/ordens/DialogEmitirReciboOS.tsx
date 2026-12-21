@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { camposDocumentoLoja } from "@/lib/documentoLoja";
-import { juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, osTemPecaSeparada } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { EscolhaJuntarPecaRecibo } from "./EscolhaJuntarPecaRecibo";
 import {
   Dialog,
   DialogContent,
@@ -58,6 +59,8 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
   const [escolhendoFormato, setEscolhendoFormato] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
   const [logoBase64, setLogoBase64] = useState<string | null>(null);
+  // Peça separada do serviço: escolha só deste recibo (null = padrão da loja).
+  const [escolhaJuntar, setEscolhaJuntar] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!open || !ordem) return;
@@ -65,6 +68,7 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
     setRecebimento(null);
     setErro(false);
     setEscolhendoFormato(false);
+    setEscolhaJuntar(null);
     setCarregando(true);
     buscarContasReceberOS(ordem.id, ordem.numero_os)
       .then((contas) => {
@@ -106,7 +110,7 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
       ...camposDocumentoLoja(configLoja),
       telefone: configLoja?.telefone,
       endereco: configLoja?.endereco,
-    }, assinaturaLojaAtiva(configLoja), adicionais, juntarPecaSeparadaAtiva(configLoja));
+    }, assinaturaLojaAtiva(configLoja), adicionais, decidirJuntarPecaSeparada(escolhaJuntar, configLoja));
 
   const compartilharPDF = async (formato: FormatoReciboOS, comMensagem: boolean) => {
     const dados = dadosRecibo();
@@ -261,6 +265,13 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
         </DialogHeader>
 
         {renderConteudo()}
+
+        {osTemPecaSeparada(ordem.avarias) && !bloqueado && (
+          <EscolhaJuntarPecaRecibo
+            juntar={decidirJuntarPecaSeparada(escolhaJuntar, configLoja)}
+            onChange={setEscolhaJuntar}
+          />
+        )}
 
         {!escolhendoFormato ? (
           <div className="grid grid-cols-1 gap-3 mt-2">

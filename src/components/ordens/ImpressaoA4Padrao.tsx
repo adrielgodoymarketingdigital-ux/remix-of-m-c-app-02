@@ -1,4 +1,4 @@
-import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone, formatarEndereco } from "@/lib/formatters";
 import { formatarDocumento } from "@/lib/formatarDocumento";
@@ -31,11 +31,13 @@ interface Props {
   fotosExcedentes?: number;
   /** Dispositivos adicionais da OS (os_dispositivos_adicionais). Ausente/vazio = impressão de sempre. */
   adicionais?: DispositivoAdicionalOS[];
+  /** Escolha feita na hora de imprimir (só esta impressão). Ausente = padrão da loja. */
+  juntarPecaSeparada?: boolean;
 }
 
 const SEM_ADICIONAIS: DispositivoAdicionalOS[] = [];
 
-export function ImpressaoA4Padrao({ ordem, configuracaoLoja, layoutConfig, termoGarantia, fotosImpressao, fotosExcedentes, adicionais = SEM_ADICIONAIS }: Props) {
+export function ImpressaoA4Padrao({ ordem, configuracaoLoja, layoutConfig, termoGarantia, fotosImpressao, fotosExcedentes, adicionais = SEM_ADICIONAIS, juntarPecaSeparada }: Props) {
   const temAdicionais = adicionais.length > 0;
   // Com adicionais, os blocos do 1º aparelho (que vêm depois dos adicionais) dizem de quem são.
   const doDispositivo1 = (titulo: string) => (temAdicionais ? `${titulo} — ${tituloDispositivo(1)}` : titulo);
@@ -62,7 +64,7 @@ export function ImpressaoA4Padrao({ ordem, configuracaoLoja, layoutConfig, termo
   const itensCliente = itensDocumentoCliente(
     servicosRealizados,
     (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[],
-    juntarPecaSeparadaAtiva({ layout_os_config: layoutConfig }),
+    decidirJuntarPecaSeparada(juntarPecaSeparada, { layout_os_config: layoutConfig }),
   );
   servicosRealizados = itensCliente.servicos;
   const produtosUtilizados = itensCliente.produtos;

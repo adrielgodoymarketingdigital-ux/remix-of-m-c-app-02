@@ -63,7 +63,7 @@ export function montarDadosReciboOS(
   assinaturaLoja: string | null = null,
   /** Dispositivos adicionais da OS; vazio = recibo de sempre. */
   adicionais: readonly Pick<DispositivoAdicionalOS, "id" | "dispositivo_marca" | "dispositivo_modelo">[] = [],
-  /** "Mostrar só o total no recibo" (juntarPecaSeparadaAtiva): peça separada não vira item à parte. */
+  /** Peça separada junta ao serviço (decidirJuntarPecaSeparada: escolha da hora ou padrão da loja). */
   juntarPecaSeparada = false,
 ): DadosReciboOS {
   const avarias = (ordem.avarias ?? null) as (AvariasOS & { servicos_inline?: { nome: string }[] }) | null;

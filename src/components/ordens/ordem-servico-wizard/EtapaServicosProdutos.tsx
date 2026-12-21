@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelecionadorServico } from "../SelecionadorServico";
 import { SelecionadorProduto } from "../SelecionadorProduto";
 import { DicaSepararPecaOS } from "@/components/fiscal/DicaSepararPecaOS";
+import { AvisoPecaSeparadaOS } from "../AvisoPecaSeparadaOS";
 import { EtapaCabecalho } from "./EtapaCabecalho";
 import { ConteudoSecaoRecolhivel } from "../SecaoRecolhivel";
 import { FormData, TecnicoOS } from "./tipos";
@@ -115,6 +116,7 @@ export function EtapaServicosProdutos({
             value={formData.produtos}
             onChange={(produtos) => setFormData({ ...formData, produtos })}
           />
+          <AvisoPecaSeparadaOS avarias={{ produtos_utilizados: formData.produtos }} className="mt-3" />
         </div>
       </div>
 

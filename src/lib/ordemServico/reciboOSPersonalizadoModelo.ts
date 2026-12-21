@@ -13,7 +13,7 @@ import type {
   ServicoRealizado,
 } from "@/types/ordem-servico";
 import type { LayoutOSConfig } from "@/types/configuracao-loja";
-import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "./juntarPecaSeparadaRecibo.ts";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente } from "./juntarPecaSeparadaRecibo.ts";
 
 export interface ItemChecklistRecibo {
   /** Chave gravada na OS (ex.: "camera_traseira") — escolhe o ícone. */
@@ -81,6 +81,8 @@ function montarChecklist(
 export function montarDadosReciboOSPersonalizado(
   ordem: { avarias?: unknown; total?: number | null },
   layoutConfig: Pick<LayoutOSConfig, "mostrar_checklist" | "mostrar_avarias" | "juntar_peca_separada_recibo">,
+  /** Escolha feita na hora de imprimir. Ausente = padrão da loja (layoutConfig). */
+  juntarPecaSeparada?: boolean,
 ): DadosReciboOSPersonalizado {
   const avarias = (ordem.avarias ?? null) as AvariasComInline | null;
   const checklist = avarias?.checklist;
@@ -94,7 +96,7 @@ export function montarDadosReciboOSPersonalizado(
   const itens = itensDocumentoCliente(
     servicosDaOS(avarias),
     (avarias?.produtos_utilizados || []) as ProdutoUtilizado[],
-    juntarPecaSeparadaAtiva({ layout_os_config: layoutConfig }),
+    decidirJuntarPecaSeparada(juntarPecaSeparada, { layout_os_config: layoutConfig }),
   );
 
   return {

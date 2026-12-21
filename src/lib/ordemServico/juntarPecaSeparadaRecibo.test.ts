@@ -2,7 +2,7 @@
 // "Mostrar só o total no recibo": regra única dos documentos do cliente.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "./juntarPecaSeparadaRecibo.ts";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente, juntarPecaSeparadaAtiva, osTemPecaSeparada } from "./juntarPecaSeparadaRecibo.ts";
 import { valorLinhaProduto, valorLinhaServico } from "./totaisPecasOS.ts";
 import { maoDeObraDaOS } from "../../../supabase/functions/_shared/fiscal/nfseRegras.ts";
 
@@ -101,4 +101,28 @@ test("preço unitário acompanha (linha de quantidade 1) e preço em texto vira 
   // Centavos sem erro de ponto flutuante.
   const c = itensDocumentoCliente([{ ...telaSeparada, preco: 0.1 }], [{ ...pecaAvulsa, preco_total: 0.2 }], true);
   assert.equal(c.servicos[0].preco, 0.3);
+});
+
+test("escolha na hora: a escolha manual vence o padrão da loja; sem escolha vale o da loja", () => {
+  const ligada = { layout_os_config: { juntar_peca_separada_recibo: true } };
+  const desligada = { layout_os_config: { juntar_peca_separada_recibo: false } };
+  assert.equal(decidirJuntarPecaSeparada(false, ligada), false);
+  assert.equal(decidirJuntarPecaSeparada(true, desligada), true);
+  assert.equal(decidirJuntarPecaSeparada(true, undefined), true);
+  assert.equal(decidirJuntarPecaSeparada(undefined, ligada), true);
+  assert.equal(decidirJuntarPecaSeparada(null, ligada), true);
+  assert.equal(decidirJuntarPecaSeparada(undefined, desligada), false);
+  assert.equal(decidirJuntarPecaSeparada(null, null), false);
+});
+
+test("osTemPecaSeparada: só OS com peça de separado_da_linha mostra a escolha e o aviso", () => {
+  assert.equal(osTemPecaSeparada({ produtos_utilizados: [pelicula, pecaAvulsa] }), true);
+  assert.equal(osTemPecaSeparada({ produtos_utilizados: [pelicula, pecaCadastro] }), false);
+  assert.equal(osTemPecaSeparada({ produtos_utilizados: [{ ...pecaAvulsa, separado_da_linha: "" }] }), false);
+  // Peça avulsa sem a marca da separação não conta (só a criada por "Separar a peça").
+  assert.equal(osTemPecaSeparada({ produtos_utilizados: [{ id: "avulso-9", tipo: "peca", avulso: true }] }), false);
+  assert.equal(osTemPecaSeparada({ servicos_realizados: [telaSeparada] }), false);
+  assert.equal(osTemPecaSeparada({ produtos_utilizados: "x" }), false);
+  assert.equal(osTemPecaSeparada(null), false);
+  assert.equal(osTemPecaSeparada(undefined), false);
 });

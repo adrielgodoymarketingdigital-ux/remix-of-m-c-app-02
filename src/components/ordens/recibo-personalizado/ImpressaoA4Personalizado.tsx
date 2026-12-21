@@ -70,6 +70,8 @@ interface Props {
   compactacao?: { nivel: NivelCompactacao; agrupamento: AgrupamentoFinal; fator?: number };
   /** Cópia escondida medida com as medidas da impressão (MedicaoReciboPersonalizado). */
   medicao?: boolean;
+  /** Escolha feita na hora de imprimir (só esta impressão). Ausente = padrão da loja. */
+  juntarPecaSeparada?: boolean;
 }
 
 const SEM_ADICIONAIS: DispositivoAdicionalOS[] = [];
@@ -86,12 +88,13 @@ export function ImpressaoA4Personalizado({
   paraCaptura = false,
   compactacao,
   medicao = false,
+  juntarPecaSeparada,
 }: Props) {
   const [logoFalhou, setLogoFalhou] = useState(false);
   const temAdicionais = adicionais.length > 0;
   const doDispositivo1 = (titulo: string) => (temAdicionais ? `${titulo} — ${tituloDispositivo(1)}` : titulo);
   const avariasData = ordem.avarias as AvariasOS | null;
-  const dados = montarDadosReciboOSPersonalizado(ordem, layoutConfig);
+  const dados = montarDadosReciboOSPersonalizado(ordem, layoutConfig, juntarPecaSeparada);
   const senha = decryptSenhaDesbloqueio(avariasData?.senha_desbloqueio);
   const mostrarSenha = !!layoutConfig.mostrar_senha && !!senha;
   const assinaturas = avariasData?.assinaturas;

@@ -6,6 +6,8 @@ import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfs
 import { DialogSepararPecaOS } from "@/components/fiscal/DialogSepararPecaOS";
 import { ErroSepararPecaOS, useSepararPecaOS } from "@/hooks/useSepararPecaOS";
 import { linhasComPecaEmbutida, type SeparacaoPeca, situacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
+import { osTemPecaSeparada } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { AvisoPecaSeparadaOS } from "@/components/ordens/AvisoPecaSeparadaOS";
 import { supabase } from "@/integrations/supabase/client";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
@@ -27,7 +29,12 @@ import { dataBrasiliaISO } from "@/lib/dataBrasilia";
  * confirmarNotaReal: true (o servidor ainda confere a lista de usuários). Nada é
  * emitido automaticamente. Baixa XML/PDF por URL assinada de 60 s.
  */
-export function NfseOrdemServico({ ordemId, onOsAlterada }: { ordemId: string; onOsAlterada?: () => void }) {
+/**
+ * `avarias` (opcional): a OS exibida. Quando a caixa da NFS-e não aparece (fiscal
+ * sem emissor conectado), mostra só o aviso de peça separada — assim ele aparece
+ * uma vez na visualização da OS, dentro ou fora da caixa.
+ */
+export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: string; onOsAlterada?: () => void; avarias?: unknown }) {
   const { t } = useTranslation("configuracoes");
   const visivel = useFiscalVisivel();
   const { config } = useConfigFiscal(visivel);
@@ -89,7 +96,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada }: { ordemId: string; o
     },
   });
 
-  if (!habilitado || !ambiente) return null;
+  if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
   const avisos = avisosReformaNfseOS({
     regime: config?.regime_tributario,
@@ -182,6 +189,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada }: { ordemId: string; o
       onBaixar={(tipo) => void baixar(tipo)}
       pecaEmbutida={pecaEmbutida}
       onSepararPeca={() => setSeparando(true)}
+      pecaSeparada={osTemPecaSeparada(avariasOS.isSuccess ? avariasOS.data : avarias)}
     />
     {pecaEmbutida.tipo === "separar" && (
       <DialogSepararPecaOS

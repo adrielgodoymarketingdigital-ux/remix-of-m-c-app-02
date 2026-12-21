@@ -26,6 +26,30 @@ export function juntarPecaSeparadaAtiva(loja: ConfigJuntarPeca | null | undefine
   return loja?.layout_os_config?.juntar_peca_separada_recibo === true;
 }
 
+/**
+ * De onde vem o "juntar" de um documento: a escolha feita NA HORA de imprimir
+ * (só aquela impressão/PDF/envio) vence; sem escolha (undefined/null), vale o
+ * padrão da loja — exatamente o comportamento de antes da escolha existir.
+ */
+export function decidirJuntarPecaSeparada(
+  escolha: boolean | null | undefined,
+  loja: ConfigJuntarPeca | null | undefined,
+): boolean {
+  return typeof escolha === "boolean" ? escolha : juntarPecaSeparadaAtiva(loja);
+}
+
+/**
+ * A OS tem peça separada do serviço ("Separar a peça")? Só nela aparecem a
+ * escolha na impressão e o aviso; nas outras OS nada muda.
+ */
+export function osTemPecaSeparada(avarias: unknown): boolean {
+  const produtos = (avarias as { produtos_utilizados?: unknown } | null | undefined)?.produtos_utilizados;
+  return Array.isArray(produtos) && produtos.some((p) => {
+    const chave = (p as { separado_da_linha?: unknown } | null)?.separado_da_linha;
+    return typeof chave === "string" && chave !== "";
+  });
+}
+
 interface LinhaServicoDoc {
   preco?: number | string | null;
   preco_unitario?: number | string | null;

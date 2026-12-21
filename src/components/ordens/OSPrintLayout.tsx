@@ -1,4 +1,4 @@
-import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { ConfiguracaoLoja, LayoutOSConfig } from "@/types/configuracao-loja";
 import { AvariasOS, ProdutoUtilizado, ServicoRealizado, CustoAdicional } from "@/types/ordem-servico";
@@ -16,11 +16,13 @@ interface Props {
   termoGarantia: string;
   // largura em px da coluna — definido pelo container A4 (794px ÷ 2 colunas − gap)
   larguraPx?: number;
+  /** Escolha feita na hora de imprimir (só esta impressão). Ausente = padrão da loja. */
+  juntarPecaSeparada?: boolean;
 }
 
 // Layout minimalista preto-no-branco para captura com html2canvas.
 // Sem gradientes, sombras ou cores escuras de fundo — garante fidelidade no canvas.
-export function OSPrintLayout({ ordem, configuracaoLoja, layoutConfig, termoGarantia, larguraPx = 377 }: Props) {
+export function OSPrintLayout({ ordem, configuracaoLoja, layoutConfig, termoGarantia, larguraPx = 377, juntarPecaSeparada }: Props) {
   const avariasData = ordem.avarias as AvariasOS | null;
 
   let servicosRealizados: ServicoRealizado[] = (avariasData?.servicos_realizados || []) as ServicoRealizado[];
@@ -37,7 +39,7 @@ export function OSPrintLayout({ ordem, configuracaoLoja, layoutConfig, termoGara
   const itensCliente = itensDocumentoCliente(
     servicosRealizados,
     (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[],
-    juntarPecaSeparadaAtiva({ layout_os_config: layoutConfig }),
+    decidirJuntarPecaSeparada(juntarPecaSeparada, { layout_os_config: layoutConfig }),
   );
   servicosRealizados = itensCliente.servicos;
   const produtosUtilizados = itensCliente.produtos;

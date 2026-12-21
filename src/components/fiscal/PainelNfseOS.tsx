@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { acoesNfse, type AmbienteNfse, type NotaNfseOS, podeConfirmarEmissao, type StatusNfse } from "@/lib/fiscal/nfse";
 import type { AvisoReformaNfse } from "@/lib/fiscal/reformaTributaria";
 import type { SituacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
+import { AvisoPecaSeparadaConteudo } from "@/components/ordens/AvisoPecaSeparadaConteudo";
 import { formatCurrency } from "@/lib/formatters";
 
 const COR_STATUS: Record<StatusNfse, string> = {
@@ -51,6 +52,8 @@ export interface PainelNfseOSProps {
   /** Peça embutida no preço do serviço (situacaoPecaEmbutida): explica e oferece "Separar a peça". */
   pecaEmbutida?: SituacaoPecaEmbutida;
   onSepararPeca?: () => void;
+  /** OS com peça já separada do serviço: aviso azul explicando a separação (o painel só existe para quem tem fiscal). */
+  pecaSeparada?: boolean;
 }
 
 export interface ResumoNotaReal {
@@ -125,6 +128,7 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
           )}
         </div>
       )}
+      {p.pecaSeparada && <AvisoPecaSeparadaConteudo />}
       {p.pecaEmbutida?.tipo === "ja_tem_nfse" && (
         <p className="text-sm text-muted-foreground" data-testid="nfse-os-ja-tem-nfse">{t("nfse.os.separar.jaTemNfse")}</p>
       )}

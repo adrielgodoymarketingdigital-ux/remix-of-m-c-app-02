@@ -208,8 +208,8 @@ export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, 
             <MetaChip icon={<Calendar className="h-3.5 w-3.5" />} value={formatDate(ordem.created_at)} />
             <MetaChip icon={<DollarSign className="h-3.5 w-3.5" />} value={<ValorMonetario valor={ordem.total || 0} tipo="preco" />} highlight />
           </div>
-          {/* NFS-e de teste: só admin com o fiscal conectado (o componente decide). */}
-          <NfseOrdemServico ordemId={ordem.id} onOsAlterada={onOsAlterada} />
+          {/* NFS-e: só quem tem fiscal com o emissor conectado (o componente decide). Aviso de peça separada: dentro da caixa ou, sem ela, sozinho. */}
+          <NfseOrdemServico ordemId={ordem.id} onOsAlterada={onOsAlterada} avarias={ordem.avarias} />
         </div>
 
         {/* Tabs */}

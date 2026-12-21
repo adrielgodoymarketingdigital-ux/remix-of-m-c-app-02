@@ -1,4 +1,4 @@
-import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { useState } from "react";
 import { OrdemServico } from "@/hooks/useOrdensServico";
 import { formatCurrency, formatDate, formatPhone } from "@/lib/formatters";
@@ -49,11 +49,13 @@ interface ImpressaoCupom80mmProps {
   config80mm?: Layout80mmConfig;
   /** Dispositivos adicionais da OS. Ausente/vazio = cupom de sempre. */
   adicionais?: DispositivoAdicionalOS[];
+  /** Escolha feita na hora de imprimir (só esta impressão). Ausente = padrão da loja. */
+  juntarPecaSeparada?: boolean;
 }
 
 const SEM_ADICIONAIS: DispositivoAdicionalOS[] = [];
 
-export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicionais = SEM_ADICIONAIS }: ImpressaoCupom80mmProps) {
+export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicionais = SEM_ADICIONAIS, juntarPecaSeparada }: ImpressaoCupom80mmProps) {
   const c: Layout80mmConfig = { ...CONFIG_80MM_PADRAO, ...config80mm };
   const temAdicionais = adicionais.length > 0;
   // Com adicionais, as seções do 1º aparelho (que vêm depois dos adicionais) dizem de quem são.
@@ -83,7 +85,7 @@ export function ImpressaoCupom80mm({ ordem, configuracaoLoja, config80mm, adicio
   const itensCliente = itensDocumentoCliente(
     servicosRealizados,
     (avariasData?.produtos_utilizados || []) as ProdutoUtilizado[],
-    juntarPecaSeparadaAtiva(configuracaoLoja),
+    decidirJuntarPecaSeparada(juntarPecaSeparada, configuracaoLoja),
   );
   servicosRealizados = itensCliente.servicos;
   const produtosUtilizados = itensCliente.produtos;

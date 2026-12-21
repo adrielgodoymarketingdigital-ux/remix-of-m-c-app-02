@@ -24,6 +24,8 @@ import {
   DUAS_OS_MARGEM_MM,
 } from "@/lib/paper-size-utils";
 import { gerarOrdemServicoPDF, gerarOrdemServicoCupom80mmPDF } from "@/lib/gerarOrdemServicoPDF";
+import { decidirJuntarPecaSeparada, osTemPecaSeparada } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { EscolhaJuntarPecaRecibo } from "./EscolhaJuntarPecaRecibo";
 import { toast } from "sonner";
 import {
   AVISO_DOCUMENTO,
@@ -298,6 +300,12 @@ export const ImpressaoOrdemServico = ({
   );
   const is80mm = formatoEscolhido === '80mm';
 
+  // Peça separada do serviço: escolha SÓ desta impressão (não grava nada). Começa
+  // no padrão da loja; sem peça separada não aparece e os documentos seguem o padrão.
+  const temPecaSeparada = osTemPecaSeparada(avariasData);
+  const [escolhaJuntar, setEscolhaJuntar] = useState<boolean | null>(null);
+  const juntarPecaSeparada = temPecaSeparada ? decidirJuntarPecaSeparada(escolhaJuntar, configuracaoLoja) : undefined;
+
   const escolherFormato = (f: 'a4' | '80mm') => {
     setFormatoEscolhido(f);
     try {
@@ -433,7 +441,7 @@ export const ImpressaoOrdemServico = ({
   // escolhe o nível de compactação (ou o agrupamento do fim, em 2 folhas). Até decidir,
   // "Imprimir Agora" espera (no máximo TEMPO_MAXIMO_MEDICAO_MS). Nível 0 = recibo de sempre.
   const chaveCompactacao = reciboPersonalizado && !aguardandoImpressao
-    ? `${fotosMontadas?.fotos.map((f) => f.legenda).join(",") ?? "-"}|${adicionais.length}`
+    ? `${fotosMontadas?.fotos.map((f) => f.legenda).join(",") ?? "-"}|${adicionais.length}|${juntarPecaSeparada ? "junto" : "separado"}`
     : null;
   const [compactacao, setCompactacao] = useState<{ chave: string; decisao: DecisaoCompactacao } | null>(null);
   const decisaoCompactacao = chaveCompactacao && compactacao?.chave === chaveCompactacao ? compactacao.decisao : null;
@@ -462,7 +470,7 @@ export const ImpressaoOrdemServico = ({
   }, [pdfPersonalizadoIphone, urlLogoCaptura]);
   const [pdfPersonalizado, setPdfPersonalizado] = useState<{ chave: string; estado: "gerando" | "pronto" | "falhou"; arquivo?: Blob } | null>(null);
   const chavePdfPersonalizado = pdfPersonalizadoIphone && !aguardandoImpressao && logoCaptura !== undefined && !medindoCompactacao
-    ? `${fotosMontadas?.fotos.map((f) => f.legenda).join(",") ?? "-"}|${logoCaptura ? "logo" : "nome"}|${compactacaoRecibo ? `${compactacaoRecibo.nivel}-${compactacaoRecibo.agrupamento}${compactacaoRecibo.fator ? `-${compactacaoRecibo.fator}` : ""}` : "0"}`
+    ? `${fotosMontadas?.fotos.map((f) => f.legenda).join(",") ?? "-"}|${juntarPecaSeparada ? "junto" : "separado"}|${logoCaptura ? "logo" : "nome"}|${compactacaoRecibo ? `${compactacaoRecibo.nivel}-${compactacaoRecibo.agrupamento}${compactacaoRecibo.fator ? `-${compactacaoRecibo.fator}` : ""}` : "0"}`
     : null;
   useEffect(() => {
     if (!chavePdfPersonalizado) return;
@@ -878,7 +886,7 @@ export const ImpressaoOrdemServico = ({
       const pdfBlob = usarPersonalizado && pdfPersonalizadoPronto
         ? pdfPersonalizadoPronto
         : formato80mm
-        ? await gerarOrdemServicoCupom80mmPDF(ordem, configuracaoLoja, adicionais)
+        ? await gerarOrdemServicoCupom80mmPDF(ordem, configuracaoLoja, adicionais, { juntarPecaSeparada })
         : await gerarOrdemServicoPDF(
             ordem,
             configuracaoLoja,
@@ -886,6 +894,7 @@ export const ImpressaoOrdemServico = ({
             {
               ...(fotosMontadas ? { fotos: fotosMontadas.fotos, fotosExcedentes: selecaoFotos.excedentes } : {}),
               adicionais,
+              juntarPecaSeparada,
             },
           );
       const nomeArquivo = formato80mm ? `OS-${ordem.numero_os}-80mm.pdf` : `OS-${ordem.numero_os}.pdf`;
@@ -988,6 +997,7 @@ export const ImpressaoOrdemServico = ({
           {...(fotosMontadas ? { fotosImpressao: fotosMontadas.fotos, fotosExcedentes: selecaoFotos.excedentes } : {})}
           adicionais={adicionais}
           compactacao={compactacaoRecibo}
+          juntarPecaSeparada={juntarPecaSeparada}
         />
       );
     }
@@ -1000,6 +1010,7 @@ export const ImpressaoOrdemServico = ({
           termoGarantia={termoGarantia}
           {...(fotosMontadas ? { fotosImpressao: fotosMontadas.fotos, fotosExcedentes: selecaoFotos.excedentes } : {})}
           adicionais={adicionais}
+          juntarPecaSeparada={juntarPecaSeparada}
         />
       );
     }
@@ -1011,6 +1022,7 @@ export const ImpressaoOrdemServico = ({
         termoGarantia={termoGarantia}
         {...(fotosMontadas ? { fotosImpressao: fotosMontadas.fotos, fotosExcedentes: selecaoFotos.excedentes } : {})}
         adicionais={adicionais}
+        juntarPecaSeparada={juntarPecaSeparada}
       />
     );
   };
@@ -1042,6 +1054,9 @@ export const ImpressaoOrdemServico = ({
               ))}
             </div>
           </div>
+          {temPecaSeparada && (
+            <EscolhaJuntarPecaRecibo juntar={juntarPecaSeparada === true} onChange={setEscolhaJuntar} />
+          )}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
             <label
               style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.8rem", fontWeight: 600, opacity: decisaoFotos.habilitada ? 1 : 0.6, cursor: decisaoFotos.habilitada ? "pointer" : "not-allowed" }}
@@ -1096,6 +1111,7 @@ export const ImpressaoOrdemServico = ({
             configuracaoLoja={configuracaoLoja}
             config80mm={c80}
             adicionais={adicionais}
+            juntarPecaSeparada={juntarPecaSeparada}
           />
         </>
       ) : duasOsPorFolha ? (
@@ -1133,6 +1149,7 @@ export const ImpressaoOrdemServico = ({
             adicionais={adicionais}
             paraCaptura
             compactacao={compactacaoRecibo}
+            juntarPecaSeparada={juntarPecaSeparada}
           />
         </div>
       )}
@@ -1147,6 +1164,7 @@ export const ImpressaoOrdemServico = ({
           termoGarantia={termoGarantia}
           {...(fotosMontadas ? { fotosImpressao: fotosMontadas.fotos, fotosExcedentes: selecaoFotos.excedentes } : {})}
           adicionais={adicionais}
+          juntarPecaSeparada={juntarPecaSeparada}
           onDecidir={(decisao) => setCompactacao({ chave: chaveCompactacao, decisao })}
         />
       )}

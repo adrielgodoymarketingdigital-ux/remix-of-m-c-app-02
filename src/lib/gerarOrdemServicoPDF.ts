@@ -1,4 +1,4 @@
-import { itensDocumentoCliente, juntarPecaSeparadaAtiva } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import jsPDF from 'jspdf';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -87,6 +87,8 @@ export interface OpcoesPDFOS {
   fotosExcedentes?: number;
   /** Dispositivos adicionais da OS. Ausente/vazio = PDF de sempre. */
   adicionais?: DispositivoAdicionalOS[];
+  /** Escolha feita na hora (peça e serviço juntos ou separados). Ausente = padrão da loja. */
+  juntarPecaSeparada?: boolean;
 }
 
 /** Texto curto do checklist de entrada/avarias do adicional (PDF não tem ícones). */
@@ -744,7 +746,7 @@ export async function gerarOrdemServicoPDF(
   const itensCliente = itensDocumentoCliente(
     servicosRealizados,
     avariasData?.produtos_utilizados || [],
-    juntarPecaSeparadaAtiva(loja),
+    decidirJuntarPecaSeparada(opcoes.juntarPecaSeparada, loja),
   );
   servicosRealizados = itensCliente.servicos;
   const produtosUtilizados = itensCliente.produtos;
@@ -1196,6 +1198,7 @@ export async function gerarOrdemServicoCupom80mmPDF(
   ordem: OrdemServico,
   loja?: ConfiguracaoLoja,
   adicionais: DispositivoAdicionalOS[] = [],
+  opcoes: Pick<OpcoesPDFOS, "juntarPecaSeparada"> = {},
 ): Promise<Blob> {
   const temAdicionais = adicionais.length > 0;
   const larguraPagina = 80;
@@ -1546,7 +1549,7 @@ export async function gerarOrdemServicoCupom80mmPDF(
     const itensCliente = itensDocumentoCliente(
       servicosRealizados,
       avariasData?.produtos_utilizados || [],
-      juntarPecaSeparadaAtiva(loja),
+      decidirJuntarPecaSeparada(opcoes.juntarPecaSeparada, loja),
     );
     servicosRealizados = itensCliente.servicos;
     const produtosUtilizados = itensCliente.produtos;

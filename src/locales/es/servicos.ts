@@ -81,6 +81,13 @@ const servicos: Traducao<typeof servicosPtBR> = {
     preparandoPdf: "Preparando PDF…",
     avisoFalhaPersonalizado: "No fue posible generar el diseño personalizado; se generó el estándar.",
   },
+  // Pieza separada del servicio ("Separar la pieza"): elección al imprimir y aviso en la OS.
+  pecaSeparada: {
+    escolhaTitulo: "Pieza y servicio en el documento",
+    escolhaTotal: "Mostrar solo el total (pieza y servicio juntos)",
+    escolhaSeparado: "Mostrar separado (pieza y mano de obra)",
+    aviso: "La pieza y la mano de obra aparecen separadas por la nota fiscal: la NFS-e se emite solo con la mano de obra, y la pieza es una venta de mercadería. Si quiere, al imprimir puede mostrarle al cliente solo el valor total.",
+  },
   layoutOS: {
     juntarPecaTitulo: "Mostrar solo el total en el recibo (unir pieza y servicio)",
     juntarPecaDescricao: "Muestra al cliente solo el valor total del servicio, sin separar la pieza. La nota fiscal de servicio sigue solo con la mano de obra.",
