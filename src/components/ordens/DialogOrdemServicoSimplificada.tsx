@@ -1002,6 +1002,7 @@ export const DialogOrdemServicoSimplificada = ({
               <SelecionadorProduto
                 value={formData.produtos}
                 onChange={(produtos) => setFormData((atual) => ({ ...atual, produtos }))}
+                servicos={formData.servicos}
               />
             </CardContent>
             </ConteudoSecaoRecolhivel>

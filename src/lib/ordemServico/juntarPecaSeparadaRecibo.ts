@@ -50,7 +50,7 @@ export function osTemPecaSeparada(avarias: unknown): boolean {
   });
 }
 
-interface LinhaServicoDoc {
+export interface LinhaServicoDoc {
   preco?: number | string | null;
   preco_unitario?: number | string | null;
   quantidade?: number | string | null;
@@ -67,7 +67,13 @@ interface ItemProdutoDoc {
 
 const centavos = (v: number): number => Math.round(v * 100) / 100;
 
-function indiceDaLinha(servicos: LinhaServicoDoc[], chave: string): number {
+/**
+ * Posição da linha de serviço de onde a peça foi separada (`separado_da_linha`):
+ * pelo linha_id; sem linha_id, pela posição — só se a linha ainda tem a marca
+ * da separação (peca_valor = 0). -1 = não achou. Regra única: documentos do
+ * cliente e a etiqueta "Peça separada do serviço" da lista da OS.
+ */
+export function indiceDaLinha(servicos: LinhaServicoDoc[], chave: string): number {
   const porId = servicos.findIndex((s) => typeof s?.linha_id === "string" && s.linha_id !== "" && s.linha_id === chave);
   if (porId >= 0) return porId;
   if (!/^\d+$/.test(chave)) return -1;
@@ -112,4 +118,19 @@ export function itensDocumentoCliente<S extends LinhaServicoDoc, P extends ItemP
     return { ...s, preco, ...(comUnitario ? { preco_unitario: preco } : {}) };
   });
   return { servicos: novos, produtos: restantes };
+}
+
+/**
+ * Nome do serviço de onde a peça foi separada, para a etiqueta da lista de
+ * Produtos e Peças. null = não achou (OS editada depois) ou serviço sem nome.
+ */
+export function nomeServicoDaPecaSeparada(
+  servicos: (LinhaServicoDoc & { nome?: string | null })[],
+  chave: string | null | undefined,
+): string | null {
+  if (typeof chave !== "string" || chave === "") return null;
+  const i = indiceDaLinha(servicos, chave);
+  if (i < 0) return null;
+  const nome = String(servicos[i]?.nome ?? "").trim();
+  return nome || null;
 }

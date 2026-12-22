@@ -18,6 +18,8 @@ import { FormularioProduto } from "@/types/produto";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarComRenovacaoDeSessao, deveRecarregarAoAbrir } from "@/lib/produtos/carregamentoItens";
+import { pecaSeparadaRenomeavel, renomearPecaSeparada } from "@/lib/ordemServico/separarPecaOS";
+import { EtiquetaOrigemPecaSeparada, linhasFormParaEtiqueta, NomePecaSeparadaEditavel } from "./PecaSeparadaNaLista";
 
 // Mesmo padrão de useAssinatura/useVerificacaoAcesso: renova e confere se voltou sessão.
 const renovarSessao = async (): Promise<boolean> => {
@@ -28,9 +30,14 @@ const renovarSessao = async (): Promise<boolean> => {
 interface SelecionadorProdutoProps {
   value: ProdutoUtilizado[];
   onChange: (produtos: ProdutoUtilizado[]) => void;
+  /**
+   * Serviços da OS no formulário: só para a etiqueta "Peça separada do serviço"
+   * das peças vindas de "Separar a peça". Ausente: etiqueta genérica.
+   */
+  servicos?: readonly object[];
 }
 
-export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProps) => {
+export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorProdutoProps) => {
   const { items, loading, erroCarregamento, carregarTodos, criar, criarProdutoComVariacoes } = useProdutos();
   const [open, setOpen] = useState(false);
   const [itemSelecionado, setItemSelecionado] = useState("");
@@ -54,6 +61,14 @@ export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProp
   }, [carregar]);
 
   const carregandoLista = loading || renovando;
+  const linhasEtiqueta = linhasFormParaEtiqueta(servicos);
+
+  // Só a peça separada (avulsa) é renomeada; o nome vai junto quando a OS for salva.
+  const handleRenomearPecaSeparada = (id: string, nome: string): boolean => {
+    const r = renomearPecaSeparada(value, id, nome);
+    if (r.ok) onChange(r.produtos);
+    return r.ok;
+  };
 
   // Abrir a lista depois de uma carga que falhou (ou que não trouxe nada) busca de novo.
   const handleOpenChange = (aberto: boolean) => {
@@ -225,7 +240,14 @@ export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProp
                     <Badge variant="outline" className="text-xs">
                       {produto.tipo === 'peca' ? 'Peça' : 'Produto'}
                     </Badge>
-                    <p className="font-medium truncate">{produto.nome}</p>
+                    {pecaSeparadaRenomeavel(produto) ? (
+                      <NomePecaSeparadaEditavel
+                        nome={produto.nome}
+                        onRenomear={(nome) => handleRenomearPecaSeparada(produto.id, nome)}
+                      />
+                    ) : (
+                      <p className="font-medium truncate">{produto.nome}</p>
+                    )}
                     {produto.preco_editado && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -240,6 +262,9 @@ export const SelecionadorProduto = ({ value, onChange }: SelecionadorProdutoProp
                       </Tooltip>
                     )}
                   </div>
+                  {produto.separado_da_linha && (
+                    <EtiquetaOrigemPecaSeparada chave={produto.separado_da_linha} servicos={linhasEtiqueta} />
+                  )}
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm text-muted-foreground">Valor unit.:</span>
                     <div className="relative">

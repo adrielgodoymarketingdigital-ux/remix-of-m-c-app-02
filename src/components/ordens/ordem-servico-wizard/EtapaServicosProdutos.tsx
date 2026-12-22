@@ -115,6 +115,7 @@ export function EtapaServicosProdutos({
           <SelecionadorProduto
             value={formData.produtos}
             onChange={(produtos) => setFormData({ ...formData, produtos })}
+            servicos={formData.servicos}
           />
           <AvisoPecaSeparadaOS avarias={{ produtos_utilizados: formData.produtos }} className="mt-3" />
         </div>

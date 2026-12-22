@@ -86,6 +86,12 @@ const servicos: Traducao<typeof servicosPtBR> = {
     escolhaTitulo: "Pieza y servicio en el documento",
     escolhaTotal: "Mostrar solo el total (pieza y servicio juntos)",
     escolhaSeparado: "Mostrar separado (pieza y mano de obra)",
+    origem: "Pieza separada del servicio: {{servico}}",
+    origemSemServico: "Pieza separada de un servicio",
+    renomear: "Cambiar nombre de la pieza",
+    nomeCampo: "Nombre de la pieza",
+    nomeConfirmar: "Confirmar nombre",
+    nomeCancelar: "Cancelar",
     aviso: "La pieza y la mano de obra aparecen separadas por la nota fiscal: la NFS-e se emite solo con la mano de obra, y la pieza es una venta de mercadería. Si quiere, al imprimir puede mostrarle al cliente solo el valor total.",
   },
   layoutOS: {
