@@ -168,6 +168,10 @@ export interface NotaNfseOS {
   xml_url: string | null;
   pdf_url: string | null;
   created_at: string;
+  /** Gravado quando o cancelamento é pedido (fiscal-nfse-cancelar); fica depois de cancelada. */
+  motivo_cancelamento?: string | null;
+  /** Quando o emissor confirmou o cancelamento. */
+  cancelada_em?: string | null;
 }
 
 /** O que a tela da OS oferece para a nota mais recente (ou nenhuma). */
@@ -180,4 +184,59 @@ export function acoesNfse(nota: NotaNfseOS | null): { emitir: boolean; atualizar
     tentarDeNovo: nota.status === "rejeitada" || nota.status === "erro",
     baixar: nota.status === "autorizada" && (!!nota.xml_url || !!nota.pdf_url),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Cancelamento (fiscal-nfse-cancelar). A regra que vale é a do servidor
+// (supabase/functions/_shared/fiscal/nfse.ts › validarMotivoCancelamento);
+// mesmos limites aqui. Se mudar um, mude o outro.
+// ---------------------------------------------------------------------------
+
+/** A Spedy só exige 1 caractere e recomenda 15+ para NFS-e; adotamos 15 a 255. */
+export const MOTIVO_CANCELAMENTO_MIN = 15;
+export const MOTIVO_CANCELAMENTO_MAX = 255;
+
+export type ErroMotivoCancelamento = "vazio" | "curto" | "longo" | "quebra_linha";
+
+export function validarMotivoCancelamento(v: string): { ok: true; motivo: string } | { ok: false; erro: ErroMotivoCancelamento } {
+  const motivo = v.trim();
+  if (!motivo) return { ok: false, erro: "vazio" };
+  if (/[\r\n]/.test(motivo)) return { ok: false, erro: "quebra_linha" };
+  if (motivo.length < MOTIVO_CANCELAMENTO_MIN) return { ok: false, erro: "curto" };
+  if (motivo.length > MOTIVO_CANCELAMENTO_MAX) return { ok: false, erro: "longo" };
+  return { ok: true, motivo };
+}
+
+/** Botão do diálogo: motivo válido E checkbox marcado. */
+export function podeConfirmarCancelamento(motivo: string, entende: boolean): boolean {
+  return entende && validarMotivoCancelamento(motivo).ok;
+}
+
+/** Corpo de fiscal-nfse-cancelar. confirmarCancelamento só vai true depois do checkbox. */
+export function corpoCancelamentoNfse(notaId: string, motivo: string): Record<string, unknown> {
+  return { nota_id: notaId, motivo: motivo.trim(), confirmarCancelamento: true };
+}
+
+/**
+ * Situação do cancelamento da nota mais recente:
+ *   "pode_cancelar": autorizada e nada pedido ainda (mostra o botão);
+ *   "aguardando": pedido feito, o emissor ainda não confirmou;
+ *   "cancelada": confirmada pelo emissor;
+ *   null: sem nota, processando, rejeitada ou erro (nada a mostrar).
+ */
+export type EstadoCancelamentoNfse = "pode_cancelar" | "aguardando" | "cancelada";
+
+export function estadoCancelamentoNfse(nota: NotaNfseOS | null): EstadoCancelamentoNfse | null {
+  if (!nota) return null;
+  if (nota.status === "cancelada") return "cancelada";
+  if (nota.status !== "autorizada") return null;
+  return nota.motivo_cancelamento ? "aguardando" : "pode_cancelar";
+}
+
+/** dd/mm/aaaa no calendário de Brasília (cancelada_em é timestamptz). */
+export function dataCancelamentoNfse(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 }

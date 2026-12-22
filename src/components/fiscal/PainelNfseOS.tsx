@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Download, FileText, Loader2, RefreshCw, RotateCcw, Scissors } from "lucide-react";
+import { AlertTriangle, Ban, Clock, Download, FileText, Loader2, RefreshCw, RotateCcw, Scissors } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,7 +13,15 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { acoesNfse, type AmbienteNfse, type NotaNfseOS, podeConfirmarEmissao, type StatusNfse } from "@/lib/fiscal/nfse";
+import {
+  acoesNfse,
+  type AmbienteNfse,
+  dataCancelamentoNfse,
+  estadoCancelamentoNfse,
+  type NotaNfseOS,
+  podeConfirmarEmissao,
+  type StatusNfse,
+} from "@/lib/fiscal/nfse";
 import type { AvisoReformaNfse } from "@/lib/fiscal/reformaTributaria";
 import type { SituacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { AvisoPecaSeparadaConteudo } from "@/components/ordens/AvisoPecaSeparadaConteudo";
@@ -54,6 +62,9 @@ export interface PainelNfseOSProps {
   onSepararPeca?: () => void;
   /** OS com peça já separada do serviço: aviso azul explicando a separação (o painel só existe para quem tem fiscal). */
   pecaSeparada?: boolean;
+  /** Abre o diálogo "Cancelar NFS-e". Sem ele o botão não aparece. Só nota autorizada sem pedido em andamento. */
+  onCancelar?: () => void;
+  cancelando?: boolean;
 }
 
 export interface ResumoNotaReal {
@@ -71,7 +82,13 @@ export interface ResumoNotaReal {
 export function PainelNfseOS(p: PainelNfseOSProps) {
   const { t } = useTranslation("configuracoes");
   const acoes = acoesNfse(p.nota);
-  const ocupado = p.emitindo || p.atualizando;
+  const cancelamento = estadoCancelamentoNfse(p.nota);
+  const ocupado = p.emitindo || p.atualizando || p.cancelando === true;
+  // Cancelada (ou aguardando o emissor): XML/PDF continuam disponíveis.
+  const baixar = acoes.baixar || (cancelamento === "cancelada" && (!!p.nota?.xml_url || !!p.nota?.pdf_url));
+  // Pedido feito: "Atualizar" confere no emissor até ele confirmar.
+  const atualizar = acoes.atualizar || cancelamento === "aguardando";
+  const dataCancelada = dataCancelamentoNfse(p.nota?.cancelada_em);
   const ambiente = p.ambiente ?? "homologacao";
   const real = ambiente === "producao";
   return (
@@ -99,6 +116,26 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
 
       {p.erroCarregar && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
       {p.nota?.motivo_erro && <p className="text-sm text-muted-foreground" data-testid="nfse-os-motivo">{p.nota.motivo_erro}</p>}
+      {cancelamento === "aguardando" && (
+        <p
+          className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+          data-testid="nfse-os-cancelamento-aguardando"
+        >
+          <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t("nfse.os.cancelamento.aguardando")}</span>
+        </p>
+      )}
+      {cancelamento === "cancelada" && (
+        <div className="space-y-0.5 rounded-lg border bg-muted/40 p-2 text-sm" data-testid="nfse-os-cancelada">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Ban className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {dataCancelada ? t("nfse.os.cancelamento.cancelada", { data: dataCancelada }) : t("nfse.os.cancelamento.canceladaSemData")}
+          </p>
+          {p.nota?.motivo_cancelamento && (
+            <p className="break-words text-muted-foreground">{t("nfse.os.cancelamento.motivoNota", { motivo: p.nota.motivo_cancelamento })}</p>
+          )}
+        </div>
+      )}
       {(acoes.emitir || acoes.tentarDeNovo) && (p.avisos ?? []).map((aviso) => (
         <p
           key={aviso}
@@ -140,23 +177,30 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
             {p.emitindo ? t("nfse.os.emitindo") : acoes.tentarDeNovo ? t("nfse.os.tentarDeNovo") : t("nfse.os.emitir")}
           </Button>
         )}
-        {acoes.atualizar && p.nota && (
+        {atualizar && p.nota && (
           <Button type="button" size="sm" variant="outline" disabled={ocupado}
             onClick={p.onAtualizar}>
             {p.atualizando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             {p.atualizando ? t("nfse.os.atualizando") : t("nfse.os.atualizar")}
           </Button>
         )}
-        {acoes.baixar && p.nota?.pdf_url && (
+        {baixar && p.nota?.pdf_url && (
           <Button type="button" size="sm" variant="outline" disabled={p.baixando !== null} onClick={() => p.onBaixar("pdf")}>
             {p.baixando === "pdf" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
             {t("nfse.os.baixarPdf")}
           </Button>
         )}
-        {acoes.baixar && p.nota?.xml_url && (
+        {baixar && p.nota?.xml_url && (
           <Button type="button" size="sm" variant="outline" disabled={p.baixando !== null} onClick={() => p.onBaixar("xml")}>
             {p.baixando === "xml" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
             {t("nfse.os.baixarXml")}
+          </Button>
+        )}
+        {cancelamento === "pode_cancelar" && p.onCancelar && (
+          <Button type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+            disabled={ocupado} onClick={p.onCancelar} data-testid="nfse-os-cancelar">
+            {p.cancelando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Ban className="mr-2 h-4 w-4" />}
+            {p.cancelando ? t("nfse.os.cancelamento.cancelando") : t("nfse.os.cancelamento.botao")}
           </Button>
         )}
       </div>

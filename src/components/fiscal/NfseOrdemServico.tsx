@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
 import { DialogSepararPecaOS } from "@/components/fiscal/DialogSepararPecaOS";
+import { DialogCancelarNfse } from "@/components/fiscal/DialogCancelarNfse";
 import { ErroSepararPecaOS, useSepararPecaOS } from "@/hooks/useSepararPecaOS";
 import { linhasComPecaEmbutida, type SeparacaoPeca, situacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { osTemPecaSeparada } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
@@ -15,6 +16,7 @@ import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
 import { urlAssinadaNota, useNfseOS } from "@/hooks/useNfse";
 import {
   ambienteNfseOS,
+  corpoCancelamentoNfse,
   corpoEmissaoNfse,
   mascararDocumento,
   podeConfirmarEmissao,
@@ -40,11 +42,12 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const { config } = useConfigFiscal(visivel);
   const ambiente = ambienteNfseOS(config);
   const habilitado = visivel && ambiente !== null;
-  const { nota, carregando, erro, emitir, atualizar } = useNfseOS(ordemId, habilitado);
+  const { nota, carregando, erro, emitir, atualizar, cancelar } = useNfseOS(ordemId, habilitado);
   const [confirmando, setConfirmando] = useState(false);
   const [entendeNotaReal, setEntendeNotaReal] = useState(false);
   const [baixando, setBaixando] = useState<"xml" | "pdf" | null>(null);
   const [separando, setSeparando] = useState(false);
+  const [cancelandoAberto, setCancelandoAberto] = useState(false);
   const separar = useSepararPecaOS(ordemId);
 
   // Linhas de serviço da OS, só para saber se há peça embutida (mesma regra do servidor).
@@ -154,6 +157,18 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
     }
   };
 
+  const confirmarCancelamento = async (motivo: string) => {
+    if (!nota) return;
+    try {
+      const r = await cancelar.mutateAsync(corpoCancelamentoNfse(nota.id, motivo));
+      setCancelandoAberto(false);
+      toast.success(r?.cancelamento === "cancelada" ? t("nfse.os.cancelamento.concluido") : t("nfse.os.cancelamento.solicitado"));
+    } catch (err) {
+      // Diálogo fica aberto (motivo preservado) para tentar de novo ou fechar.
+      mostrarErro(err);
+    }
+  };
+
   const baixar = async (tipo: "xml" | "pdf") => {
     const caminho = tipo === "xml" ? nota?.xml_url : nota?.pdf_url;
     if (!caminho) return;
@@ -190,7 +205,18 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       pecaEmbutida={pecaEmbutida}
       onSepararPeca={() => setSeparando(true)}
       pecaSeparada={osTemPecaSeparada(avariasOS.isSuccess ? avariasOS.data : avarias)}
+      onCancelar={() => setCancelandoAberto(true)}
+      cancelando={cancelar.isPending}
     />
+    {nota?.status === "autorizada" && (
+      <DialogCancelarNfse
+        open={cancelandoAberto}
+        onOpenChange={setCancelandoAberto}
+        ambiente={ambiente}
+        cancelando={cancelar.isPending}
+        onConfirmar={(motivo) => void confirmarCancelamento(motivo)}
+      />
+    )}
     {pecaEmbutida.tipo === "separar" && (
       <DialogSepararPecaOS
         open={separando}

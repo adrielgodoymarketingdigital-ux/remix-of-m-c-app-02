@@ -1,0 +1,143 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { AlertTriangle, Loader2 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  type AmbienteNfse,
+  MOTIVO_CANCELAMENTO_MAX,
+  MOTIVO_CANCELAMENTO_MIN,
+  podeConfirmarCancelamento,
+  validarMotivoCancelamento,
+} from "@/lib/fiscal/nfse";
+
+export interface DialogCancelarNfseProps {
+  open: boolean;
+  onOpenChange: (aberto: boolean) => void;
+  ambiente: AmbienteNfse;
+  cancelando: boolean;
+  /** Motivo já sem espaços nas pontas; só é chamado com motivo válido e checkbox marcado. */
+  onConfirmar: (motivo: string) => void;
+}
+
+/**
+ * Diálogo "Cancelar NFS-e": aviso em linguagem simples, campo Motivo (15 a 255
+ * caracteres, uma linha) e checkbox obrigatório. Dois passos, igual ao "Separar a
+ * peça": preencher -> confirmar (o emissor só é chamado no segundo clique).
+ */
+export function DialogCancelarNfse({ open, onOpenChange, ambiente, cancelando, onConfirmar }: DialogCancelarNfseProps) {
+  const { t } = useTranslation("configuracoes");
+  const [motivo, setMotivo] = useState("");
+  const [entende, setEntende] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+
+  // Cada abertura começa vazia e com o checkbox desmarcado.
+  useEffect(() => {
+    if (open) {
+      setMotivo("");
+      setEntende(false);
+      setRevisando(false);
+    }
+  }, [open]);
+
+  const v = validarMotivoCancelamento(motivo);
+  const valido = podeConfirmarCancelamento(motivo, entende);
+  const limites = { min: MOTIVO_CANCELAMENTO_MIN, max: MOTIVO_CANCELAMENTO_MAX };
+
+  return (
+    <Dialog open={open} onOpenChange={(aberto) => !cancelando && onOpenChange(aberto)}>
+      <DialogContent className="max-w-md" data-testid="dialog-cancelar-nfse">
+        <DialogHeader>
+          <DialogTitle>{revisando ? t("nfse.os.cancelamento.confirmarTitulo") : t("nfse.os.cancelamento.titulo")}</DialogTitle>
+          <DialogDescription>
+            {revisando ? t("nfse.os.cancelamento.confirmarTexto") : t("nfse.os.cancelamento.aviso")}
+          </DialogDescription>
+        </DialogHeader>
+
+        {ambiente === "homologacao" && !revisando && (
+          <p className="text-sm text-muted-foreground" data-testid="cancelar-nfse-aviso-teste">{t("nfse.os.cancelamento.avisoTeste")}</p>
+        )}
+
+        {revisando ? (
+          <dl className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+            <dt className="text-muted-foreground">{t("nfse.os.cancelamento.motivoRevisao")}</dt>
+            <dd className="break-words font-medium" data-testid="cancelar-nfse-motivo-revisao">{v.ok ? v.motivo : ""}</dd>
+          </dl>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="motivo-cancelamento-nfse">{t("nfse.os.cancelamento.motivo")}</Label>
+              <Textarea
+                id="motivo-cancelamento-nfse"
+                data-testid="cancelar-nfse-motivo"
+                value={motivo}
+                // Uma linha só: quebra de linha (digitada ou colada) vira espaço.
+                onChange={(e) => setMotivo(e.target.value.replace(/[\r\n]+/g, " "))}
+                placeholder={t("nfse.os.cancelamento.motivoPlaceholder")}
+                maxLength={MOTIVO_CANCELAMENTO_MAX}
+                rows={3}
+                autoComplete="off"
+                aria-invalid={motivo !== "" && !v.ok}
+              />
+              <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span>{t("nfse.os.cancelamento.motivoAjuda", limites)}</span>
+                <span data-testid="cancelar-nfse-contador">
+                  {t("nfse.os.cancelamento.contador", { n: motivo.trim().length, max: MOTIVO_CANCELAMENTO_MAX })}
+                </span>
+              </div>
+              {motivo !== "" && "erro" in v && (
+                <p className="text-xs text-destructive" data-testid="cancelar-nfse-erro">{t(`nfse.os.cancelamento.erros.${v.erro}`, limites)}</p>
+              )}
+            </div>
+            <label className="flex items-start gap-2 rounded-lg border border-red-300 p-3 text-sm font-medium">
+              <Checkbox checked={entende} onCheckedChange={(c) => setEntende(c === true)} data-testid="cancelar-nfse-checkbox" />
+              <span className="flex items-start gap-1.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                {t("nfse.os.cancelamento.checkbox")}
+              </span>
+            </label>
+          </div>
+        )}
+
+        <DialogFooter className="gap-2">
+          {revisando ? (
+            <>
+              <Button type="button" variant="outline" disabled={cancelando} onClick={() => setRevisando(false)}>
+                {t("nfse.os.cancelamento.voltar")}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={cancelando || !valido}
+                onClick={() => v.ok && valido && onConfirmar(v.motivo)}
+                data-testid="cancelar-nfse-confirmar"
+              >
+                {cancelando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {cancelando ? t("nfse.os.cancelamento.cancelando") : t("nfse.os.cancelamento.confirmar")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                {t("nfse.os.cancelamento.naoCancelar")}
+              </Button>
+              <Button type="button" disabled={!valido} onClick={() => setRevisando(true)} data-testid="cancelar-nfse-continuar">
+                {t("nfse.os.cancelamento.continuar")}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

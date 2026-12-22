@@ -31,7 +31,7 @@ export function useInfoNfse() {
   });
 }
 
-const COLUNAS = "id,status,tentativa,numero,motivo_erro,incerto,xml_url,pdf_url,created_at";
+const COLUNAS = "id,status,tentativa,numero,motivo_erro,incerto,xml_url,pdf_url,created_at,motivo_cancelamento,cancelada_em";
 
 /**
  * NFS-e da OS: a nota mais recente (RLS de notas_fiscais), emitir e atualizar
@@ -74,7 +74,18 @@ export function useNfseOS(ordemId: string | null | undefined, habilitado: boolea
     onSettled: recarregar,
   });
 
-  return { nota: nota.data ?? null, carregando: nota.isLoading, erro: nota.error, emitir, atualizar };
+  /** corpo: corpoCancelamentoNfse (src/lib/fiscal/nfse.ts), com confirmarCancelamento: true. */
+  const cancelar = useMutation({
+    mutationFn: (corpo: Record<string, unknown>) =>
+      invocar<{ nota: NotaNfseOS; cancelamento?: "aguardando" | "cancelada" }>(
+        "fiscal-nfse-cancelar",
+        corpo,
+        "Não foi possível cancelar a NFS-e.",
+      ),
+    onSettled: recarregar,
+  });
+
+  return { nota: nota.data ?? null, carregando: nota.isLoading, erro: nota.error, emitir, atualizar, cancelar };
 }
 
 /** URL assinada de validade curta (60 s) para baixar o XML ou o PDF do bucket privado. */
