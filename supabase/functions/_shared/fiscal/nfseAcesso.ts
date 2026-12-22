@@ -114,7 +114,7 @@ export const REGIME_SPEDY: Record<string, string> = {
 
 /** Colunas da nota que podem voltar ao navegador (nada de payload nem retorno). */
 export const COLUNAS_PUBLICAS_NOTA =
-  "id,origem_id,tipo,status,tentativa,numero,protocolo,motivo_erro,incerto,spedy_status,ambiente_emissor,xml_url,pdf_url,emitida_em,created_at";
+  "id,origem_id,tipo,status,tentativa,numero,protocolo,motivo_erro,incerto,spedy_status,ambiente_emissor,xml_url,pdf_url,emitida_em,created_at,motivo_cancelamento,cancelada_em";
 
 export const notaPublica = (n: Linha) =>
   Object.fromEntries(COLUNAS_PUBLICAS_NOTA.split(",").map((c) => [c, n[c] ?? null]));

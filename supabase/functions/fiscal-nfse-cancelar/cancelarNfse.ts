@@ -1,0 +1,182 @@
+// Fluxo de fiscal-nfse-cancelar (Parte C do módulo fiscal). Ordem das guardas:
+//   1. token + admin; corpo { nota_id, motivo, confirmarCancelamento: true }
+//      (sem confirmarCancelamento === true, nota_id inválido ou motivo fora dos
+//      limites -> 400, sem ler nada do emissor)
+//   2. fiscal_config da matriz; nota do PRÓPRIO usuário e tipo 'nfse' (senão 404)
+//   3. nota de produção: liberação por usuário (FISCAL_PRODUCAO_USER_IDS; senão 409)
+//   4. só status 'autorizada' (processando: aguarde; cancelada: já cancelada;
+//      rejeitada/erro: não há o que cancelar) -> 409
+//   5. config da loja no mesmo ambiente da nota; dependências e chave do ambiente
+//      (depsDoAmbiente / chaveDaEmpresaNoAmbiente, como a emissão)
+//   6. cancelamento já pedido (motivo_cancelamento gravado): NÃO pede de novo;
+//      consulta o emissor e devolve o estado
+//   7. DELETE no emissor. A Spedy cancela de forma ASSÍNCRONA: a nota segue
+//      'autorizada' (com motivo_cancelamento) até o emissor devolver "canceled";
+//      sem status novo e sem migration.
+// O texto do motivo é da loja: vai para notas_fiscais.motivo_cancelamento e para o
+// emissor, NUNCA para log nem para notas_fiscais_eventos (pode ter dado pessoal).
+import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { type NotaServicoEmissor, statusDaNota, validarMotivoCancelamento } from "../_shared/fiscal/nfse.ts";
+import {
+  ambienteDaNota,
+  chaveDaEmpresaNoAmbiente,
+  type DependenciasNfse,
+  depsDoAmbiente,
+  exigirLiberacaoProducao,
+  lerMatrizNfse,
+  MSG_NFSE_FLUXO,
+  notaPublica,
+  registrarEvento,
+  UUID,
+} from "../_shared/fiscal/nfseAcesso.ts";
+import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
+import { cancelamentoEmProcessamento, ErroNfse } from "../_shared/fiscal/spedyNfse.ts";
+
+export type Dependencias = DependenciasNfse;
+
+export const MSG_CANCELAR = {
+  confirmacao: "Confirme que entende que o cancelamento é uma ação fiscal e não pode ser desfeito.",
+  corpoNota: MSG_NFSE_FLUXO.corpoNota,
+  notaNaoEncontrada: MSG_NFSE_FLUXO.notaNaoEncontrada,
+  motivo: {
+    vazio: "Informe o motivo do cancelamento.",
+    curto: "O motivo do cancelamento precisa ter pelo menos 15 caracteres.",
+    longo: "O motivo do cancelamento pode ter no máximo 255 caracteres.",
+    quebra_linha: "O motivo do cancelamento deve ficar em uma linha só.",
+  },
+  processando: "A nota ainda está sendo processada pelo emissor. Aguarde a autorização para cancelar.",
+  jaCancelada: "Esta NFS-e já está cancelada.",
+  nadaACancelar: "Esta NFS-e não foi autorizada, então não há o que cancelar.",
+  semIdEmissor: "Esta nota não foi encontrada no emissor. Clique em Atualizar status e tente de novo.",
+  outroAmbiente:
+    "Esta nota foi emitida em outro ambiente (teste ou real) e não pode ser cancelada com a configuração atual da loja.",
+  incerto:
+    "O emissor não respondeu a tempo. Clique em Atualizar status em alguns minutos; se a nota continuar autorizada, peça o cancelamento de novo.",
+} as const;
+
+/** Estado do cancelamento devolvido à tela (além da nota). */
+export type EstadoCancelamento = "aguardando" | "cancelada";
+
+function lerCorpo(c: unknown): { notaId: string | null; motivo: unknown; confirmado: boolean } {
+  const o = c && typeof c === "object" ? (c as Record<string, unknown>) : {};
+  const id = typeof o.nota_id === "string" && UUID.test(o.nota_id) ? o.nota_id.toLowerCase() : null;
+  return { notaId: id, motivo: o.motivo, confirmado: o.confirmarCancelamento === true };
+}
+
+export function criarHandler(deps: Dependencias) {
+  const log = deps.log ?? (() => {});
+  const agora = deps.agora ?? (() => new Date().toISOString());
+
+  return comTratamento("fiscal-nfse-cancelar", deps, async (req) => {
+    // 1
+    const userId = await autenticarAdmin(req, deps);
+    const corpo = lerCorpo(await req.json().catch(() => null));
+    if (!corpo.confirmado) return json({ error: MSG_CANCELAR.confirmacao, motivo: "confirmacao_cancelamento" }, 400);
+    if (!corpo.notaId) return json({ error: MSG_CANCELAR.corpoNota }, 400);
+    const v = validarMotivoCancelamento(corpo.motivo);
+    if (!v.ok) return json({ error: MSG_CANCELAR.motivo[v.erro], motivo: `motivo_${v.erro}` }, 400);
+    const notaId = corpo.notaId;
+
+    // 2
+    const { config, ambiente: ambienteConfig } = await lerMatrizNfse(deps, userId);
+    const configId = String(config.id);
+    const r = await deps.db.from("notas_fiscais").select("*")
+      .eq("id", notaId).eq("user_id", userId).eq("tipo", "nfse").maybeSingle();
+    if (r.error) throw new Error(r.error.message);
+    const nota = r.data as Linha | null;
+    if (!nota) return json({ error: MSG_CANCELAR.notaNaoEncontrada }, 404);
+    const ambiente = ambienteDaNota(nota);
+    if (!ambiente) return json({ error: MSG_NFSE_FLUXO.ambienteDesconhecido }, 409);
+
+    // 3 (antes de qualquer resposta sobre a nota real)
+    if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { nota_id: notaId, funcao: "cancelar" });
+
+    // 4
+    const status = String(nota.status);
+    if (status === "cancelada") return json({ error: MSG_CANCELAR.jaCancelada, motivo: "ja_cancelada", nota: notaPublica(nota) }, 409);
+    if (status === "processando") return json({ error: MSG_CANCELAR.processando, motivo: "processando", nota: notaPublica(nota) }, 409);
+    if (status !== "autorizada") { // rejeitada, erro (ou valor inesperado)
+      return json({ error: MSG_CANCELAR.nadaACancelar, motivo: "nao_autorizada", nota: notaPublica(nota) }, 409);
+    }
+    if (!nota.spedy_id) return json({ error: MSG_CANCELAR.semIdEmissor, nota: notaPublica(nota) }, 409);
+
+    // 5
+    if (ambiente !== ambienteConfig) return json({ error: MSG_CANCELAR.outroAmbiente, nota: notaPublica(nota) }, 409);
+    const amb = await depsDoAmbiente(deps, ambiente, { nota_id: notaId, funcao: "cancelar" });
+    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+    const spedyId = String(nota.spedy_id);
+
+    const salvar = async (campos: Linha) => {
+      const up = await deps.db.from("notas_fiscais").update(campos).eq("id", notaId);
+      if (up.error) throw new Error(up.error.message);
+      Object.assign(nota, campos);
+    };
+    const responder = (estado: EstadoCancelamento) => json({ nota: notaPublica(nota), cancelamento: estado });
+
+    /** O emissor confirmou: 'cancelada' + cancelada_em; o motivo gravado fica. */
+    const marcarCancelada = async (remota: NotaServicoEmissor) => {
+      await salvar({ status: "cancelada", spedy_status: remota.status, cancelada_em: nota.cancelada_em ?? agora(), motivo_erro: null });
+      await registrarEvento(deps, notaId, "nfse.cancelada", { spedy_status: remota.status });
+      return responder("cancelada");
+    };
+
+    /** Estado atual no emissor, sem pedir nada (idempotência / conferência depois de recusa). */
+    const conferir = async (): Promise<NotaServicoEmissor | null> => {
+      try {
+        return await amb.nfse.consultar(chave, spedyId);
+      } catch (err) {
+        if (!(err instanceof ErroProvedor)) throw err;
+        log("conferência do cancelamento falhou", { configId, notaId, motivo: err.motivo, status: err.status });
+        return null;
+      }
+    };
+
+    // 6: já pedido -> só consulta
+    if (nota.motivo_cancelamento) {
+      const remota = await conferir();
+      if (remota && statusDaNota(remota.status) === "cancelada") return await marcarCancelada(remota);
+      return responder("aguardando");
+    }
+
+    // 7
+    let remota: NotaServicoEmissor;
+    try {
+      remota = await amb.nfse.cancelar(chave, spedyId, v.motivo);
+    } catch (err) {
+      if (!(err instanceof ErroProvedor)) throw err;
+      const detalhe = err instanceof ErroNfse ? err.detalhe ?? null : null;
+      if (cancelamentoEmProcessamento(err)) {
+        // SPD002: um pedido anterior já está no emissor. Não repetir; aguardar.
+        await salvar({ motivo_cancelamento: v.motivo });
+        await registrarEvento(deps, notaId, "nfse.cancelamento_solicitado", { codigo: "SPD002" });
+        return responder("aguardando");
+      }
+      if (err.resultadoIncerto) {
+        // Não sabemos se chegou: nada gravado, para o "pedir de novo" continuar possível
+        // (se já estiver em processamento, a Spedy responde SPD002 e cai no caso acima).
+        await registrarEvento(deps, notaId, "nfse.cancelamento_incerto", { motivo: err.motivo, status_http: err.status ?? null });
+        log("cancelamento sem resposta", { configId, notaId, motivo: err.motivo, status: err.status });
+        return json({ error: MSG_CANCELAR.incerto, nota: notaPublica(nota) }, 502);
+      }
+      if (err.motivo === "validacao") {
+        // Recusa sem código documentado: pode ser "já cancelada". Confere antes de dizer não.
+        const atual = await conferir();
+        if (atual && statusDaNota(atual.status) === "cancelada") {
+          await salvar({ motivo_cancelamento: v.motivo });
+          return await marcarCancelada(atual);
+        }
+        await registrarEvento(deps, notaId, "nfse.cancelamento_recusado", { status_http: err.status ?? null, motivo_bruto: detalhe });
+        log("emissor recusou o cancelamento", { configId, notaId, motivo: err.motivo, status: err.status });
+        return json({ error: err.message, motivo: "cancelamento_recusado", nota: notaPublica(nota) }, 422);
+      }
+      log("cancelamento falhou", { configId, notaId, motivo: err.motivo, status: err.status });
+      return json({ error: err.message, nota: notaPublica(nota) }, 502);
+    }
+
+    await salvar({ motivo_cancelamento: v.motivo, spedy_status: remota.status });
+    if (statusDaNota(remota.status) === "cancelada") return await marcarCancelada(remota);
+    await registrarEvento(deps, notaId, "nfse.cancelamento_solicitado", { spedy_status: remota.status });
+    log("cancelamento solicitado", { configId, notaId, spedy_status: remota.status });
+    return responder("aguardando");
+  });
+}

@@ -64,6 +64,12 @@ export interface ProvedorNfse {
   baixarXml(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
   baixarPdf(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
   /**
+   * Pede o cancelamento (DELETE /v1/service-invoices/{id} com { reason }). A Spedy
+   * processa de forma ASSÍNCRONA até "canceled": a nota devolvida pode ainda vir
+   * "authorized". Chave da PRÓPRIA empresa, do mesmo ambiente da nota.
+   */
+  cancelar(chaveEmpresa: string, notaId: string, motivo: string): Promise<NotaServicoEmissor>;
+  /**
    * Endpoint público. null quando o município não é integrado (404). Sem chave
    * (emitir/info) não manda X-Api-Key; com chave (fiscal-cidade-verificar, produção) manda.
    */
@@ -187,6 +193,33 @@ export function corpoSemDadosPessoais(corpo: Record<string, unknown>): Record<st
   if (!receiver) return { ...resto, receiver: null };
   const doc = String((receiver as { federalTaxNumber?: unknown }).federalTaxNumber ?? "");
   return { ...resto, receiver: { tipoDocumento: doc.length === 14 ? "cnpj" : "cpf" } };
+}
+
+// ---------------------------------------------------------------------------
+// Cancelamento
+// ---------------------------------------------------------------------------
+
+/**
+ * Limites do motivo do cancelamento. A Spedy (CancelInvoiceRequestDto, lido em
+ * 2026-12-22) só exige reason com minLength 1, sem máximo, e diz que o limite
+ * real é do município/autoridade, recomendando 15+ caracteres para NFS-e.
+ * Adotamos 15 a 255 (faixa usual da justificativa fiscal). Mesmos números em
+ * src/lib/fiscal/nfse.ts; se mudar um, mude o outro.
+ */
+export const MOTIVO_CANCELAMENTO_MIN = 15;
+export const MOTIVO_CANCELAMENTO_MAX = 255;
+
+export type ErroMotivoCancelamento = "vazio" | "curto" | "longo" | "quebra_linha";
+
+/** Motivo já sem espaços nas pontas, ou o erro. Quebra de linha é recusada (não é trocada). */
+export function validarMotivoCancelamento(v: unknown): { ok: true; motivo: string } | { ok: false; erro: ErroMotivoCancelamento } {
+  if (typeof v !== "string") return { ok: false, erro: "vazio" };
+  const motivo = v.trim();
+  if (!motivo) return { ok: false, erro: "vazio" };
+  if (/[\r\n]/.test(motivo)) return { ok: false, erro: "quebra_linha" };
+  if (motivo.length < MOTIVO_CANCELAMENTO_MIN) return { ok: false, erro: "curto" };
+  if (motivo.length > MOTIVO_CANCELAMENTO_MAX) return { ok: false, erro: "longo" };
+  return { ok: true, motivo };
 }
 
 // ---------------------------------------------------------------------------

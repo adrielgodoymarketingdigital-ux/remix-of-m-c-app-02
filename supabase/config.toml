@@ -54,6 +54,9 @@ verify_jwt = true
 [functions.fiscal-nfse-consultar]
 verify_jwt = true
 
+[functions.fiscal-nfse-cancelar]
+verify_jwt = true
+
 [functions.fiscal-nfse-info]
 verify_jwt = true
 

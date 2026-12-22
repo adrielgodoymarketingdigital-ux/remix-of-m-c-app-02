@@ -2,7 +2,7 @@
 // Adaptador da Spedy para NFS-e com fetch falso (nenhuma chamada de rede).
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { SPEDY_PRODUCAO_URL, SPEDY_SANDBOX_URL } from "./spedy.ts";
-import { configDaEmpresa, criarSpedyNfse, ErroNfse, notaDoEmissor } from "./spedyNfse.ts";
+import { cancelamentoEmProcessamento, configDaEmpresa, criarSpedyNfse, ErroNfse, MSG_CANCELAMENTO_RECUSADO, notaDoEmissor } from "./spedyNfse.ts";
 
 type Chamada = { url: string; method?: string; headers: Record<string, string>; body?: string };
 
@@ -123,4 +123,43 @@ Deno.test("município em produção com chave: URL de produção e chave no X-Ap
   assertEquals(f.chamadas[0].headers["X-Api-Key"], "chave-prod-falsa");
   await p.lerMunicipio("3503307");
   assertEquals("X-Api-Key" in f.chamadas[1].headers, false);
+});
+
+Deno.test("cancelar: DELETE /service-invoices/{id} com { reason } no corpo, chave da empresa, URL do ambiente", async () => {
+  const f = fetchRoteiro(() => jsonResp(notaJson({ status: "authorized" })));
+  const nota = await criarSpedyNfse({ fetch: f.fn }).cancelar("chave-x", "nf 1", "Serviço não realizado pelo cliente");
+  assertEquals(nota.status, "authorized");
+  const c = f.chamadas[0];
+  assertEquals([c.method, c.url], ["DELETE", `${SPEDY_SANDBOX_URL}/service-invoices/nf%201`]);
+  assertEquals(JSON.parse(c.body!), { reason: "Serviço não realizado pelo cliente" });
+  assertEquals([c.headers["X-Api-Key"], c.headers["Content-Type"]], ["chave-x", "application/json"]);
+
+  const prod = fetchRoteiro(() => jsonResp({ result: notaJson({ status: "canceled", environmentType: "production" }) }));
+  const cancelada = await criarSpedyNfse({ fetch: prod.fn, ambiente: "producao" }).cancelar("chave-p", "nf-2", "Motivo de teste bem longo");
+  assertEquals(cancelada.status, "canceled");
+  assert(prod.chamadas[0].url.startsWith(SPEDY_PRODUCAO_URL));
+});
+
+Deno.test("cancelar: 400 vira mensagem de cancelamento em português; texto bruto só em detalhe; SPD002 reconhecido", async () => {
+  const f = fetchRoteiro(() => jsonResp({ errors: [{ code: "SPD002", message: "Cancelamento em processamento." }] }, 400));
+  const err = await assertRejects(() => criarSpedyNfse({ fetch: f.fn }).cancelar("k", "nf-1", "Motivo de teste bem longo"), ErroNfse);
+  assertEquals([err.motivo, err.message, err.status, err.resultadoIncerto], ["validacao", MSG_CANCELAMENTO_RECUSADO, 400, false]);
+  assert(!err.message.includes("SPD002"));
+  assert(err.detalhe?.includes("Cancelamento em processamento"));
+  assert(cancelamentoEmProcessamento(err));
+
+  const fora = fetchRoteiro(() => jsonResp({ message: "Prazo expirado" }, 400));
+  const e2 = await assertRejects(() => criarSpedyNfse({ fetch: fora.fn }).cancelar("k", "nf-1", "Motivo de teste bem longo"), ErroNfse);
+  assert(!cancelamentoEmProcessamento(e2));
+});
+
+Deno.test("cancelar: 403, 429 e 5xx seguem as mensagens gerais; 5xx e rede são incertos", async () => {
+  for (const [status, motivo, incerto] of [[403, "chave_invalida", false], [429, "limite", false], [503, "indisponivel", true]] as const) {
+    const f = fetchRoteiro(() => jsonResp({}, status));
+    const e = await assertRejects(() => criarSpedyNfse({ fetch: f.fn }).cancelar("k", "nf-1", "Motivo de teste bem longo"), ErroNfse);
+    assertEquals([e.motivo, e.resultadoIncerto], [motivo, incerto]);
+  }
+  const rede = fetchRoteiro(() => new TypeError("falha"));
+  const e = await assertRejects(() => criarSpedyNfse({ fetch: rede.fn }).cancelar("k", "nf-1", "Motivo de teste bem longo"), ErroNfse);
+  assertEquals([e.motivo, e.resultadoIncerto], ["rede", true]);
 });

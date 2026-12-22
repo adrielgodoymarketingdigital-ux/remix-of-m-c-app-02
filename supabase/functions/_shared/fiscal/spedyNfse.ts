@@ -7,6 +7,8 @@
 //   GET  /service-invoices/{id}                   -> ServiceInvoiceDto
 //   GET  /service-invoices?integrationId=...      -> ServiceInvoiceDtoPagedList (items)
 //   GET  /service-invoices/{id}/xml | /pdf        -> application/xml | application/pdf, "format: byte"
+//   DELETE /service-invoices/{id} { reason }      -> 200 ServiceInvoiceDto (cancelamento assíncrono até "canceled";
+//                                                    400/403/429 sem schema de erro; lido em 2026-12-22)
 //   GET  /service-invoices/cities/{ibge}/settings -> CityServiceInvoiceSettingsDto (público; 404 = não integrado)
 // Chave: GET /companies/{id}/settings exige a chave TITULAR (Owner; a da empresa
 // recebe 403, confirmado pela Spedy em 2026-12-17); as rotas /service-invoices
@@ -44,6 +46,19 @@ export const MSG_NFSE: Record<MotivoErroProvedor, string> = {
 
 const erro = (motivo: MotivoErroProvedor, incerto: boolean, status?: number, detalhe?: string) =>
   new ErroNfse(motivo, MSG_NFSE[motivo], incerto, status, detalhe);
+
+/** Recusa (400) do pedido de cancelamento: a Spedy não documenta códigos para cada caso. */
+export const MSG_CANCELAMENTO_RECUSADO =
+  "O emissor recusou o cancelamento. Confira se ainda está dentro do prazo do município; se a dúvida continuar, fale com seu contador.";
+
+/**
+ * SPD002 "Cancelamento em processamento" (docs.spedy.com.br, erros e rejeições):
+ * o pedido anterior já está andando; não é para repetir. Reconhecido só pelo
+ * texto bruto do erro (o corpo de erro não tem schema).
+ */
+export function cancelamentoEmProcessamento(err: unknown): boolean {
+  return err instanceof ErroNfse && /\bSPD002\b/i.test(err.detalhe ?? "");
+}
 
 function textos(corpo: unknown, prof = 0): string[] {
   if (prof > 4 || corpo == null) return [];
@@ -205,6 +220,20 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
     },
     async baixarPdf(chave, notaId): Promise<ArquivoBaixado> {
       return { bytes: (await chamar("GET", `/service-invoices/${id(notaId)}/pdf`, chave, undefined, true)).bytes! };
+    },
+    async cancelar(chave, notaId, motivo) {
+      let r: { json: unknown };
+      try {
+        r = await chamar("DELETE", `/service-invoices/${id(notaId)}`, chave, JSON.stringify({ reason: motivo }));
+      } catch (err) {
+        // 400: mensagem própria do cancelamento; o texto bruto segue em `detalhe` (só para o evento).
+        if (err instanceof ErroNfse && err.motivo === "validacao") {
+          throw new ErroNfse("validacao", MSG_CANCELAMENTO_RECUSADO, false, err.status, err.detalhe);
+        }
+        throw err;
+      }
+      // 200 sem nota reconhecível: o pedido pode ter sido aceito; quem chama confere depois.
+      return notaDoEmissor(r.json);
     },
     async lerMunicipio(codigoIbge, chave) {
       try {

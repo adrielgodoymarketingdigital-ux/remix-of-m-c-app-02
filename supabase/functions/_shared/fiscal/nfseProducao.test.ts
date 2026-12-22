@@ -467,7 +467,7 @@ Deno.test({
       }
     }
     // Funções que recebem o acesso de produção: emitir, consultar (emissão) e info, status (leitura).
-    for (const [a, nome] of [["fiscal-nfse-info/index.ts", "FISCAL-NFSE-INFO"], ["fiscal-status-sincronizar/index.ts", "FISCAL-STATUS-SINCRONIZAR"]]) {
+    for (const [a, nome] of [["fiscal-nfse-info/index.ts", "FISCAL-NFSE-INFO"], ["fiscal-status-sincronizar/index.ts", "FISCAL-STATUS-SINCRONIZAR"], ["fiscal-nfse-cancelar/index.ts", "FISCAL-NFSE-CANCELAR"]]) {
       const fonte = await Deno.readTextFile(new URL(a, raiz));
       assert(fonte.includes(`dependenciasNfseReais("${nome}", { producao: true })`), a);
     }

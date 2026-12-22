@@ -37,6 +37,8 @@ export function provedorNfseFake(roteiro: {
   xml?: Resposta<Uint8Array>;
   pdf?: Resposta<Uint8Array>;
   municipio?: Resposta<MunicipioNfse | null>;
+  /** Padrão: pedido aceito, nota ainda "authorized" (a Spedy cancela de forma assíncrona). */
+  cancelar?: Resposta<NotaServicoEmissor>;
 } = {}) {
   const chamadas: { metodo: string; args: unknown[] }[] = [];
   const responder = async <T>(r: Resposta<T> | undefined, padrao: T): Promise<T> => {
@@ -53,6 +55,8 @@ export function provedorNfseFake(roteiro: {
     buscarPorIntegracao: (chave, id) => (reg("buscarPorIntegracao", chave, id), responder(roteiro.buscar, null)),
     baixarXml: async (chave, id) => (reg("baixarXml", chave, id), { bytes: await responder(roteiro.xml, bytes("<?xml version=\"1.0\"?><NFSe/>")) }),
     baixarPdf: async (chave, id) => (reg("baixarPdf", chave, id), { bytes: await responder(roteiro.pdf, bytes("%PDF-1.4 teste")) }),
+    cancelar: (chave, id, motivo) => (reg("cancelar", chave, id, motivo),
+      responder(roteiro.cancelar, notaEmissor({ id, status: "authorized", numero: "14", protocolo: "prot-1" }))),
     lerMunicipio: (ibge, chave) => (chave === undefined ? reg("lerMunicipio", ibge) : reg("lerMunicipio", ibge, chave), responder(roteiro.municipio, {
       codigoIbge: ibge,
       nome: "Cidade Teste",

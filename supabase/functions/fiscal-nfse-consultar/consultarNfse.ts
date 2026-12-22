@@ -8,6 +8,9 @@
 //     "Tentar de novo" reenvia com o MESMO integrationId (a Spedy não duplica).
 //   - Autorizada: grava número/protocolo e guarda XML e PDF no bucket privado.
 //   - Rejeitada: motivo em português na nota; o texto bruto só em notas_fiscais_eventos.
+//   - Cancelada ("canceled"): status 'cancelada' + cancelada_em; motivo_cancelamento,
+//     travas e arquivos ficam como estão. Cancelamento pedido (fiscal-nfse-cancelar)
+//     e nota ainda autorizada no emissor: nada muda, a tela mostra "aguardando o emissor".
 import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
 import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
@@ -53,7 +56,8 @@ export function criarHandler(deps: Dependencias) {
     // Trava por usuário também na consulta de nota real (antes de qualquer resposta).
     if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { nota_id: notaId });
     if (FINAIS.includes(String(nota.status))) return json({ nota: notaPublica(nota) });
-    if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url) return json({ nota: notaPublica(nota) });
+    // Com cancelamento pedido, a nota autorizada continua sendo conferida até o emissor confirmar.
+    if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url && !nota.motivo_cancelamento) return json({ nota: notaPublica(nota) });
 
     const salvar = async (campos: Linha) => {
       const up = await deps.db.from("notas_fiscais").update(campos).eq("id", notaId);
@@ -97,6 +101,17 @@ export function criarHandler(deps: Dependencias) {
     if (st === "processando") {
       await salvar({ ...base, motivo_erro: null });
       return json({ nota: notaPublica(nota) });
+    }
+    if (st === "cancelada") {
+      // Mantém motivo_cancelamento (se pedido pelo MecApp) e os arquivos já guardados.
+      await salvar({ ...base, status: "cancelada", cancelada_em: nota.cancelada_em ?? agora(), motivo_erro: null });
+      await registrarEvento(deps, notaId, "nfse.cancelada", { spedy_status: remota.status });
+      return json({ nota: notaPublica(nota) });
+    }
+    // Cancelamento pedido e o emissor ainda mostra autorizada: aguardando (sem mudar status nem repetir eventos).
+    if (st === "autorizada" && nota.motivo_cancelamento && nota.xml_url && nota.pdf_url) {
+      await salvar(base);
+      return json({ nota: notaPublica(nota), cancelamento: "aguardando" });
     }
     if (st !== "autorizada") {
       const semTomador = !((nota.payload_enviado as Linha | null)?.receiver);
