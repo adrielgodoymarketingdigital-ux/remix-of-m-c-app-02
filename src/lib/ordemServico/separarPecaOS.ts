@@ -49,6 +49,8 @@ export interface LinhaPecaEmbutida {
   custo: number;
   /** Linha com quantidade > 1: não dá para separar por aqui (os unitários ficariam quebrados). */
   comQuantidade: boolean;
+  /** Nome que a peça recebe sem "Nome da peça" digitado (mesma regra da função SQL). */
+  nomePadraoPeca: string;
 }
 
 function chaveDaLinha(s: Record<string, unknown>, indice: number): string {
@@ -72,6 +74,7 @@ export function linhasComPecaEmbutida(avarias: unknown): LinhaPecaEmbutida[] {
       preco: centavos(num(s.preco)),
       custo: centavos(num(s.peca_valor ?? s.custo)),
       comQuantidade: Number.isInteger(quantidade) && quantidade > 1,
+      nomePadraoPeca: String(s.peca_nome ?? "").trim() || `Peça - ${String(s.nome ?? "").trim() || "serviço"}`,
     });
   });
   return linhas;
@@ -133,6 +136,7 @@ export const ERROS_SEPARAR = [
   "linha_com_quantidade",
   "custo_divergente",
   "venda_invalida",
+  "nome_invalido",
 ] as const;
 export type ErroSepararPeca = (typeof ERROS_SEPARAR)[number] | "desconhecido";
 
@@ -149,6 +153,53 @@ export interface SeparacaoPeca {
   preco: number;
   custo: number;
   venda: number;
+  /** Nome da peça digitado (já normalizado). Ausente = nome padrão da função SQL. */
+  nome?: string;
+}
+
+/** Máximo de caracteres do nome da peça (a função SQL confere o mesmo). */
+export const NOME_PECA_MAX = 80;
+
+/** Sem quebra de linha/tab (viram espaço) e sem espaços nas pontas. */
+export function normalizarNomePeca(texto: unknown): string {
+  return String(texto ?? "").replace(/[\r\n\t]+/g, " ").trim();
+}
+
+/** Caracteres como o Postgres conta (char_length): emoji conta 1. */
+const tamanhoNome = (nome: string): number => Array.from(nome).length;
+
+/**
+ * "Nome da peça" do diálogo: opcional. Vazio = nome padrão (nome: null).
+ * Mais de 80 caracteres = erro.
+ */
+export function validarNomePeca(texto: unknown): { ok: true; nome: string | null } | { ok: false; erro: "longo" } {
+  const nome = normalizarNomePeca(texto);
+  if (!nome) return { ok: true, nome: null };
+  if (tamanhoNome(nome) > NOME_PECA_MAX) return { ok: false, erro: "longo" };
+  return { ok: true, nome };
+}
+
+/** Peça que veio de "Separar a peça" (avulsa e com a linha de origem): só ela pode ser renomeada na OS. */
+export function pecaSeparadaRenomeavel(item: { id?: unknown; avulso?: unknown; separado_da_linha?: unknown } | null | undefined): boolean {
+  return !!item && itemAvulsoOS(item) && typeof item.separado_da_linha === "string" && item.separado_da_linha !== "";
+}
+
+/**
+ * Renomear a peça separada já na OS (antes de salvar). Vazio ou mais de 80:
+ * erro e nada muda. Só mexe no item `id` se ele for peça separada; devolve
+ * uma lista nova com o nome trocado.
+ */
+export function renomearPecaSeparada<P extends { id: string; nome: string; avulso?: boolean; separado_da_linha?: string }>(
+  produtos: P[],
+  id: string,
+  texto: unknown,
+): { ok: true; produtos: P[] } | { ok: false; erro: "vazio" | "longo" | "nao_renomeavel" } {
+  const nome = normalizarNomePeca(texto);
+  if (!nome) return { ok: false, erro: "vazio" };
+  if (tamanhoNome(nome) > NOME_PECA_MAX) return { ok: false, erro: "longo" };
+  const alvo = produtos.find((p) => p.id === id);
+  if (!alvo || !pecaSeparadaRenomeavel(alvo)) return { ok: false, erro: "nao_renomeavel" };
+  return { ok: true, produtos: produtos.map((p) => (p.id === id ? { ...p, nome } : p)) };
 }
 
 /**

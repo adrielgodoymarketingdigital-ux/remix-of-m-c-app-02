@@ -10,13 +10,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { InputDecimal } from "@/components/ui/input-decimal";
 import { Label } from "@/components/ui/label";
 import { formatCurrency } from "@/lib/formatters";
 import {
   type LinhaPecaEmbutida,
   maoDeObraAposSeparar,
+  NOME_PECA_MAX,
   type SeparacaoPeca,
+  validarNomePeca,
   validarVendaPeca,
 } from "@/lib/ordemServico/separarPecaOS";
 
@@ -30,29 +33,42 @@ interface DialogSepararPecaOSProps {
 
 /**
  * Diálogo "Separar a peça": um campo "Valor de venda da peça" por linha com
- * peça embutida (vazio, sem sugestão). Mostra ao vivo a mão de obra que sobra.
+ * peça embutida (vazio, sem sugestão) e "Nome da peça" opcional (vazio = nome
+ * padrão, até 80 caracteres). Mostra ao vivo a mão de obra que sobra.
  * Dois passos: preencher -> confirmar (a OS só é alterada no segundo clique).
  */
 export function DialogSepararPecaOS({ open, onOpenChange, linhas, salvando, onConfirmar }: DialogSepararPecaOSProps) {
   const { t } = useTranslation("configuracoes");
   const [vendas, setVendas] = useState<Record<string, string>>({});
+  const [nomes, setNomes] = useState<Record<string, string>>({});
   const [revisando, setRevisando] = useState(false);
 
   // Cada abertura começa vazia (sem sugestão automática).
   useEffect(() => {
     if (open) {
       setVendas({});
+      setNomes({});
       setRevisando(false);
     }
   }, [open]);
 
   const separaveis = linhas.filter((l) => !l.comQuantidade);
-  const validacoes = separaveis.map((l) => ({ linha: l, r: validarVendaPeca(l.preco, vendas[l.chave] ?? "") }));
-  const tudoValido = separaveis.length > 0 && validacoes.every((v) => v.r.ok);
+  const validacoes = separaveis.map((l) => ({
+    linha: l,
+    r: validarVendaPeca(l.preco, vendas[l.chave] ?? ""),
+    n: validarNomePeca(nomes[l.chave] ?? ""),
+  }));
+  const tudoValido = separaveis.length > 0 && validacoes.every((v) => v.r.ok && v.n.ok);
 
+  // "nome" só vai quando digitado: sem ele a função usa o nome padrão de antes.
   const separacoes = (): SeparacaoPeca[] =>
-    validacoes.flatMap(({ linha, r }) =>
-      r.ok ? [{ indice: linha.indice, chave: linha.chave, preco: linha.preco, custo: linha.custo, venda: r.venda }] : [],
+    validacoes.flatMap(({ linha, r, n }) =>
+      r.ok && n.ok
+        ? [{
+            indice: linha.indice, chave: linha.chave, preco: linha.preco, custo: linha.custo, venda: r.venda,
+            ...(n.nome ? { nome: n.nome } : {}),
+          }]
+        : [],
     );
 
   return (
@@ -76,6 +92,8 @@ export function DialogSepararPecaOS({ open, onOpenChange, linhas, salvando, onCo
             }
             const r = validarVendaPeca(linha.preco, vendas[linha.chave] ?? "");
             const texto = vendas[linha.chave] ?? "";
+            const textoNome = nomes[linha.chave] ?? "";
+            const n = validarNomePeca(textoNome);
             return (
               <div key={linha.chave} className="rounded-lg border p-3 space-y-2" data-testid="separar-linha">
                 <p className="text-sm font-medium">{nome}</p>
@@ -86,12 +104,17 @@ export function DialogSepararPecaOS({ open, onOpenChange, linhas, salvando, onCo
                   <dd className="text-right">{formatCurrency(linha.custo)}</dd>
                   {revisando && r.ok && (
                     <>
+                      <dt className="text-muted-foreground">{t("nfse.os.separar.nomePecaRevisao")}</dt>
+                      <dd className="text-right break-words" data-testid="separar-nome-revisao">
+                        {(n.ok && n.nome) || linha.nomePadraoPeca}
+                      </dd>
                       <dt className="text-muted-foreground">{t("nfse.os.separar.vendaPeca")}</dt>
                       <dd className="text-right">{formatCurrency(r.venda)}</dd>
                     </>
                   )}
                 </dl>
                 {!revisando && (
+                  <div className="grid gap-2 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label htmlFor={`venda-${linha.chave}`} className="text-xs">{t("nfse.os.separar.vendaPeca")}</Label>
                     <InputDecimal
@@ -105,6 +128,21 @@ export function DialogSepararPecaOS({ open, onOpenChange, linhas, salvando, onCo
                     {texto !== "" && "erro" in r && (
                       <p className="text-xs text-destructive">{t(`nfse.os.separar.erros.${r.erro}`)}</p>
                     )}
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`nome-${linha.chave}`} className="text-xs">{t("nfse.os.separar.nomePeca")}</Label>
+                    <Input
+                      id={`nome-${linha.chave}`}
+                      data-testid="separar-nome-peca"
+                      value={textoNome}
+                      onChange={(e) => setNomes((atual) => ({ ...atual, [linha.chave]: e.target.value.replace(/[\r\n]+/g, " ") }))}
+                      placeholder={t("nfse.os.separar.nomePecaPlaceholder")}
+                      maxLength={NOME_PECA_MAX}
+                      autoComplete="off"
+                      aria-invalid={!n.ok}
+                    />
+                    {!n.ok && <p className="text-xs text-destructive">{t("nfse.os.separar.erros.nome_longo")}</p>}
+                  </div>
                   </div>
                 )}
                 <p className="flex justify-between text-sm font-semibold">

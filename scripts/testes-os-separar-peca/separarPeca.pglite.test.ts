@@ -8,7 +8,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -23,6 +23,9 @@ import { linhasComPecaEmbutida } from "../../src/lib/ordemServico/separarPecaOS.
 const aqui = dirname(fileURLToPath(import.meta.url));
 const raiz = resolve(aqui, "../..");
 const MIGRATION = readFileSync(join(raiz, "supabase/migrations/20261222120000_os_separar_peca_servico.sql"), "utf8");
+// Versão seguinte da mesma função (nome da peça opcional): estes testes valem para a versão atual.
+const ARQ_NOME = join(raiz, "supabase/migrations/20261222130000_os_separar_peca_nome.sql");
+const MIGRATION_NOME = existsSync(ARQ_NOME) ? readFileSync(ARQ_NOME, "utf8") : "";
 const require = createRequire(join(resolve(process.env.PGLITE_DIR ?? "."), "noop.js"));
 const { PGlite } = require("@electric-sql/pglite");
 
@@ -161,6 +164,7 @@ before(async () => {
   db = new PGlite();
   await db.exec(BASE);
   await db.exec(MIGRATION);
+  if (MIGRATION_NOME) await db.exec(MIGRATION_NOME);
 });
 
 test("separar: total, custo e lucro da OS iguais; linha vira mão de obra; peça avulsa sem cadastro", async () => {

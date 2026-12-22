@@ -46,8 +46,8 @@ test("linhasComPecaEmbutida: índice, chave (linha_id ou índice), preço, custo
     ],
   };
   assert.deepEqual(linhasComPecaEmbutida(av), [
-    { indice: 1, chave: "1", nome: "Troca de tela", preco: 300, custo: 120, comQuantidade: false },
-    { indice: 2, chave: "L-9", nome: "Bateria", preco: 200, custo: 80, comQuantidade: true },
+    { indice: 1, chave: "1", nome: "Troca de tela", preco: 300, custo: 120, comQuantidade: false, nomePadraoPeca: "Tela" },
+    { indice: 2, chave: "L-9", nome: "Bateria", preco: 200, custo: 80, comQuantidade: true, nomePadraoPeca: "Tela" },
   ]);
   assert.deepEqual(linhasComPecaEmbutida(null), []);
   assert.deepEqual(linhasComPecaEmbutida({ servicos_realizados: "x" }), []);
@@ -102,7 +102,8 @@ test("codigoErroSeparar: lê o código do RAISE da função SQL", () => {
 
 test("códigos de erro da função SQL = lista do navegador", async () => {
   const { readFileSync } = await import("node:fs");
-  const sql = readFileSync(new URL("../../../supabase/migrations/20261222120000_os_separar_peca_servico.sql", import.meta.url), "utf8");
+  // Versão atual da função (20261222130000 = 20261222120000 + nome da peça).
+  const sql = readFileSync(new URL("../../../supabase/migrations/20261222130000_os_separar_peca_nome.sql", import.meta.url), "utf8");
   const doSql = [...new Set([...sql.matchAll(/'os_separar:([a-z_]+)'/g)].map((m) => m[1]))].sort();
   assert.deepEqual(doSql, [...ERROS_SEPARAR].sort());
 });
