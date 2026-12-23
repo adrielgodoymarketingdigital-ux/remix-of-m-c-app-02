@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
+import { PainelNotaProdutosOS } from "@/components/fiscal/PainelNotaProdutosOS";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DialogSepararPecaOS } from "@/components/fiscal/DialogSepararPecaOS";
 import { DialogCancelarNfse } from "@/components/fiscal/DialogCancelarNfse";
 import { ErroSepararPecaOS, useSepararPecaOS } from "@/hooks/useSepararPecaOS";
@@ -25,6 +27,14 @@ import {
 import { avisosReformaNfseOS, type ClienteTomador, situacaoTomadorNfse } from "@/lib/fiscal/reformaTributaria";
 import { ErroDocumentoTomador, useSalvarDocumentoTomador } from "@/hooks/useSalvarDocumentoTomador";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
+import { useNotaProdutosOS } from "@/hooks/useNotaProdutosOS";
+import {
+  modeloNotaProdutos,
+  osTemItensNotaProdutos,
+  situacaoNotaProdutosOS,
+  valorForaDaNfse,
+} from "@/lib/fiscal/notaProdutosOS";
+import { formatCurrency } from "@/lib/formatters";
 /**
  * NFS-e da OS: só para admin e só com o fiscal conectado. Homologação: emitir
  * pede confirmação (ambiente de TESTE), como antes. Produção (controlada):
@@ -100,6 +110,11 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       return (data as { cliente: (ClienteTomador & { id: string }) | null } | null)?.cliente ?? null;
     },
   });
+
+  // Nota de produtos (fase 5A, só leitura): abas só quando a OS tem peça separada ou produto/peça de estoque.
+  const avariasAtuais = avariasOS.isSuccess ? avariasOS.data : avarias;
+  const comProdutos = osTemItensNotaProdutos(avariasAtuais);
+  const notaProdutos = useNotaProdutosOS(ordemId, avariasAtuais, habilitado && comProdutos);
 
   if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
@@ -201,8 +216,28 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
     }
   };
 
-  return (
-    <>
+  // Coluna da 5A (fora dos tipos gerados): ausente = regra desligada.
+  const exigirNotaEntrada = (config as { exigir_nota_entrada?: unknown } | null)?.exigir_nota_entrada === true;
+  const situacaoProdutos = comProdutos && notaProdutos.data
+    ? situacaoNotaProdutosOS({
+      avarias: avariasAtuais,
+      cliente: notaProdutos.data.cliente,
+      cadastros: notaProdutos.data.cadastros,
+      perfisValidados: notaProdutos.data.perfisValidados,
+      comXmlEntrada: notaProdutos.data.comXmlEntrada,
+      config: {
+        regime_tributario: config?.regime_tributario,
+        serie_nfce: config?.serie_nfce,
+        serie_nfe: config?.serie_nfe,
+        exigir_nota_entrada: exigirNotaEntrada,
+      },
+      loja: notaProdutos.data.loja,
+      cscConfigurado: notaProdutos.data.cscConfigurado,
+    })
+    : null;
+  const modeloProdutos = situacaoProdutos?.modelo ?? modeloNotaProdutos(tomador.data);
+
+  const painelNfse = (
     <PainelNfseOS
       nota={nota}
       carregando={carregando}
@@ -230,6 +265,38 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       onCancelar={() => setCancelandoAberto(true)}
       cancelando={cancelar.isPending}
     />
+  );
+
+  return (
+    <>
+    {comProdutos
+      ? (
+        <Tabs defaultValue="servicos" className="mt-3" data-testid="nota-fiscal-abas">
+          <TabsList className="grid h-auto w-full grid-cols-2">
+            <TabsTrigger value="servicos" className="whitespace-normal text-xs sm:text-sm" data-testid="aba-nfse">
+              {t("nfse.os.abas.servicos")}
+            </TabsTrigger>
+            <TabsTrigger value="produtos" className="whitespace-normal text-xs sm:text-sm" data-testid="aba-produtos">
+              {modeloProdutos === "nfe" ? t("nfse.os.abas.produtosNfe") : t("nfse.os.abas.produtosNfce")}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="servicos" className="mt-2 space-y-1">
+            <p className="text-sm text-muted-foreground">{t("nfse.os.abas.servicosExplicacao")}</p>
+            <p className="text-sm text-muted-foreground" data-testid="nfse-os-fora-da-nota">
+              {t("nfse.os.abas.foraDaNota", { valor: formatCurrency(valorForaDaNfse(avariasAtuais)) })}
+            </p>
+            {painelNfse}
+          </TabsContent>
+          <TabsContent value="produtos" className="mt-2">
+            <PainelNotaProdutosOS
+              situacao={situacaoProdutos}
+              carregando={notaProdutos.isLoading}
+              erroCarregar={notaProdutos.isError}
+            />
+          </TabsContent>
+        </Tabs>
+      )
+      : painelNfse}
     {nota?.status === "autorizada" && (
       <DialogCancelarNfse
         open={cancelandoAberto}

@@ -649,6 +649,81 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     municipioTitulo: "Municipio (informativo)",
     loginPrefeitura: "exige inicio de sesión de la alcaldía",
     os: {
+      abas: {
+        servicos: "Servicios (NFS-e)",
+        produtosNfce: "Venta de productos (NFC-e)",
+        produtosNfe: "Venta de productos (NF-e)",
+        servicosExplicacao: "Factura de la mano de obra y de los servicios.",
+        foraDaNota: "Fuera de esta factura: {{valor}} de repuestos/productos (venta de mercadería).",
+      },
+      produtos: {
+        titulo: "Venta de productos ({{modelo}})",
+        explicacaoNfce: "Factura de la venta de repuestos y productos de esta OS al consumidor (cliente con CPF o sin documento). Todo sale en una sola factura.",
+        explicacaoNfe: "Factura de la venta de repuestos y productos de esta OS a empresa (cliente con CNPJ). Todo sale en una sola factura.",
+        valor: "Valor de los productos",
+        itens: "Ítems",
+        quantidade: "{{n}} un.",
+        pecaSeparada: "repuesto separado del servicio",
+        oQueFalta: "Lo que falta",
+        nadaFalta: "Nada pendiente por aquí. La emisión llega pronto.",
+        avisoNotaEntrada: "Sin factura de compra informada: {{itens}}. Confirme con su contador si estos ítems pueden salir con factura.",
+        emitirEmBreve: "Emisión de factura de productos próximamente",
+        erroCarregar: "No se pudieron cargar los datos de la factura de productos.",
+        pendencias: {
+          sem_itens: {
+            motivo: "Esta OS no tiene repuestos ni productos para la factura.",
+            acao: "Agregue los productos o repuestos a la OS.",
+          },
+          peca_separada_sem_dados: {
+            motivo: "Repuesto separado del servicio todavía sin datos fiscales (NCM, unidad y perfil tributario).",
+            acao: "Pronto podrá informar estos datos aquí. Por ahora este repuesto no puede salir en la factura.",
+          },
+          item_sem_cadastro: {
+            motivo: "Ítem que ya no está en el catastro.",
+            acao: "Verifique en Productos o Repuestos si fue eliminado y vuelva a agregar el ítem a la OS.",
+          },
+          item_sem_ncm: {
+            motivo: "Ítem sin NCM (el código fiscal del producto).",
+            acao: "Abra el producto o repuesto en el catastro y complete el NCM en Datos fiscales. Su contador le informa el código.",
+          },
+          item_sem_unidade: {
+            motivo: "Ítem sin unidad (ej.: UN).",
+            acao: "Abra el producto o repuesto en el catastro y complete la unidad en Datos fiscales.",
+          },
+          item_sem_perfil: {
+            motivo: "Ítem sin perfil tributario validado (CFOP y CSOSN/CST).",
+            acao: "Abra el producto o repuesto en el catastro y elija un perfil tributario en Datos fiscales.",
+          },
+          item_sem_nota_entrada: {
+            motivo: "Ítem sin factura de compra (su tienda exige factura de compra para vender con factura).",
+            acao: "Importe el XML de la factura de compra de este ítem.",
+          },
+          loja_sem_regime: {
+            motivo: "Régimen tributario de la tienda no configurado.",
+            acao: "Complete el régimen tributario en la pantalla Fiscal.",
+          },
+          loja_sem_ie: {
+            motivo: "Tienda sin inscripción estatal.",
+            acao: "Complete la inscripción estatal en el perfil de la tienda (Configuración). Su contador le informa el número.",
+          },
+          loja_sem_serie: {
+            motivo: "Serie de la factura no configurada.",
+            acao: "Complete la serie de la {{modelo}} en la pantalla Fiscal.",
+          },
+          loja_sem_csc: {
+            motivo: "Tienda sin CSC (código de seguridad de la NFC-e).",
+            acao: "El CSC se genera en el sitio de la Secretaría de Hacienda de su estado. Su registro en MecApp llega pronto.",
+          },
+          cliente_cnpj_sem_endereco: {
+            motivo: "Cliente con CNPJ sin dirección completa (la NF-e la exige).",
+            acao: "Edite el cliente y complete calle, número, barrio, ciudad, estado y código postal.",
+          },
+          os_com_desconto: {
+            motivo: "OS con descuento.",
+            acao: "El descuento todavía no se divide entre la factura de servicios y la de productos. Llega pronto.",
+          },
+        },
+      },
       titulo: "NFS-e (prueba)",
       emitir: "Emitir NFS-e",
       emitindo: "Emitiendo...",

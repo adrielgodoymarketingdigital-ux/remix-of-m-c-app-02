@@ -660,6 +660,81 @@ const configuracoes = {
     municipioTitulo: "Município (informativo)",
     loginPrefeitura: "exige login da prefeitura",
     os: {
+      abas: {
+        servicos: "Serviços (NFS-e)",
+        produtosNfce: "Venda de produtos (NFC-e)",
+        produtosNfe: "Venda de produtos (NF-e)",
+        servicosExplicacao: "Nota da mão de obra e dos serviços.",
+        foraDaNota: "Fora desta nota: {{valor}} de peças/produtos (venda de mercadoria).",
+      },
+      produtos: {
+        titulo: "Venda de produtos ({{modelo}})",
+        explicacaoNfce: "Nota da venda das peças e produtos desta OS para o consumidor (cliente com CPF ou sem documento). Tudo sai em uma nota só.",
+        explicacaoNfe: "Nota da venda das peças e produtos desta OS para empresa (cliente com CNPJ). Tudo sai em uma nota só.",
+        valor: "Valor dos produtos",
+        itens: "Itens",
+        quantidade: "{{n}} un.",
+        pecaSeparada: "peça separada do serviço",
+        oQueFalta: "O que falta",
+        nadaFalta: "Nada pendente por aqui. A emissão chega em breve.",
+        avisoNotaEntrada: "Sem nota fiscal de entrada informada: {{itens}}. Confirme com seu contador se esses itens podem sair com nota.",
+        emitirEmBreve: "Emissão de nota de produtos em breve",
+        erroCarregar: "Não foi possível carregar os dados da nota de produtos.",
+        pendencias: {
+          sem_itens: {
+            motivo: "Esta OS não tem peças nem produtos para a nota.",
+            acao: "Lance os produtos ou peças na OS.",
+          },
+          peca_separada_sem_dados: {
+            motivo: "Peça separada do serviço ainda sem dados fiscais (NCM, unidade e perfil tributário).",
+            acao: "Em breve você poderá informar esses dados aqui. Por enquanto essa peça não pode sair na nota.",
+          },
+          item_sem_cadastro: {
+            motivo: "Item que não está mais no cadastro.",
+            acao: "Confira em Produtos ou Peças se ele foi apagado e lance o item de novo na OS.",
+          },
+          item_sem_ncm: {
+            motivo: "Item sem NCM (o código fiscal do produto).",
+            acao: "Abra o produto ou a peça no cadastro e preencha o NCM em Dados fiscais. Seu contador informa o código.",
+          },
+          item_sem_unidade: {
+            motivo: "Item sem unidade (ex.: UN).",
+            acao: "Abra o produto ou a peça no cadastro e preencha a unidade em Dados fiscais.",
+          },
+          item_sem_perfil: {
+            motivo: "Item sem perfil tributário validado (CFOP e CSOSN/CST).",
+            acao: "Abra o produto ou a peça no cadastro e escolha um perfil tributário em Dados fiscais.",
+          },
+          item_sem_nota_entrada: {
+            motivo: "Item sem nota fiscal de entrada (sua loja exige nota de entrada para vender com nota).",
+            acao: "Importe o XML da nota de compra desse item.",
+          },
+          loja_sem_regime: {
+            motivo: "Regime tributário da loja não configurado.",
+            acao: "Preencha o regime tributário na tela Fiscal.",
+          },
+          loja_sem_ie: {
+            motivo: "Loja sem inscrição estadual.",
+            acao: "Preencha a inscrição estadual no perfil da loja (Configurações). Seu contador informa o número.",
+          },
+          loja_sem_serie: {
+            motivo: "Série da nota não configurada.",
+            acao: "Preencha a série da {{modelo}} na tela Fiscal.",
+          },
+          loja_sem_csc: {
+            motivo: "Loja sem CSC (código de segurança da NFC-e).",
+            acao: "O CSC é gerado no site da Secretaria da Fazenda do seu estado. O cadastro dele no MecApp chega em breve.",
+          },
+          cliente_cnpj_sem_endereco: {
+            motivo: "Cliente com CNPJ sem endereço completo (a NF-e exige).",
+            acao: "Edite o cliente e preencha rua, número, bairro, cidade, estado e CEP.",
+          },
+          os_com_desconto: {
+            motivo: "OS com desconto.",
+            acao: "O desconto ainda não é dividido entre a nota de serviços e a de produtos. Isso chega em breve.",
+          },
+        },
+      },
       titulo: "NFS-e (teste)",
       emitir: "Emitir NFS-e",
       emitindo: "Emitindo...",

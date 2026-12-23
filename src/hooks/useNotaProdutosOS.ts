@@ -1,0 +1,129 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  type CadastroFiscalItem,
+  chaveCadastro,
+  type ClienteNotaProdutos,
+  itensNotaProdutosOS,
+} from "@/lib/fiscal/notaProdutosOS";
+
+/**
+ * Dados da aba "Venda de produtos" da OS (fase 5A): SÓ LEITURA. Nada é
+ * emitido, nada é gravado. Só roda com `habilitado` (fiscal visível + emissor
+ * conectado + OS com peça separada ou produto/peça de estoque).
+ */
+export interface DadosNotaProdutosOS {
+  cliente: ClienteNotaProdutos | null;
+  cadastros: Record<string, CadastroFiscalItem>;
+  perfisValidados: Set<string>;
+  comXmlEntrada: Set<string>;
+  loja: { inscricao_estadual: string | null } | null;
+  /** null = não deu para conferir (RPC ainda não criada ou falhou). */
+  cscConfigurado: boolean | null;
+}
+
+interface LinhaCadastro {
+  id: string;
+  ncm: string | null;
+  unidade: string | null;
+  perfil_tributario_id: string | null;
+  tem_nota_entrada?: boolean | null;
+}
+
+const COLUNAS = "id, ncm, unidade, perfil_tributario_id";
+
+/** Coluna inexistente (migration da 5A ainda não aplicada): lê sem ela em vez de quebrar a caixa. */
+const colunaNaoExiste = (e: { code?: string } | null): boolean => e?.code === "42703";
+
+async function lerCadastros(tabela: "produtos" | "pecas", ids: string[]): Promise<LinhaCadastro[]> {
+  if (ids.length === 0) return [];
+  const comNota = await supabase.from(tabela).select(`${COLUNAS}, tem_nota_entrada` as never).in("id", ids);
+  if (!comNota.error) return (comNota.data ?? []) as unknown as LinhaCadastro[];
+  if (!colunaNaoExiste(comNota.error)) throw comNota.error;
+  const semNota = await supabase.from(tabela).select(COLUNAS).in("id", ids);
+  if (semNota.error) throw semNota.error;
+  return (semNota.data ?? []) as unknown as LinhaCadastro[];
+}
+
+type LinhaXml = { produto_id?: string | null; peca_id?: string | null; importacao: { status: string } | null };
+
+/** Itens de XML de compra importado (tabela fora dos tipos gerados). Falha não derruba a aba: só deixa de contar. */
+async function lerXmlEntrada(coluna: "produto_id" | "peca_id", ids: string[]): Promise<LinhaXml[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase
+    .from("compras_xml_itens" as never)
+    .select(`${coluna}, importacao:compras_xml_importadas(status)` as never)
+    .in(coluna as never, ids as never);
+  if (error) return [];
+  return (data ?? []) as unknown as LinhaXml[];
+}
+
+export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado: boolean) {
+  const itens = itensNotaProdutosOS(avarias).filter((i) => i.origem === "estoque");
+  const idsProduto = [...new Set(itens.filter((i) => i.tipo === "produto").map((i) => i.id))].sort();
+  const idsPeca = [...new Set(itens.filter((i) => i.tipo === "peca").map((i) => i.id))].sort();
+
+  return useQuery({
+    queryKey: ["nota-produtos-os", ordemId, idsProduto, idsPeca],
+    enabled: habilitado,
+    queryFn: async (): Promise<DadosNotaProdutosOS> => {
+      const { data: { user } } = await supabase.auth.getUser();
+
+      const [produtos, pecas, cliente, loja, csc, xmlProdutos, xmlPecas] = await Promise.all([
+        lerCadastros("produtos", idsProduto),
+        lerCadastros("pecas", idsPeca),
+        supabase
+          .from("ordens_servico")
+          .select("cliente:clientes!ordens_servico_cliente_fkey(cpf, cnpj, endereco, numero, bairro, cidade, estado, cep)")
+          .eq("id", ordemId)
+          .maybeSingle(),
+        user
+          ? supabase.from("configuracoes_loja").select("inscricao_estadual").eq("user_id", user.id).is("empresa_id", null).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        supabase.rpc("fiscal_csc_configurado" as never),
+        lerXmlEntrada("produto_id", idsProduto),
+        lerXmlEntrada("peca_id", idsPeca),
+      ]);
+      if (cliente.error) throw cliente.error;
+      if (loja.error) throw loja.error;
+
+      const cadastros: Record<string, CadastroFiscalItem> = {};
+      const guardar = (tipo: "produto" | "peca", linhas: LinhaCadastro[]) => {
+        for (const l of linhas) {
+          cadastros[chaveCadastro(tipo, l.id)] = {
+            ncm: l.ncm,
+            unidade: l.unidade,
+            perfil_tributario_id: l.perfil_tributario_id,
+            tem_nota_entrada: typeof l.tem_nota_entrada === "boolean" ? l.tem_nota_entrada : null,
+          };
+        }
+      };
+      guardar("produto", produtos);
+      guardar("peca", pecas);
+
+      // Perfis ativos e validados pelo contador (perfil sem validado_em não vale).
+      const idsPerfil = [...new Set(Object.values(cadastros).map((c) => c.perfil_tributario_id).filter((v): v is string => !!v))];
+      const perfisValidados = new Set<string>();
+      if (idsPerfil.length) {
+        const perfis = await supabase.from("fiscal_perfis_tributarios").select("id, ativo, validado_em").in("id", idsPerfil);
+        if (perfis.error) throw perfis.error;
+        for (const p of perfis.data ?? []) if (p.ativo && p.validado_em) perfisValidados.add(p.id);
+      }
+
+      // XML de compra importado e não cancelado = tem nota de entrada.
+      const comXmlEntrada = new Set<string>();
+      const valida = (l: LinhaXml) => l.importacao?.status !== "cancelada";
+      for (const l of xmlProdutos) if (l.produto_id && valida(l)) comXmlEntrada.add(chaveCadastro("produto", l.produto_id));
+      for (const l of xmlPecas) if (l.peca_id && valida(l)) comXmlEntrada.add(chaveCadastro("peca", l.peca_id));
+
+      return {
+        cliente: (cliente.data as { cliente: ClienteNotaProdutos | null } | null)?.cliente ?? null,
+        cadastros,
+        perfisValidados,
+        comXmlEntrada,
+        loja: (loja.data as { inscricao_estadual: string | null } | null) ?? null,
+        cscConfigurado: csc.error ? null : (csc.data as unknown) === true,
+      };
+    },
+  });
+}
