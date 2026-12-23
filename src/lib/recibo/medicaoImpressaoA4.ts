@@ -21,6 +21,14 @@ import {
   decidirCompactacao,
   type NivelCompactacao,
 } from "@/lib/recibo/compactacaoReciboVendaA4";
+import {
+  CLASSE_FINAL_JUNTO_LEGADO,
+  agruparFinalReciboLegado,
+  aplicarCompactacaoReciboLegadoA4,
+  decidirCompactacaoReciboLegado,
+  type LayoutReciboLegado,
+} from "@/lib/recibo/compactacaoReciboVendaLegadoA4";
+import { LIMITES_LOGO_MM } from "@/lib/recibo/cabecalhoRecibo";
 
 export interface DocumentoMedicao {
   css: string;
@@ -121,4 +129,30 @@ export function agruparFimReciboNovoA4(htmlRecibo: string, cssImpressao: string)
   if (!decisao.agruparFinal) return { html: htmlRecibo, css: "" };
   const html = agruparGarantiaFinalReciboNovo(htmlRecibo);
   return html === htmlRecibo ? { html, css: "" } : { html, css: CSS_FINAL_JUNTO_RECIBO_NOVO };
+}
+
+/**
+ * Recibo de venda A4 LEGADO de Vendas (DialogReimpressaoRecibo) e do PDV
+ * (DialogReciboPDV): mede nos níveis 0 a 3 (com o @media print valendo, como na
+ * impressão) e devolve o CSS e o corpo do primeiro que cabe numa folha; nem o 3
+ * cabe = nível 3 com o último termo (ou o total) + assinaturas num bloco só.
+ * Cabe sem compactar ou medição falhou = o MESMO objeto recebido.
+ */
+export function compactarReciboVendaLegadoA4(layout: LayoutReciboLegado, doc: DocumentoMedicao): DocumentoMedicao {
+  const niveis = Array.from({ length: NIVEL_MAXIMO_COMPACTACAO + 1 }, (_, n) => {
+    const d = aplicarCompactacaoReciboLegadoA4(layout, doc, { nivel: n as NivelCompactacao, agruparFinal: false, motivo: "compactado" });
+    // O envoltório do bloco final sem a regra de quebra não muda a altura: serve só para medir o bloco.
+    return { css: cssMedicaoReciboNovo(d.css), body: agruparFinalReciboLegado(layout, d.body) };
+  });
+  const medidas = medirDocumentosA4(niveis, {
+    larguraMm: 190, // @page A4 com margem de 10 mm
+    inicioFinal: `.${CLASSE_FINAL_JUNTO_LEGADO}`,
+    fimFinal: `.${CLASSE_FINAL_JUNTO_LEGADO}`,
+    // Logo ainda não carregado mede pela altura máxima do A4 (para cima, nunca para baixo).
+    cssExtra: `.recibo-cab-logo img { height: ${LIMITES_LOGO_MM.a4.alturaMm}mm; }`,
+  });
+  const decisao = decidirCompactacaoReciboLegado(
+    medidas ? { alturasPorNivel: medidas.map((m) => m.alturaMm), alturaFinalMm: medidas[NIVEL_MAXIMO_COMPACTACAO].finalMm } : null,
+  );
+  return aplicarCompactacaoReciboLegadoA4(layout, doc, decisao);
 }
