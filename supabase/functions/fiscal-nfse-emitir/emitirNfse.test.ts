@@ -22,7 +22,8 @@ import { MSG_NFSE_FLUXO as MSG } from "../_shared/fiscal/nfseAcesso.ts";
 import { MOTIVO_DOCUMENTO_TOMADOR, osEhDaMatriz } from "../_shared/fiscal/nfseRegras.ts";
 import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
 import { MSG_REFORMA } from "../_shared/fiscal/reformaTributaria.ts";
-import { criarHandler, MSG_CANCELADA } from "./emitirNfse.ts";
+import { criarHandler } from "./emitirNfse.ts";
+import { integrationIdNfse } from "../_shared/fiscal/nfse.ts";
 
 type Roteiro = Parameters<typeof provedorNfseFake>[0];
 
@@ -440,11 +441,13 @@ Deno.test("Tentar de novo nunca reenvia nota já autorizada no emissor: reativa 
   assertEquals(tabelas.notas_fiscais.length, 1);
   assertEquals(tabelas.notas_fiscais[0].status, "processando");
 
-  // Cancelada no emissor: não reenvia.
+  // Cancelada no emissor (banco ainda 'rejeitada'): grava 'cancelada' e emite NOVA tentativa com integrationId novo.
   const canc = await montar({ notas: [anterior()] }, { consultar: notaEmissor({ status: "canceled" }) });
   const rc = await emitir(canc.handler);
-  assertEquals([rc.status, (await rc.json()).error], [409, MSG_CANCELADA]);
-  assertEquals(canc.p.quantas("emitir"), 0);
+  assertEquals(rc.status, 200);
+  assertEquals(canc.p.quantas("emitir"), 1);
+  assertEquals(canc.tabelas.notas_fiscais[0].status, "cancelada");
+  assertEquals(corpoEnviado(canc.p).integrationId, await integrationIdNfse(OS_ID, 2));
 
   // Não deu para conferir a anterior: não arrisca reenviar.
   const falha = await montar({ notas: [anterior()] }, { consultar: new ErroNfse("rede", MSG_NFSE.rede, true) });
@@ -612,4 +615,84 @@ Deno.test("E0120 (IM do prestador) vira a explicação de tirar a inscrição mu
   assert(String(nota.motivo_erro).includes("inscrição municipal"));
   assert(String(nota.motivo_erro).includes("Spedy"));
   assert(!String(nota.motivo_erro).includes("E0120"));
+});
+
+// ---------------------------------------------------------------------------
+// Reemissão depois de cancelar (integrationId por tentativa)
+// ---------------------------------------------------------------------------
+const linhaNota = (extra: Linha): Linha => ({
+  id: "nota-1", user_id: ADMIN, tipo: "nfse", origem: "os", origem_id: OS_ID, ambiente: "homologacao",
+  status: "rejeitada", tentativa: 1, spedy_id: "nf-spedy-1", referencia: `nfse-os-${OS_ID}-1`,
+  payload_enviado: { integrationId: OS_ID }, ...extra,
+});
+
+Deno.test("reemitir: última tentativa cancelada (banco e emissor) -> tentativa 2, integrationId e referência novos, 1 envio", async () => {
+  const { handler, tabelas, p } = await montar({
+    notas: [linhaNota({ status: "cancelada", cancelada_em: "2026-12-17T10:00:00.000Z", motivo_cancelamento: "Serviço refeito com outro valor" })],
+  });
+  const r = await emitir(handler);
+  assertEquals(r.status, 200);
+  assertEquals([p.quantas("emitir"), p.quantas("consultar")], [1, 0]);
+  const id2 = await integrationIdNfse(OS_ID, 2);
+  assert(id2 !== OS_ID);
+  assertEquals(corpoEnviado(p).integrationId, id2);
+  assertEquals(tabelas.notas_fiscais.length, 2);
+  const nova = tabelas.notas_fiscais[1];
+  assertEquals([nova.tentativa, nova.referencia, nova.status], [2, `nfse-os-${OS_ID}-2`, "processando"]);
+  assertEquals((nova.payload_enviado as Linha).integrationId, id2);
+  // A cancelada fica como histórico, intacta.
+  const antiga = tabelas.notas_fiscais[0];
+  assertEquals([antiga.status, antiga.motivo_cancelamento, antiga.cancelada_em], ["cancelada", "Serviço refeito com outro valor", "2026-12-17T10:00:00.000Z"]);
+});
+
+Deno.test("reemitir: cancelada só no emissor ('autorizada' no banco) -> antiga vira 'cancelada' (sem motivo inventado) e a nova sai", async () => {
+  const { handler, tabelas, p } = await montar(
+    { notas: [linhaNota({ status: "autorizada", motivo_cancelamento: null, cancelada_em: null })] },
+    { consultar: notaEmissor({ status: "canceled" }) },
+  );
+  const r = await emitir(handler);
+  assertEquals(r.status, 200);
+  assertEquals([p.quantas("consultar"), p.quantas("emitir")], [1, 1]);
+  const antiga = tabelas.notas_fiscais[0];
+  assertEquals([antiga.status, antiga.cancelada_em, antiga.motivo_cancelamento], ["cancelada", "2026-12-16T15:00:00.000Z", null]);
+  assert(tabelas.notas_fiscais_eventos.some((e) => e.tipo === "nfse.cancelada"));
+  assertEquals(tabelas.notas_fiscais[1].tentativa, 2);
+  assertEquals(corpoEnviado(p).integrationId, await integrationIdNfse(OS_ID, 2));
+});
+
+Deno.test("nota ativa (autorizada/processando) que o emissor NÃO cancelou: devolve a existente, sem reenviar", async () => {
+  for (const [status, remoto] of [["autorizada", "authorized"], ["processando", "enqueued"]]) {
+    const { handler, tabelas, p } = await montar({ notas: [linhaNota({ status })] }, { consultar: notaEmissor({ status: remoto }) });
+    const r = await emitir(handler);
+    assertEquals([r.status, (await r.json()).existente], [200, true], status);
+    assertEquals(p.quantas("emitir"), 0, status);
+    assertEquals([tabelas.notas_fiscais.length, tabelas.notas_fiscais[0].status], [1, status]);
+  }
+  // Conferência falhou: também devolve a existente (nunca cria outra no escuro).
+  const falha = await montar({ notas: [linhaNota({ status: "autorizada" })] }, { consultar: new ErroNfse("rede", MSG_NFSE.rede, true) });
+  assertEquals((await (await emitir(falha.handler)).json()).existente, true);
+  assertEquals(falha.p.quantas("emitir"), 0);
+});
+
+Deno.test("Tentar de novo depois de uma reemissão rejeitada: MESMO integrationId da tentativa rejeitada (não o da nova)", async () => {
+  const id2 = await integrationIdNfse(OS_ID, 2);
+  const { handler, tabelas, p } = await montar({
+    notas: [
+      linhaNota({ id: "nota-1", status: "cancelada" }),
+      linhaNota({ id: "nota-2", status: "rejeitada", tentativa: 2, spedy_id: "nf-spedy-2", referencia: `nfse-os-${OS_ID}-2`, payload_enviado: { integrationId: id2 } }),
+    ],
+  }, { consultar: notaEmissor({ id: "nf-spedy-2", status: "rejected" }) });
+  assertEquals((await emitir(handler)).status, 200);
+  assertEquals(corpoEnviado(p).integrationId, id2);
+  assert(corpoEnviado(p).integrationId !== await integrationIdNfse(OS_ID, 3));
+  assertEquals([tabelas.notas_fiscais[2].tentativa, tabelas.notas_fiscais[2].referencia], [3, `nfse-os-${OS_ID}-3`]);
+});
+
+Deno.test("duas OS não se misturam: cancelada de uma OS não muda a tentativa nem o integrationId da outra", async () => {
+  const { handler, p } = await montar({
+    notas: [linhaNota({ id: "nota-outra", origem_id: OS_OUTRA_LOJA, status: "cancelada", tentativa: 4, referencia: `nfse-os-${OS_OUTRA_LOJA}-4` })],
+  });
+  assertEquals((await emitir(handler)).status, 200);
+  assertEquals(corpoEnviado(p).integrationId, OS_ID);
+  assert(await integrationIdNfse(OS_ID, 2) !== await integrationIdNfse(OS_OUTRA_LOJA, 2));
 });

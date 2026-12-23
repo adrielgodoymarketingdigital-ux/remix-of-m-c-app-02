@@ -1,7 +1,15 @@
 // deno test supabase/functions/_shared/fiscal/nfse.test.ts
 // Corpo da NFS-e, status, arquivos e regras puras da OS (sem rede).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { arquivoReal, corpoSemDadosPessoais, montarCorpoNfse, statusDaNota, TIPO_TRIBUTACAO } from "./nfse.ts";
+import {
+  arquivoReal,
+  corpoSemDadosPessoais,
+  integrationIdDaNota,
+  integrationIdNfse,
+  montarCorpoNfse,
+  statusDaNota,
+  TIPO_TRIBUTACAO,
+} from "./nfse.ts";
 import {
   descricaoDoServico,
   issPodeSerRetido,
@@ -199,4 +207,30 @@ Deno.test("motivo: casos antigos seguem iguais", () => {
     [{ codigo: "999", mensagem: "Rejeicao 999: falha qualquer do municipio" }, MOTIVO_GENERICO],
   ];
   for (const [entrada, esperado] of casos) assertEquals(traduzirMotivo(entrada), esperado, JSON.stringify(entrada));
+});
+
+Deno.test("integrationIdNfse: tentativa 1 = id da OS; 2 e 3 diferentes, UUID de 36, estáveis; entrada inválida lança", async () => {
+  const os = "aaaaaaaa-0000-4000-8000-000000000001";
+  assertEquals(await integrationIdNfse(os, 1), os);
+  const t2 = await integrationIdNfse(os, 2);
+  const t3 = await integrationIdNfse(os, 3);
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  for (const v of [t2, t3]) {
+    assert(uuid.test(v), v);
+    assert(v.length <= 36);
+    assert(v !== os);
+  }
+  assert(t2 !== t3);
+  assertEquals(await integrationIdNfse(os, 2), t2);
+  assertEquals(await integrationIdNfse(os.toUpperCase(), 2), t2);
+  assert(t2 !== await integrationIdNfse("aaaaaaaa-0000-4000-8000-000000000002", 2));
+  for (const t of [0, -1, 1.5]) {
+    let lancou = false;
+    try { await integrationIdNfse(os, t); } catch { lancou = true; }
+    assert(lancou, String(t));
+  }
+  // O gravado na linha vale mais que a conta; sem gravado, a conta pela tentativa.
+  assertEquals(await integrationIdDaNota({ origem_id: os, tentativa: 3, payload_enviado: { integrationId: t2 } }), t2);
+  assertEquals(await integrationIdDaNota({ origem_id: os, tentativa: 3, payload_enviado: { receiver: null } }), t3);
+  assertEquals(await integrationIdDaNota({ origem_id: os, tentativa: 1 }), os);
 });

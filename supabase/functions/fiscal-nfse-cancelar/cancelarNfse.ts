@@ -13,6 +13,9 @@
 //   7. DELETE no emissor. A Spedy cancela de forma ASSÍNCRONA: a nota segue
 //      'autorizada' (com motivo_cancelamento) até o emissor devolver "canceled";
 //      sem status novo e sem migration.
+// Hora do pedido: notas_fiscais.retorno.cancelamento_solicitado_em (coluna jsonb sem
+// outro uso; sem migration). A tela lê só essa chave para avisar quando o emissor
+// passa de 24 horas sem confirmar. Nada sensível vai em retorno.
 // O texto do motivo é da loja: vai para notas_fiscais.motivo_cancelamento e para o
 // emissor, NUNCA para log nem para notas_fiscais_eventos (pode ter dado pessoal).
 import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
@@ -111,6 +114,11 @@ export function criarHandler(deps: Dependencias) {
       if (up.error) throw new Error(up.error.message);
       Object.assign(nota, campos);
     };
+    /** Campos do pedido aceito: motivo + hora do pedido (não sobrescreve outras chaves de retorno). */
+    const pedido = (): Linha => ({
+      motivo_cancelamento: v.motivo,
+      retorno: { ...((nota.retorno as Linha | null) ?? {}), cancelamento_solicitado_em: agora() },
+    });
     const responder = (estado: EstadoCancelamento) => json({ nota: notaPublica(nota), cancelamento: estado });
 
     /** O emissor confirmou: 'cancelada' + cancelada_em; o motivo gravado fica. */
@@ -147,7 +155,7 @@ export function criarHandler(deps: Dependencias) {
       const detalhe = err instanceof ErroNfse ? err.detalhe ?? null : null;
       if (cancelamentoEmProcessamento(err)) {
         // SPD002: um pedido anterior já está no emissor. Não repetir; aguardar.
-        await salvar({ motivo_cancelamento: v.motivo });
+        await salvar(pedido());
         await registrarEvento(deps, notaId, "nfse.cancelamento_solicitado", { codigo: "SPD002" });
         return responder("aguardando");
       }
@@ -162,7 +170,7 @@ export function criarHandler(deps: Dependencias) {
         // Recusa sem código documentado: pode ser "já cancelada". Confere antes de dizer não.
         const atual = await conferir();
         if (atual && statusDaNota(atual.status) === "cancelada") {
-          await salvar({ motivo_cancelamento: v.motivo });
+          await salvar(pedido());
           return await marcarCancelada(atual);
         }
         await registrarEvento(deps, notaId, "nfse.cancelamento_recusado", { status_http: err.status ?? null, motivo_bruto: detalhe });
@@ -173,7 +181,7 @@ export function criarHandler(deps: Dependencias) {
       return json({ error: err.message, nota: notaPublica(nota) }, 502);
     }
 
-    await salvar({ motivo_cancelamento: v.motivo, spedy_status: remota.status });
+    await salvar({ ...pedido(), spedy_status: remota.status });
     if (statusDaNota(remota.status) === "cancelada") return await marcarCancelada(remota);
     await registrarEvento(deps, notaId, "nfse.cancelamento_solicitado", { spedy_status: remota.status });
     log("cancelamento solicitado", { configId, notaId, spedy_status: remota.status });

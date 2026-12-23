@@ -16,8 +16,11 @@
 //      senão bloqueia (login de prefeitura não suportado)
 //   8. idempotência: NFS-e ativa da OS -> devolve a existente, sem reenviar
 // Depois: confere a tentativa anterior no emissor (nunca reenviar nota autorizada),
-// grava a linha "processando" ANTES de chamar o emissor e envia com
-// integrationId = id da OS (a Spedy atualiza em vez de duplicar).
+// grava a linha "processando" ANTES de chamar o emissor e envia com o integrationId
+// (integrationIdNfse): id da OS na 1ª tentativa; "Tentar de novo" de rejeitada/erro
+// reaproveita o da tentativa anterior (a Spedy atualiza em vez de duplicar); depois de
+// CANCELADA, nova tentativa com integrationId novo (a Spedy não altera nota cancelada).
+// Nota que o emissor diz cancelada e o banco ainda tem ativa é gravada 'cancelada' antes.
 import {
   autenticarAdmin,
   comTratamento,
@@ -29,6 +32,8 @@ import {
   AMBIENTE_EMISSOR_ESPERADO,
   type ConfigNfseEmpresa,
   corpoSemDadosPessoais,
+  integrationIdDaNota,
+  integrationIdNfse,
   METODO_EMISSOR_NACIONAL,
   montarCorpoNfse,
   type NotaServicoEmissor,
@@ -65,7 +70,6 @@ import { ErroNfse } from "../_shared/fiscal/spedyNfse.ts";
 export type Dependencias = DependenciasNfse;
 
 const ATIVOS = ["processando", "autorizada"];
-export const MSG_CANCELADA = "A nota desta OS foi cancelada no emissor. Ainda não é possível emitir outra pelo MecApp.";
 
 const MSG_MAO_DE_OBRA = {
   sem_mao_de_obra: MSG.semMaoDeObra,
@@ -76,6 +80,7 @@ const MSG_MAO_DE_OBRA = {
 export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
   const hoje = deps.hoje ?? hojeBrasilia;
+  const agora = deps.agora ?? (() => new Date().toISOString());
 
   const notaAtiva = async (osId: string): Promise<Linha | null> => {
     const r = await deps.db.from("notas_fiscais").select("*")
@@ -212,7 +217,28 @@ export function criarHandler(deps: Dependencias) {
       (ambienteDaNota(n) === ambiente)
         ? json({ nota: notaPublica(n), existente: true })
         : json({ error: MSG.notaOutroAmbiente, motivo: "nota_outro_ambiente" }, 409);
-    const ativa = await notaAtiva(osId);
+    /** Cancelada no emissor (pelo MecApp ou por fora): grava antes de nova tentativa, sem inventar motivo. */
+    const marcarCancelada = async (n: Linha, spedyStatus: string) => {
+      const campos = { status: "cancelada", spedy_status: spedyStatus, cancelada_em: n.cancelada_em ?? agora(), motivo_erro: null };
+      await atualizar(n.id, campos);
+      Object.assign(n, campos);
+      await registrarEvento(deps, String(n.id), "nfse.cancelada", { spedy_status: spedyStatus, origem: "emissao" });
+    };
+    let ativa = await notaAtiva(osId);
+    // Nota ativa deste ambiente só deixa de valer se o EMISSOR disser que foi cancelada
+    // (senão ficaria presa no índice único parcial). Falha na conferência: devolve a existente.
+    if (ativa && ambienteDaNota(ativa) === ambiente && ativa.spedy_id) {
+      try {
+        const remotaAtiva = await amb.nfse.consultar(chave, String(ativa.spedy_id));
+        if (statusDaNota(remotaAtiva.status) === "cancelada") {
+          await marcarCancelada(ativa, remotaAtiva.status);
+          ativa = null;
+        }
+      } catch (err) {
+        if (!(err instanceof ErroProvedor)) throw err;
+        log("conferência da nota ativa falhou", { configId, motivo: err.motivo, status: err.status });
+      }
+    }
     if (ativa) return existente(ativa);
 
     // Tentativa anterior: se o emissor já autorizou (ou ainda processa), NÃO reenviar.
@@ -231,7 +257,8 @@ export function criarHandler(deps: Dependencias) {
       if (rProd.error) throw new Error(rProd.error.message);
       conferir = ((rProd.data as Linha[] | null) ?? [])[0] ?? null;
     }
-    if (conferir?.spedy_id) {
+    // Já cancelada no banco: estado final, não precisa perguntar ao emissor.
+    if (conferir?.spedy_id && conferir.status !== "cancelada") {
       let anterior: NotaServicoEmissor;
       try {
         anterior = await amb.nfse.consultar(chave, String(conferir.spedy_id));
@@ -241,8 +268,8 @@ export function criarHandler(deps: Dependencias) {
         return json({ error: MSG.conferirAntes }, 502);
       }
       const st = statusDaNota(anterior.status);
-      if (st === "cancelada") return json({ error: MSG_CANCELADA }, 409);
-      if (st === "autorizada" || st === "processando") {
+      if (st === "cancelada") await marcarCancelada(conferir, anterior.status);
+      else if (st === "autorizada" || st === "processando") {
         if (anterior.ambiente !== ambienteEsperado) return json({ error: msgAmbienteInesperado }, 409);
         // Reativa a linha anterior; a consulta (fiscal-nfse-consultar) baixa XML/PDF.
         const up = await deps.db.from("notas_fiscais")
@@ -259,9 +286,13 @@ export function criarHandler(deps: Dependencias) {
     }
 
     const tentativa = Number(ultima?.tentativa ?? 0) + 1;
+    // Tentar de novo (anterior rejeitada/erro): MESMO integrationId daquela tentativa.
+    // Primeira emissão ou anterior cancelada: integrationId da nova tentativa.
+    const base = conferir ?? ultima;
+    const integrationId = base && base.status !== "cancelada" ? await integrationIdDaNota(base) : await integrationIdNfse(osId, tentativa);
     const aliquota = config.regime_tributario === "simples_nacional" ? Number(config.nfse_aliquota_simples) : null;
     const corpo = montarCorpoNfse({
-      integrationId: osId,
+      integrationId,
       descricao,
       valor: mo.valor,
       codigoTributacaoNacional: String(config.nfse_codigo_tributacao_nacional),

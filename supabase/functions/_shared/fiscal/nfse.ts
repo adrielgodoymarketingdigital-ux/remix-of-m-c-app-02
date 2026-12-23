@@ -123,7 +123,7 @@ export interface TomadorNfse {
 }
 
 export interface DadosNotaOS {
-  /** id da OS: o mesmo em todas as tentativas (idempotência da Spedy). */
+  /** integrationIdNfse / integrationIdDaNota: id da OS na 1ª tentativa; novo depois de cancelada. */
   integrationId: string;
   descricao: string;
   valor: number;
@@ -193,6 +193,51 @@ export function corpoSemDadosPessoais(corpo: Record<string, unknown>): Record<st
   if (!receiver) return { ...resto, receiver: null };
   const doc = String((receiver as { federalTaxNumber?: unknown }).federalTaxNumber ?? "");
   return { ...resto, receiver: { tipoDocumento: doc.length === 14 ? "cnpj" : "cpf" } };
+}
+
+// ---------------------------------------------------------------------------
+// integrationId por tentativa
+// ---------------------------------------------------------------------------
+
+/** Limite do integrationId na Spedy (CreateServiceInvoiceDto: maxLength 36). */
+export const INTEGRATION_ID_MAX = 36;
+
+const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/**
+ * integrationId da NFS-e da OS na tentativa N. A Spedy trata o integrationId como
+ * idempotente por empresa e não deixa alterar nota autorizada, denegada ou
+ * cancelada: depois de cancelar, reemitir exige um integrationId NOVO.
+ *   - tentativa 1: o próprio id da OS (como sempre foi; notas já emitidas dependem disso).
+ *   - tentativa N > 1: UUID determinístico de `${osId}:${N}` (SHA-256, 16 bytes,
+ *     versão 5 e variante RFC 4122 ajustadas), 36 caracteres. Mesma entrada, mesma saída.
+ * ÚNICO lugar que calcula o integrationId (emitir e consultar usam este ou
+ * integrationIdDaNota, que lê o que foi de fato enviado).
+ */
+export async function integrationIdNfse(osId: string, tentativa: number): Promise<string> {
+  if (!osId) throw new Error("integrationIdNfse: osId vazio");
+  if (!Number.isInteger(tentativa) || tentativa < 1) throw new Error("integrationIdNfse: tentativa inválida");
+  if (tentativa === 1) return osId;
+  const dig = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${osId.toLowerCase()}:${tentativa}`));
+  const b = new Uint8Array(dig).slice(0, 16);
+  b[6] = (b[6] & 0x0f) | 0x50;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = hex(b);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
+ * integrationId que uma linha de notas_fiscais USOU no emissor: o gravado em
+ * payload_enviado (vai para o banco ANTES do envio). Linha sem ele (antigas de
+ * teste): integrationIdNfse(origem_id, tentativa). "Tentar de novo" de uma
+ * rejeitada/erro reaproveita o da tentativa anterior, por isso o gravado vale
+ * mais que a conta pela tentativa.
+ */
+export async function integrationIdDaNota(nota: Record<string, unknown>): Promise<string> {
+  const enviado = (nota.payload_enviado as Record<string, unknown> | null | undefined)?.integrationId;
+  if (typeof enviado === "string" && enviado.length > 0 && enviado.length <= INTEGRATION_ID_MAX) return enviado;
+  const tentativa = Number(nota.tentativa ?? 1);
+  return await integrationIdNfse(String(nota.origem_id ?? ""), Number.isInteger(tentativa) && tentativa >= 1 ? tentativa : 1);
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 // empresa/configuração presas ao sandbox. Sem rede; valores FALSOS.
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { MARCADOR_TITULAR } from "./acesso.ts";
-import { AMBIENTE_PRODUCAO } from "./nfse.ts";
+import { AMBIENTE_PRODUCAO, integrationIdNfse } from "./nfse.ts";
 import { type AcessoProducaoNfse, MSG_NFSE_FLUXO as MSG, usuarioLiberadoProducao } from "./nfseAcesso.ts";
 import { criarSpedy, SPEDY_PRODUCAO_URL, SPEDY_SANDBOX_URL, urlSpedy } from "./spedy.ts";
 import { criarSpedyLeituraEmpresa, criarSpedyNfse } from "./spedyNfse.ts";
@@ -237,6 +237,24 @@ Deno.test("produção: usuário fora da lista, lista vazia, secret ausente ou se
 // ---------------------------------------------------------------------------
 // Trava 3: confirmação explícita
 // ---------------------------------------------------------------------------
+
+Deno.test("produção: última nota real cancelada e usuário sem liberação -> 409, nada chamado, nada gravado", async () => {
+  const m = await montar({ notas: [notaLinha({ status: "cancelada" })], producao: { usuariosLiberados: () => "outro-user" } });
+  const r = await emitir(m.deps);
+  assertEquals([r.status, (await r.json()).motivo], [409, "producao_nao_liberada"]);
+  nenhumaChamada(m.sandbox, m.prod);
+  assertEquals(m.tabelas.notas_fiscais.length, 1);
+});
+
+Deno.test("produção liberada: última nota real cancelada -> nova tentativa na produção com integrationId novo", async () => {
+  const m = await montar({ notas: [notaLinha({ status: "cancelada" })] });
+  const r = await emitir(m.deps);
+  assertEquals(r.status, 200);
+  nenhumaChamada(m.sandbox);
+  const corpo = m.prod.chamadas.find((c) => c.metodo === "emitir")!.args[1] as Linha;
+  assertEquals(corpo.integrationId, await integrationIdNfse(OS_ID, 2));
+  assertEquals([m.tabelas.notas_fiscais[1].ambiente, m.tabelas.notas_fiscais[1].tentativa], ["producao", 2]);
+});
 
 Deno.test("produção liberada sem confirmarNotaReal === true -> 409 confirmacao_nota_real, sem chamar a Spedy", async () => {
   for (const corpo of [{}, { confirmarNotaReal: false }, { confirmarNotaReal: "true" }, { confirmarNotaReal: 1 }]) {

@@ -75,6 +75,8 @@ Deno.test("cancelar ok: pede ao emissor, grava o motivo e segue autorizada até 
   const nota = tabelas.notas_fiscais[0];
   assertEquals([nota.status, nota.motivo_cancelamento, nota.cancelada_em], ["autorizada", MOTIVO, null]);
   assertEquals(corpo.nota.motivo_cancelamento, MOTIVO);
+  // Hora do pedido (para o aviso de 24 horas da tela), só essa chave em retorno.
+  assertEquals(nota.retorno, { cancelamento_solicitado_em: "2026-12-16T15:00:00.000Z" });
   const ev = tabelas.notas_fiscais_eventos.find((e) => e.tipo === "nfse.cancelamento_solicitado");
   assert(ev, "evento de solicitação");
   semMotivoVazado(tabelas, logs);
@@ -172,6 +174,7 @@ Deno.test("idempotente: cancelamento já pedido não chama DELETE de novo; consu
   assertEquals([r2.status, (await r2.json()).cancelamento], [200, "aguardando"]);
   assertEquals([m.p.quantas("cancelar"), m.p.quantas("consultar")], [1, 1]);
   assertEquals(m.tabelas.notas_fiscais[0].motivo_cancelamento, MOTIVO, "motivo original fica");
+  assertEquals((m.tabelas.notas_fiscais[0].retorno as Linha).cancelamento_solicitado_em, "2026-12-16T15:00:00.000Z", "hora do 1º pedido fica");
   assertEquals(m.tabelas.notas_fiscais_eventos.filter((e) => e.tipo === "nfse.cancelamento_solicitado").length, 1);
 });
 

@@ -7,6 +7,7 @@ import { MSG_NFSE_FLUXO as MSG } from "../_shared/fiscal/nfseAcesso.ts";
 import { MOTIVO_DOCUMENTO_TOMADOR, MOTIVO_GENERICO } from "../_shared/fiscal/nfseRegras.ts";
 import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
 import { criarHandler, MSG_SEM_RASTRO } from "./consultarNfse.ts";
+import { integrationIdNfse } from "../_shared/fiscal/nfse.ts";
 
 const NOTA_ID = "bbbbbbbb-0000-4000-8000-000000000001";
 
@@ -147,4 +148,18 @@ Deno.test("nota final (rejeitada/erro) não consulta de novo", async () => {
     assertEquals((await consultar(handler)).status, 200);
     assertEquals(p.chamadas.length, 0);
   }
+});
+
+Deno.test("envio incerto de uma reemissão: busca pelo integrationId DESSA tentativa (gravado; senão pela tentativa)", async () => {
+  const id2 = await integrationIdNfse(OS_ID, 2);
+  const gravado = await montar(notaProcessando({ spedy_id: null, incerto: true, tentativa: 2, payload_enviado: { integrationId: id2, receiver: null } }), {
+    buscar: notaEmissor({ id: "nf-2", status: "enqueued" }),
+  });
+  await consultar(gravado.handler);
+  assertEquals(gravado.p.chamadas.find((c) => c.metodo === "buscarPorIntegracao")!.args[1], id2);
+  assertEquals(gravado.tabelas.notas_fiscais[0].spedy_id, "nf-2");
+
+  const semGravado = await montar(notaProcessando({ spedy_id: null, incerto: true, tentativa: 3, payload_enviado: { receiver: null } }));
+  await consultar(semGravado.handler);
+  assertEquals(semGravado.p.chamadas.find((c) => c.metodo === "buscarPorIntegracao")!.args[1], await integrationIdNfse(OS_ID, 3));
 });

@@ -3,7 +3,8 @@
 // nota de homologação consulta o sandbox; nota de produção consulta a produção
 // (com a trava FISCAL_PRODUCAO_USER_IDS). Nunca mistura: se a configuração da loja
 // estiver em outro ambiente que a nota, não consulta.
-//   - Nota sem spedy_id (envio incerto): procura pelo integrationId (id da OS).
+//   - Nota sem spedy_id (envio incerto): procura pelo integrationId QUE ESSA tentativa
+//     usou (integrationIdDaNota: id da OS na 1ª; outro depois de cancelada).
 //     Não achou depois de PRAZO_SEM_RASTRO_MS: o envio não chegou -> "erro", e
 //     "Tentar de novo" reenvia com o MESMO integrationId (a Spedy não duplica).
 //   - Autorizada: grava número/protocolo e guarda XML e PDF no bucket privado.
@@ -12,7 +13,7 @@
 //     travas e arquivos ficam como estão. Cancelamento pedido (fiscal-nfse-cancelar)
 //     e nota ainda autorizada no emissor: nada muda, a tela mostra "aguardando o emissor".
 import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
-import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
+import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, integrationIdDaNota, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
   chaveDaEmpresaNoAmbiente,
@@ -74,7 +75,7 @@ export function criarHandler(deps: Dependencias) {
     try {
       remota = nota.spedy_id
         ? await amb.nfse.consultar(chave, String(nota.spedy_id))
-        : await amb.nfse.buscarPorIntegracao(chave, String(nota.origem_id));
+        : await amb.nfse.buscarPorIntegracao(chave, await integrationIdDaNota(nota));
     } catch (err) {
       if (!(err instanceof ErroProvedor)) throw err;
       log("consulta no emissor falhou", { configId, notaId, motivo: err.motivo, status: err.status });
