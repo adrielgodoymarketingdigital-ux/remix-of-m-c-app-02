@@ -29,6 +29,7 @@ import {
 } from "@/components/recibo/SeletorFormatoPapelDialog";
 import { abrirDestinoImpressaoRecibo, caminhoImpressaoRecibo } from "@/lib/impressao/destinoImpressaoRecibo";
 import { cssCabecalhoRecibo, linhasDadosLoja, montarCabecalhoReciboHtml } from "@/lib/recibo/cabecalhoRecibo";
+import { compactarReciboVendaLegadoA4 } from "@/lib/recibo/medicaoImpressaoA4";
 import { useReciboVendaNovoVisivel } from "@/hooks/useReciboVendaNovoVisivel";
 import { useModeloReciboNovoReaberto } from "@/components/vendas/recibo-novo/useModeloReciboNovo";
 import type { ReciboVendaModelo } from "@/lib/vendas/reciboVendaModelo";
@@ -269,12 +270,7 @@ export function DialogReimpressaoRecibo({
           ? `${venda.dispositivos?.marca} ${venda.dispositivos?.modelo}`
           : (venda?.produtos?.nome || "Produto");
 
-      janelaImpressao.document.write(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Recibo de Venda - ${titulo}</title>
-  <style>
+      const cssImpressao = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     @page { size: A4 portrait; margin: 10mm; }
     body {
@@ -384,10 +380,22 @@ export function DialogReimpressaoRecibo({
     }
     /* Sobrescreve @page e body para térmica (deve vir por último) */
     ${cssTermico}
-  </style>${scriptAlturaTermica(paper)}
+`;
+      // A4: compacta para caber numa folha ou junta o fim (termo/total) com as assinaturas
+      // (lib/recibo/compactacaoReciboVendaLegadoA4). Medição síncrona; cabe = CSS e HTML de sempre.
+      const impressao = formato === 'a4'
+        ? compactarReciboVendaLegadoA4("vendas", { css: cssImpressao, body: conteudo })
+        : { css: cssImpressao, body: conteudo };
+
+      janelaImpressao.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Recibo de Venda - ${titulo}</title>
+  <style>${impressao.css}  </style>${scriptAlturaTermica(paper)}
 </head>
 <body>
-  ${conteudo}
+  ${impressao.body}
   <script>
     window.onload = function() {
       setTimeout(function() {
@@ -481,7 +489,7 @@ export function DialogReimpressaoRecibo({
             const v = item.venda;
             const valorUnitarioItem = Number(v.total) / (v.quantidade || 1);
             return (
-              <div className="recibo-section" key={v.id}>
+              <div className="recibo-section recibo-item-vendido" key={v.id}>
                 <h3>
                   {itensCompletos.length > 1 ? `Produto Vendido (${idx + 1}/${itensCompletos.length})` : "Produto Vendido"}
                 </h3>
@@ -562,7 +570,7 @@ export function DialogReimpressaoRecibo({
           })}
 
           {showGarantia && itensCompletos.some(item => item.venda.tipo === "dispositivo") && (
-            <div className="recibo-section">
+            <div className="recibo-section recibo-termo">
               <h3>Termos de Garantia e Direitos do Consumidor</h3>
               <div className="termos-garantia">
                 {TERMOS_GARANTIA_CDC(
@@ -593,7 +601,7 @@ export function DialogReimpressaoRecibo({
           {showValor && blocoTroca && <BlocoTrocaRecibo bloco={blocoTroca} />}
 
           {showAssinaturas && (
-            <>
+            <div className="recibo-assinaturas">
               <div style={{ marginTop: "40px", textAlign: "center" }}>
                 <p>_________________________________________</p>
                 <p>Assinatura do Vendedor</p>
@@ -602,7 +610,7 @@ export function DialogReimpressaoRecibo({
                 <p>_________________________________________</p>
                 <p>Assinatura do Comprador</p>
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>

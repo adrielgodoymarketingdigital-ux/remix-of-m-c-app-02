@@ -30,6 +30,7 @@ import {
   MODELOS_PADRAO_GARANTIA,
 } from "@/components/dispositivos/DialogConfiguracaoTermoGarantiaDispositivo";
 import { cssCabecalhoRecibo, linhasDadosLoja, montarCabecalhoReciboHtml } from "@/lib/recibo/cabecalhoRecibo";
+import { compactarReciboVendaLegadoA4 } from "@/lib/recibo/medicaoImpressaoA4";
 import { useReciboVendaNovoVisivel } from "@/hooks/useReciboVendaNovoVisivel";
 import { useModeloReciboNovoPDV } from "@/components/vendas/recibo-novo/useModeloReciboNovo";
 import type { ReciboVendaModelo } from "@/lib/vendas/reciboVendaModelo";
@@ -224,13 +225,7 @@ export function DialogReciboPDV({
       // para A4 retorna string vazia e o @page abaixo fica como A4.
       const cssTermico = getThermalPrintCSS(paper);
 
-      janelaImpressao.document.write(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <link rel="icon" type="image/png" href="/pwa-192x192.png">
-  <title>Recibo de Venda - PDV</title>
-  <style>
+      const cssImpressao = `
     /* --- Reset e base --- */
     * { box-sizing: border-box; margin: 0; padding: 0; }
     /* @page padrão A4 — sobrescrito pelo cssTermico quando for térmica */
@@ -376,10 +371,23 @@ export function DialogReciboPDV({
     }
     /* Sobrescreve @page e body para térmica (deve vir por último) */
     ${cssTermico}
-  </style>${scriptAlturaTermica(paper)}
+`;
+      // A4: compacta para caber numa folha ou junta o fim (termo/total) com as assinaturas
+      // (lib/recibo/compactacaoReciboVendaLegadoA4). Medição síncrona; cabe = CSS e HTML de sempre.
+      const impressao = formato === 'a4'
+        ? compactarReciboVendaLegadoA4("pdv", { css: cssImpressao, body: conteudo })
+        : { css: cssImpressao, body: conteudo };
+
+      janelaImpressao.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" type="image/png" href="/pwa-192x192.png">
+  <title>Recibo de Venda - PDV</title>
+  <style>${impressao.css}  </style>${scriptAlturaTermica(paper)}
 </head>
 <body>
-  ${conteudo}
+  ${impressao.body}
   <script>
     (function() {
       var printed = false;
@@ -655,7 +663,7 @@ export function DialogReciboPDV({
           ))}
 
           {showAssinaturas && (
-            <>
+            <div className="recibo-assinaturas">
               <div className="assinatura-section" style={{ marginTop: '40px', textAlign: 'center' }}>
                 <p>_________________________________________</p>
                 <p>Assinatura do Vendedor</p>
@@ -665,7 +673,7 @@ export function DialogReciboPDV({
                 <p>_________________________________________</p>
                 <p>Assinatura do Comprador</p>
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>
