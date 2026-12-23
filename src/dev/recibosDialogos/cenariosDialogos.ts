@@ -171,6 +171,52 @@ const itemIphone = (preco: number, extra: Partial<DadosReciboPDV["itens"][number
 
 const pix = { formaPagamento: "pix", nomeFormaPagamento: "PIX" } as const;
 
+/** Checklist de entrada de um iPhone (14 itens, como o "Estado do Aparelho na Venda" do vídeo). */
+const CHECKLIST_IPHONE = {
+  entrada: {
+    tela: true, alto_falante: true, microfone: true, camera_frontal: true, camera_traseira: true, flash: true, botoes: true,
+    face_id: true, bateria: true, wifi: true, bluetooth: true, chip: true, conectores: true, touch: false,
+  },
+};
+const IPHONE_CHECKLIST = { ...IPHONE, checklist: CHECKLIST_IPHONE };
+/** Acessórios da venda com vários itens (carregador, película, capinha, ...). */
+const ACESSORIOS = [
+  { id: "prod-carregador", nome: "Carregador USB-C 20W", sku: "CAR-20W", preco: 120 },
+  { id: "prod-pelicula", nome: "Película 3D iPhone 15", sku: "PEL-3D-15", preco: 60 },
+  { id: "prod-capinha", nome: "Capinha Silicone iPhone 15", sku: "CAP-SIL-15", preco: 80 },
+  { id: "prod-fone", nome: "Fone Bluetooth TWS", sku: "FONE-TWS", preco: 150 },
+  { id: "prod-cabo", nome: "Cabo USB-C para Lightning 1m", sku: "CABO-UCL", preco: 50 },
+  { id: "prod-suporte", nome: "Suporte Veicular Magnético", sku: "SUP-MAG", preco: 70 },
+  { id: "prod-powerbank", nome: "Power Bank 10.000 mAh", sku: "PB-10K", preco: 160 },
+  { id: "prod-lente", nome: "Película de Lente da Câmera", sku: "PEL-LENTE", preco: 40 },
+  { id: "prod-carteira", nome: "Capa Carteira Couro", sku: "CAP-CART", preco: 90 },
+];
+
+/** Venda de iPhone (com checklist) + `n - 1` acessórios, com ou sem troca. */
+function vendaVariosItens(id: string, n: number, comTroca: boolean, comChecklist = true): Montagem {
+  const acess = ACESSORIOS.slice(0, n - 1);
+  const subtotal = 4900 + acess.reduce((a, p) => a + p.preco, 0);
+  return {
+    id,
+    titulo: `iPhone + ${n - 1} acessório(s)${comTroca ? " com troca" : ""}${comChecklist ? "" : " sem checklist"}`,
+    linhas: [
+      { total: 4900, ...(comTroca ? { valor_troca: 2000 } : {}) },
+      ...acess.map((p) => ({ tipo: "produto", dispositivo_id: null, produto_id: p.id, imei_dispositivo: null, tempo_garantia: null, total: p.preco })),
+    ],
+    dispositivos: [comChecklist ? IPHONE_CHECKLIST : IPHONE],
+    produtos: acess.map((p) => ({ id: p.id, nome: p.nome, sku: p.sku, fotos: [] })),
+    troca: comTroca ? { valor_entrada: 2000 } : null,
+    pdv: {
+      itens: [
+        itemIphone(4900),
+        ...acess.map((p) => ({ id: p.id, tipo: "produto" as const, nome: p.nome, preco: p.preco, custo: 0, quantidade: 1, estoque: 5, produto_id: p.id })),
+      ],
+      subtotal, descontoManual: 0, descontoCupom: 0, total: comTroca ? subtotal - 2000 : subtotal, ...pix,
+      ...(comTroca ? { troca: { aparelho: { marca: "Apple", modelo: "iPhone 13 Pro Max", capacidadeGb: 256, cor: "Grafite", imei: "350000000000013" }, valorEntrada: 2000, cancelada: false, valorDevolvido: 0, formaDevolucao: null } } : {}),
+    },
+  };
+}
+
 export const CENARIOS_DIALOGOS: CenarioDialogo[] = [
   montar({
     id: "simples",
@@ -249,4 +295,13 @@ export const CENARIOS_DIALOGOS: CenarioDialogo[] = [
     dispositivos: [{ ...IPHONE, fotos: [IMAGEM_QUEBRADA] }],
     pdv: { itens: [itemIphone(4900)], subtotal: 4900, descontoManual: 0, descontoCupom: 0, total: 4900, ...pix },
   }),
+  // Vendas com vários itens (recibo A4 em uma folha): iPhone com checklist + acessórios.
+  montar(vendaVariosItens("itens-1", 1, false)),
+  montar(vendaVariosItens("itens-2", 2, false)),
+  montar(vendaVariosItens("itens-4", 4, false)),
+  montar(vendaVariosItens("itens-4-troca", 4, true)),
+  montar(vendaVariosItens("itens-4-sem-checklist", 4, false, false)),
+  montar(vendaVariosItens("itens-6-troca", 6, true)),
+  montar(vendaVariosItens("itens-10", 10, false)),
+  montar(vendaVariosItens("itens-10-troca", 10, true)),
 ];
