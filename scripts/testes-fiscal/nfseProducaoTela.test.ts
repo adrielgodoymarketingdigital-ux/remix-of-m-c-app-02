@@ -72,7 +72,7 @@ Deno.test("textos: produção com os textos pedidos; homologação idêntica à 
   assertEquals(os.confirmarTituloReal, "Emitir NFS-e REAL?");
   assertEquals(
     os.confirmarTextoReal,
-    "Esta nota é REAL, tem valor fiscal e será enviada à prefeitura e à Receita. Não há cancelamento por aqui.",
+    "Esta nota é REAL, tem valor fiscal e será enviada à prefeitura e à Receita. Se precisar cancelar, use o botão Cancelar NFS-e nesta mesma caixa, dentro do prazo do município; confirme com seu contador.",
   );
   assertEquals(os.checkboxReal, "Entendo que é uma nota fiscal real");
   // Homologação: exatamente os textos que já estavam na tela.

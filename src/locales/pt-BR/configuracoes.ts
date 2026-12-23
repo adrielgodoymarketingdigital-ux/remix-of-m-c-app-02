@@ -687,7 +687,7 @@ const configuracoes = {
       // Produção controlada (fiscal_config.ambiente = 'producao')
       tituloReal: "NFS-e REAL",
       confirmarTituloReal: "Emitir NFS-e REAL?",
-      confirmarTextoReal: "Esta nota é REAL, tem valor fiscal e será enviada à prefeitura e à Receita. Não há cancelamento por aqui.",
+      confirmarTextoReal: "Esta nota é REAL, tem valor fiscal e será enviada à prefeitura e à Receita. Se precisar cancelar, use o botão Cancelar NFS-e nesta mesma caixa, dentro do prazo do município; confirme com seu contador.",
       checkboxReal: "Entendo que é uma nota fiscal real",
       confirmarReal: "Emitir nota fiscal real",
       resumoOs: "OS",
@@ -729,6 +729,7 @@ const configuracoes = {
         confirmar: "Cancelar NFS-e",
         cancelando: "Cancelando...",
         aguardando: "Cancelamento solicitado, aguardando o emissor.",
+        semResposta: "O emissor ainda não confirmou. Fale com o suporte ou seu contador.",
         cancelada: "NFS-e cancelada em {{data}}",
         canceladaSemData: "NFS-e cancelada",
         motivoNota: "Motivo: {{motivo}}",

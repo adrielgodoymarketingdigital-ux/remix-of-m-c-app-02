@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   acoesNfse,
   type AmbienteNfse,
+  cancelamentoSemResposta,
   dataCancelamentoNfse,
   estadoCancelamentoNfse,
   type NotaNfseOS,
@@ -65,6 +66,8 @@ export interface PainelNfseOSProps {
   /** Abre o diálogo "Cancelar NFS-e". Sem ele o botão não aparece. Só nota autorizada sem pedido em andamento. */
   onCancelar?: () => void;
   cancelando?: boolean;
+  /** Instante atual em ms (só os testes trocam); decide o aviso de 24 horas sem confirmação. */
+  agora?: number;
 }
 
 export interface ResumoNotaReal {
@@ -122,7 +125,14 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
           data-testid="nfse-os-cancelamento-aguardando"
         >
           <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t("nfse.os.cancelamento.aguardando")}</span>
+          <span>
+            {t("nfse.os.cancelamento.aguardando")}
+            {cancelamentoSemResposta(p.nota, p.agora ?? Date.now()) && (
+              <span className="block font-medium" data-testid="nfse-os-cancelamento-sem-resposta">
+                {t("nfse.os.cancelamento.semResposta")}
+              </span>
+            )}
+          </span>
         </p>
       )}
       {cancelamento === "cancelada" && (

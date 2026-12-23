@@ -13,6 +13,8 @@ import configuracoesEs from "@/locales/es/configuracoes";
 import { PainelNfseOS, type PainelNfseOSProps } from "@/components/fiscal/PainelNfseOS";
 import { DialogCancelarNfse } from "@/components/fiscal/DialogCancelarNfse";
 import {
+  acoesNfse,
+  cancelamentoSemResposta,
   corpoCancelamentoNfse,
   dataCancelamentoNfse,
   estadoCancelamentoNfse,
@@ -221,4 +223,56 @@ test("regras: limites 15..255, sem quebra de linha; estado do cancelamento; corp
   assert.deepEqual(corpoCancelamentoNfse("n1", `  ${MOTIVO} `), { nota_id: "n1", motivo: MOTIVO, confirmarCancelamento: true });
   assert.equal(dataCancelamentoNfse(null), null);
   assert.equal(dataCancelamentoNfse("2026-12-22T15:00:00.000Z"), "22/12/2026");
+});
+
+// ---------------------------------------------------------------------------
+// Reemissão depois de cancelar e pedido sem resposta
+// ---------------------------------------------------------------------------
+
+test("depois de cancelada: 'Emitir NFS-e' volta e a nota cancelada fica visível acima, como histórico", () => {
+  painel({ nota: { ...AUTORIZADA, status: "cancelada", motivo_cancelamento: MOTIVO, cancelada_em: "2026-12-17T13:00:00.000Z" } });
+  const emitir = screen.getByText("Emitir NFS-e");
+  const cancelada = screen.getByTestId("nfse-os-cancelada");
+  assert.ok(emitir);
+  // A caixa da cancelada vem antes do botão no documento.
+  assert.ok(cancelada.compareDocumentPosition(emitir) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(screen.queryByText("Tentar de novo"), null);
+  assert.equal(botaoCancelar(), null);
+  assert.deepEqual(acoesNfse({ ...AUTORIZADA, status: "cancelada" }).emitir, true);
+});
+
+test("diálogo de emissão REAL: texto novo sobre cancelar (pt-BR e es), sem 'Não há cancelamento por aqui'", async () => {
+  painel({ nota: null, ambiente: "producao", confirmando: true });
+  assert.ok(screen.getByText(/Se precisar cancelar, use o botão Cancelar NFS-e nesta mesma caixa, dentro do prazo do município; confirme com seu contador\./));
+  assert.equal(screen.queryByText(/Não há cancelamento por aqui/), null);
+  cleanup();
+  await i18n.changeLanguage("es");
+  painel({ nota: null, ambiente: "producao", confirmando: true });
+  assert.ok(screen.getByText(/Si necesitas cancelarla, usa el botón Cancelar NFS-e/));
+  assert.equal(screen.queryByText(/No hay cancelación por aquí/), null);
+});
+
+test("aguardando há mais de 24 horas: aviso para falar com suporte/contador; antes disso, não", () => {
+  const pedido = "2026-12-20T12:00:00.000Z";
+  const nota = { ...AUTORIZADA, motivo_cancelamento: MOTIVO, cancelamento_solicitado_em: pedido };
+  const c = painel({ nota, agora: Date.parse("2026-12-21T12:00:01.000Z") });
+  assert.match(screen.getByTestId("nfse-os-cancelamento-sem-resposta").textContent ?? "", /O emissor ainda não confirmou\. Fale com o suporte ou seu contador\./);
+  // Só texto: nenhum pedido novo, nenhum botão de cancelar.
+  assert.equal(botaoCancelar(), null);
+  assert.equal(c.cancelar, 0);
+  cleanup();
+  painel({ nota, agora: Date.parse("2026-12-21T11:59:59.000Z") });
+  assert.ok(screen.getByTestId("nfse-os-cancelamento-aguardando"));
+  assert.equal(screen.queryByTestId("nfse-os-cancelamento-sem-resposta"), null);
+});
+
+test("regras: cancelamentoSemResposta só para 'aguardando' com hora do pedido e mais de 24 horas", () => {
+  const agora = Date.parse("2026-12-23T12:00:00.000Z");
+  const base = { ...AUTORIZADA, motivo_cancelamento: MOTIVO };
+  assert.equal(cancelamentoSemResposta({ ...base, cancelamento_solicitado_em: "2026-12-22T11:00:00.000Z" }, agora), true);
+  assert.equal(cancelamentoSemResposta({ ...base, cancelamento_solicitado_em: "2026-12-22T13:00:00.000Z" }, agora), false);
+  assert.equal(cancelamentoSemResposta({ ...base, cancelamento_solicitado_em: null }, agora), false);
+  assert.equal(cancelamentoSemResposta({ ...AUTORIZADA, cancelamento_solicitado_em: "2026-12-01T00:00:00.000Z" }, agora), false);
+  assert.equal(cancelamentoSemResposta({ ...base, status: "cancelada", cancelamento_solicitado_em: "2026-12-01T00:00:00.000Z" }, agora), false);
+  assert.equal(cancelamentoSemResposta(null, agora), false);
 });

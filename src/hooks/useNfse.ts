@@ -31,7 +31,9 @@ export function useInfoNfse() {
   });
 }
 
-const COLUNAS = "id,status,tentativa,numero,motivo_erro,incerto,xml_url,pdf_url,created_at,motivo_cancelamento,cancelada_em";
+// De retorno (jsonb) só a hora do pedido de cancelamento; o resto não vem ao navegador.
+// `string` (não literal): o parser de tipos do supabase-js estoura (TS2589) com o "->>"; o tipo vem de NotaNfseOS.
+const COLUNAS: string = "id,status,tentativa,numero,motivo_erro,incerto,xml_url,pdf_url,created_at,motivo_cancelamento,cancelada_em,cancelamento_solicitado_em:retorno->>cancelamento_solicitado_em";
 
 /**
  * NFS-e da OS: a nota mais recente (RLS de notas_fiscais), emitir e atualizar
@@ -55,7 +57,7 @@ export function useNfseOS(ordemId: string | null | undefined, habilitado: boolea
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return (data as NotaNfseOS | null) ?? null;
+      return (data as unknown as NotaNfseOS | null) ?? null;
     },
   });
 

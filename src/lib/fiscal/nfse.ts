@@ -172,14 +172,19 @@ export interface NotaNfseOS {
   motivo_cancelamento?: string | null;
   /** Quando o emissor confirmou o cancelamento. */
   cancelada_em?: string | null;
+  /** Hora do pedido de cancelamento (retorno->>cancelamento_solicitado_em). */
+  cancelamento_solicitado_em?: string | null;
 }
 
-/** O que a tela da OS oferece para a nota mais recente (ou nenhuma). */
+/**
+ * O que a tela da OS oferece para a nota mais recente (ou nenhuma). Cancelada:
+ * "Emitir NFS-e" volta (o servidor cria nova tentativa com integrationId novo).
+ */
 export function acoesNfse(nota: NotaNfseOS | null): { emitir: boolean; atualizar: boolean; tentarDeNovo: boolean; baixar: boolean } {
   if (!nota) return { emitir: true, atualizar: false, tentarDeNovo: false, baixar: false };
   const arquivos = !!nota.xml_url && !!nota.pdf_url;
   return {
-    emitir: false,
+    emitir: nota.status === "cancelada",
     atualizar: nota.status === "processando" || (nota.status === "autorizada" && !arquivos),
     tentarDeNovo: nota.status === "rejeitada" || nota.status === "erro",
     baixar: nota.status === "autorizada" && (!!nota.xml_url || !!nota.pdf_url),
@@ -231,6 +236,19 @@ export function estadoCancelamentoNfse(nota: NotaNfseOS | null): EstadoCancelame
   if (nota.status === "cancelada") return "cancelada";
   if (nota.status !== "autorizada") return null;
   return nota.motivo_cancelamento ? "aguardando" : "pode_cancelar";
+}
+
+/** Depois disso sem confirmação do emissor, a caixa sugere falar com o suporte ou o contador. */
+export const PRAZO_CANCELAMENTO_SEM_RESPOSTA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Pedido de cancelamento "aguardando" há mais de 24 horas. Só informa: nenhum
+ * pedido novo é feito automaticamente. Sem hora do pedido (linhas antigas): false.
+ */
+export function cancelamentoSemResposta(nota: NotaNfseOS | null, agoraMs: number): boolean {
+  if (estadoCancelamentoNfse(nota) !== "aguardando") return false;
+  const t = Date.parse(String(nota?.cancelamento_solicitado_em ?? ""));
+  return Number.isFinite(t) && agoraMs - t > PRAZO_CANCELAMENTO_SEM_RESPOSTA_MS;
 }
 
 /** dd/mm/aaaa no calendário de Brasília (cancelada_em é timestamptz). */

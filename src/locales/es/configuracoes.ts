@@ -676,7 +676,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
       // Producción controlada (fiscal_config.ambiente = 'producao')
       tituloReal: "NFS-e REAL",
       confirmarTituloReal: "¿Emitir NFS-e REAL?",
-      confirmarTextoReal: "Esta factura es REAL, tiene valor fiscal y será enviada a la alcaldía y a la Receita Federal. No hay cancelación por aquí.",
+      confirmarTextoReal: "Esta factura es REAL, tiene valor fiscal y será enviada a la alcaldía y a la Receita Federal. Si necesitas cancelarla, usa el botón Cancelar NFS-e en esta misma caja, dentro del plazo del municipio; confírmalo con tu contador.",
       checkboxReal: "Entiendo que es una factura fiscal real",
       confirmarReal: "Emitir factura fiscal real",
       resumoOs: "OS",
@@ -717,6 +717,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
         confirmar: "Cancelar NFS-e",
         cancelando: "Cancelando...",
         aguardando: "Cancelación solicitada, esperando al emisor.",
+        semResposta: "El emisor aún no confirmó. Habla con soporte o con tu contador.",
         cancelada: "NFS-e cancelada el {{data}}",
         canceladaSemData: "NFS-e cancelada",
         motivoNota: "Motivo: {{motivo}}",

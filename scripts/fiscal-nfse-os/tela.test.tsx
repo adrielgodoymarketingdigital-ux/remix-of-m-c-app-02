@@ -193,7 +193,8 @@ test("Regras do navegador: checklist, conexão e ações", () => {
   assert.equal(fiscalConectado({ spedy_company_id: "e", ambiente: "producao" }), false);
   assert.equal(fiscalConectado(null), false);
   assert.deepEqual(acoesNfse({ ...NOTA, status: "erro" }), { emitir: false, atualizar: false, tentarDeNovo: true, baixar: false });
-  assert.deepEqual(acoesNfse({ ...NOTA, status: "cancelada" }), { emitir: false, atualizar: false, tentarDeNovo: false, baixar: false });
+  // Cancelada: "Emitir NFS-e" volta (reemissão com nova tentativa no servidor).
+  assert.deepEqual(acoesNfse({ ...NOTA, status: "cancelada" }), { emitir: true, atualizar: false, tentarDeNovo: false, baixar: false });
 });
 
 // ---------------------------------------------------------------------------
