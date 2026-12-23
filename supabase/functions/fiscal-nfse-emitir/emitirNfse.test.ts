@@ -547,6 +547,43 @@ Deno.test("tomador: antes de 01/01/2027 nada muda (sem documento emite sem recei
   assertEquals((await emitir(semCliente.handler)).status, 200);
 });
 
+Deno.test("tomador: antes de 01/01/2027 documento inválido não vai ao emissor (nota sai sem tomador, como sem documento)", async () => {
+  for (const [nome, cli, docs] of [
+    ["CPF com dígito errado", { cpf: "123.456.789-00" }, ["123.456.789-00", "12345678900"]],
+    ["CPF repetido", { cpf: "222.222.222-22" }, ["222.222.222-22", "22222222222"]],
+    ["CNPJ com dígito errado", { cpf: null, cnpj: "11.222.333/0001-00" }, ["11.222.333/0001-00", "11222333000100"]],
+  ] as [string, Linha, string[]][]) {
+    const { handler, p, tabelas, logs } = await montar(
+      { config: { nfse_atividade_simples: "servicesAnnexIII" }, clientes: [clienteCpf(cli)] },
+      {},
+      dia("2026-12-31"),
+    );
+    assertEquals((await emitir(handler)).status, 200, nome);
+    assertEquals("receiver" in corpoEnviado(p), false, nome);
+    assertEquals((tabelas.notas_fiscais[0].payload_enviado as Linha).receiver, null, nome);
+    const tudo = JSON.stringify([tabelas.notas_fiscais, tabelas.notas_fiscais_eventos]) + logs.join("\n");
+    for (const doc of docs) {
+      assert(!tudo.includes(doc), `${nome}: vazou ${doc}`);
+    }
+    semDadosPessoais(tabelas, logs);
+  }
+});
+
+Deno.test("tomador: 422 de 2027 traz a mensagem pedida, sem documento nem nome no corpo", async () => {
+  const { handler, p, tabelas } = await montar(
+    { config: { nfse_atividade_simples: "servicesAnnexIII" }, clientes: [clienteCpf({ cpf: "123.456.789-00" })] },
+    {},
+    dia("2027-01-01"),
+  );
+  const r = await emitir(handler);
+  const texto = await r.text();
+  assertEquals(r.status, 422);
+  assertEquals(JSON.parse(texto).error,
+    "A partir de 01/01/2027 a NFS-e exige CPF ou CNPJ do cliente. Cadastre o documento do cliente e tente de novo.");
+  for (const proibido of ["123.456.789-00", "12345678900", "Cliente Teste"]) assert(!texto.includes(proibido), proibido);
+  assertEquals([p.chamadas.length, tabelas.notas_fiscais.length], [0, 0]);
+});
+
 Deno.test("tomador: a partir de 01/01/2027 sem tomador válido bloqueia ANTES do emissor; evento sem dados pessoais", async () => {
   const casos: [string, Linha[], Linha?][] = [
     ["sem documento", [clienteCpf({ cpf: null, cnpj: null })]],

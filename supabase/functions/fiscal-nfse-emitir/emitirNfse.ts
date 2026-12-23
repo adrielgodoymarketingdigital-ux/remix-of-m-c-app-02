@@ -10,7 +10,9 @@
 //   4. OS do próprio usuário, não apagada, da matriz (empresa_id null ou = id da matriz ativa do dono)
 //   5. mão de obra > 0 (só serviço; peça fica fora) e descrição não vazia
 //   6. a partir de 01/01/2027 (Brasília), sem tomador válido (nome + CPF/CNPJ) -> 422
-//      tomador_obrigatorio; depois, ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
+//      tomador_obrigatorio (sem gravar linha nem chamar o emissor). Antes disso, documento
+//      inválido (dígito verificador errado) não vai ao emissor: a nota sai sem tomador.
+//      Depois, ISS possivelmente retido (tomador CNPJ do mesmo município, ou município desconhecido)
 //   7. settings da empresa no emissor (lidas com a chave TITULAR; a nota usa a da empresa): ambiente = development
 //      (homologação) ou production (produção), conforme o passo 2, e método = annfs (Emissor Nacional);
 //      senão bloqueia (login de prefeitura não suportado)

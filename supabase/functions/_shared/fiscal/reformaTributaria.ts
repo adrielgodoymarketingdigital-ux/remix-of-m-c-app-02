@@ -44,7 +44,8 @@ export const APURACAO_IBS_CBS_NOVA_EMPRESA = "simplesNacional";
 
 export const MSG_REFORMA = {
   atividadeSimples: "Configure a atividade do Simples Nacional da sua loja",
-  tomadorObrigatorio: "Cadastre o CPF ou CNPJ do cliente para emitir a NFS-e",
+  tomadorObrigatorio:
+    "A partir de 01/01/2027 a NFS-e exige CPF ou CNPJ do cliente. Cadastre o documento do cliente e tente de novo.",
 } as const;
 
 export const atividadeSimplesValida = (v: unknown): v is AtividadeSimplesNfse =>
@@ -104,6 +105,17 @@ export function cnpjValido(v: unknown): boolean {
   return dv(12) === Number(d[12]) && dv(13) === Number(d[13]);
 }
 
+/** CPF (11 dígitos) ou CNPJ (14) com dígitos verificadores certos. Aceita máscara. */
+export function documentoTomadorValido(v: unknown): boolean {
+  const d = soDigitos(v);
+  if (d.length === 11) return cpfValido(d);
+  if (d.length === 14) return cnpjValido(d);
+  return false;
+}
+
+/** A partir de 01/01/2027 (inclusive; dia de Brasília) a NFS-e exige o tomador. */
+export const tomadorObrigatorio = (dataEmissao: string): boolean => apartirDe(dataEmissao, DATA_CORTE_TOMADOR_OBRIGATORIO);
+
 /**
  * Tomador válido para 2027: nome preenchido e documento com dígitos verificadores
  * corretos (CPF com 11 dígitos ou CNPJ com 14). Recebe o resultado de
@@ -116,5 +128,5 @@ export function tomadorValido(t: { nome: string; documento: string; tipo: "cpf" 
 
 /** A partir de 01/01/2027, sem tomador válido a emissão é bloqueada. Antes disso, nunca. */
 export function tomadorFaltando(t: { nome: string; documento: string; tipo: "cpf" | "cnpj" } | null, hoje: string): boolean {
-  return apartirDe(hoje, DATA_CORTE_TOMADOR_OBRIGATORIO) && !tomadorValido(t);
+  return tomadorObrigatorio(hoje) && !tomadorValido(t);
 }

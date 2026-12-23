@@ -2,6 +2,7 @@
 // quando bloquear por ISS retido, pré-requisitos e tradução do motivo de
 // rejeição. Sem rede nem banco (testadas em nfseRegras.test.ts).
 import { codigoTributacaoNacionalValido } from "./nfse.ts";
+import { documentoTomadorValido } from "./reformaTributaria.ts";
 
 // ---------------------------------------------------------------------------
 // Mão de obra da OS
@@ -95,19 +96,20 @@ export interface ClienteOS {
 
 const digitos = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
 
-/** Tomador com nome e CPF/CNPJ do cadastro; null quando não há documento válido em tamanho. */
+/** Tomador com nome e CPF/CNPJ do cadastro; null sem nome ou sem documento válido (dígitos verificadores). */
 export function tomadorDoCliente(c: ClienteOS | null): { nome: string; documento: string; tipo: "cpf" | "cnpj" } | null {
   if (!c) return null;
   const nome = String(c.nome ?? "").trim();
+  if (!nome) return null;
   const cnpj = digitos(c.cnpj);
   const cpf = digitos(c.cpf);
-  let documento = "";
-  let tipo: "cpf" | "cnpj" = "cpf";
-  if (cnpj.length === 14) [documento, tipo] = [cnpj, "cnpj"];
-  else if (cpf.length === 11) [documento, tipo] = [cpf, "cpf"];
-  else if (cpf.length === 14) [documento, tipo] = [cpf, "cnpj"]; // CNPJ digitado no campo CPF
-  if (!documento || !nome) return null;
-  return { nome: nome.slice(0, 115), documento, tipo };
+  // Ordem de preferência; só vale documento com dígitos verificadores certos
+  // (inválido não vai ao emissor: antes de 2027 a nota sai sem tomador).
+  const candidatos: [string, "cpf" | "cnpj"][] = [[cnpj, "cnpj"], [cpf, cpf.length === 14 ? "cnpj" : "cpf"]];
+  for (const [documento, tipo] of candidatos) {
+    if (documentoTomadorValido(documento)) return { nome: nome.slice(0, 115), documento, tipo };
+  }
+  return null;
 }
 
 const normalizado = (v: unknown) =>

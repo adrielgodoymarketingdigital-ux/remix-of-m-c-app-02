@@ -13,7 +13,10 @@ import {
   DATA_CORTE_ATIVIDADE_SIMPLES,
   DATA_CORTE_TOMADOR_OBRIGATORIO,
   decidirAtividadeSimples,
+  documentoTomadorValido,
+  MSG_REFORMA,
   tomadorFaltando,
+  tomadorObrigatorio,
   tomadorValido,
 } from "./reformaTributaria.ts";
 
@@ -81,6 +84,47 @@ Deno.test("tomador obrigatório só a partir de 01/01/2027; válido = nome + doc
     assertEquals(tomadorFaltando(t, "2027-01-01"), true);
   }
   assertEquals(tomadorFaltando(ok, "2027-01-01"), false);
+});
+
+Deno.test("tomadorObrigatorio: 31/12/2026 não, 01/01/2027 sim (constante de corte, data ilegível bloqueia)", () => {
+  assertEquals(tomadorObrigatorio("2026-12-31"), false);
+  assertEquals(tomadorObrigatorio("2026-12-23"), false);
+  assertEquals(tomadorObrigatorio(DATA_CORTE_TOMADOR_OBRIGATORIO), true);
+  assertEquals(tomadorObrigatorio("2027-01-01"), true);
+  assertEquals(tomadorObrigatorio("2027-06-30"), true);
+  assertEquals(tomadorObrigatorio(""), true);
+});
+
+Deno.test("documentoTomadorValido: CPF e CNPJ com e sem máscara; DV errado, repetidos e tamanho errado recusados", () => {
+  for (const v of ["123.456.789-09", "12345678909", "529.982.247-25", " 529 982 247 25 ", "11.222.333/0001-81", "11222333000181"]) {
+    assert(documentoTomadorValido(v), v);
+  }
+  const invalidos = [
+    "123.456.789-00", "123.456.789-19", // DV errado
+    "000.000.000-00", "111.111.111-11", "99999999999", // CPF repetido
+    "11.222.333/0001-80", "11.222.333/0001-91", // DV errado
+    "00.000.000/0000-00", "11111111111111", // CNPJ repetido
+    "1234567890", "123456789012", "1122233300018", "112223330001811", // tamanho
+    "", "abc", null, undefined, 12345678909,
+  ];
+  for (const v of invalidos) assertEquals(documentoTomadorValido(v), false, String(v));
+});
+
+Deno.test("tomadorDoCliente: só documento válido vai ao emissor; prefere o válido quando há dois", () => {
+  assertEquals(tomadorDoCliente({ nome: "Fulano", cpf: "123.456.789-00" }), null);
+  assertEquals(tomadorDoCliente({ nome: "Fulano", cnpj: "11.222.333/0001-80" }), null);
+  // CNPJ inválido + CPF válido: vai o CPF (antes ia o CNPJ inválido e a Spedy recusava).
+  assertEquals(tomadorDoCliente({ nome: "Fulano", cnpj: "11.222.333/0001-80", cpf: "123.456.789-09" }),
+    { nome: "Fulano", documento: "12345678909", tipo: "cpf" });
+  // Os dois válidos: CNPJ primeiro (como antes).
+  assertEquals(tomadorDoCliente({ nome: "Loja", cnpj: "11222333000181", cpf: "12345678909" })?.tipo, "cnpj");
+});
+
+Deno.test("mensagem do bloqueio de 2027", () => {
+  assertEquals(
+    MSG_REFORMA.tomadorObrigatorio,
+    "A partir de 01/01/2027 a NFS-e exige CPF ou CNPJ do cliente. Cadastre o documento do cliente e tente de novo.",
+  );
 });
 
 Deno.test("montarCorpoNfse: simplesNacionalActivity na raiz só quando informada", () => {
