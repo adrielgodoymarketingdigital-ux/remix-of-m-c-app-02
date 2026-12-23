@@ -70,40 +70,61 @@ export interface ClienteTomador {
   cnpj?: string | null;
 }
 
+/** CPF (11 dígitos) ou CNPJ (14) com dígitos verificadores certos. Aceita máscara (mesma regra do servidor). */
+export function documentoTomadorValido(v: unknown): boolean {
+  const d = soDigitos(v);
+  if (d.length === 11) return cpfValido(d);
+  if (d.length === 14) return cnpjValido(d);
+  return false;
+}
+
+/** A partir de 01/01/2027 (inclusive; dia de Brasília) a NFS-e exige o tomador. */
+export const tomadorObrigatorio = (dataEmissao: string): boolean => apartirDe(dataEmissao, DATA_CORTE_TOMADOR_OBRIGATORIO);
+
 /**
  * Mesma escolha de documento do servidor (nfseRegras.ts › tomadorDoCliente):
- * CNPJ com 14 dígitos; senão CPF com 11; senão CNPJ digitado no campo CPF. Válido =
+ * o primeiro VÁLIDO entre CNPJ e CPF (que pode ter um CNPJ digitado). Válido =
  * nome preenchido + dígitos verificadores corretos.
  */
 export function tomadorValidoDoCliente(c: ClienteTomador | null | undefined): boolean {
   if (!c || !String(c.nome ?? "").trim()) return false;
-  const cnpj = soDigitos(c.cnpj);
-  const cpf = soDigitos(c.cpf);
-  if (cnpj.length === 14) return cnpjValido(cnpj);
-  if (cpf.length === 11) return cpfValido(cpf);
-  if (cpf.length === 14) return cnpjValido(cpf);
-  return false;
+  return documentoTomadorValido(c.cnpj) || documentoTomadorValido(c.cpf);
 }
 
-export type AvisoReformaNfse = "atividadeSimples" | "tomadorObrigatorio";
+export type AvisoReformaNfse = "atividadeSimples";
 
 /**
  * Avisos da caixa de NFS-e na OS (chaves de nfse.os.avisos.*), na ordem em que o
  * servidor bloqueia. Só aparecem a partir das datas de corte; antes, lista vazia.
- * `cliente` undefined = ainda carregando (não avisa sobre tomador); null = OS sem cliente.
+ * O tomador tem caixa própria (situacaoTomadorNfse), com o campo do documento.
  */
 export function avisosReformaNfseOS(p: {
   regime: string | null | undefined;
   atividade: string | null | undefined;
-  cliente: ClienteTomador | null | undefined;
   hoje: string;
 }): AvisoReformaNfse[] {
   const avisos: AvisoReformaNfse[] = [];
   if (regimeMeEpp(p.regime) && !atividadeSimplesValida(p.atividade) && apartirDe(p.hoje, DATA_CORTE_ATIVIDADE_SIMPLES)) {
     avisos.push("atividadeSimples");
   }
-  if (p.cliente !== undefined && apartirDe(p.hoje, DATA_CORTE_TOMADOR_OBRIGATORIO) && !tomadorValidoDoCliente(p.cliente)) {
-    avisos.push("tomadorObrigatorio");
-  }
   return avisos;
 }
+
+/**
+ * Tomador da NFS-e na caixa da OS:
+ *   - null: cliente ainda carregando (ou erro): nada aparece, nada trava (o servidor confere);
+ *   - "ok": cliente com nome e CPF/CNPJ válido;
+ *   - "pedir": falta documento válido (ou a OS não tem cliente: semCliente). `bloqueia`
+ *     só a partir de 01/01/2027; antes é só o aviso, Emitir continua liberado.
+ * `cliente` undefined = carregando; null = OS sem cliente cadastrado.
+ */
+export type SituacaoTomadorNfse = { tipo: "ok" } | { tipo: "pedir"; bloqueia: boolean; semCliente: boolean };
+
+export function situacaoTomadorNfse(cliente: ClienteTomador | null | undefined, hoje: string): SituacaoTomadorNfse | null {
+  if (cliente === undefined) return null;
+  if (cliente && tomadorValidoDoCliente(cliente)) return { tipo: "ok" };
+  return { tipo: "pedir", bloqueia: tomadorObrigatorio(hoje), semCliente: cliente === null };
+}
+
+/** "2027-01-01" -> "01/01/2027" (texto dos avisos sai da constante, não de data solta). */
+export const dataCorteTomadorBR = (): string => DATA_CORTE_TOMADOR_OBRIGATORIO.split("-").reverse().join("/");

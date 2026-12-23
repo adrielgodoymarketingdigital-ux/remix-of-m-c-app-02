@@ -223,23 +223,24 @@ test("Seção NFS-e (reforma): checklist do Simples ganha o item da atividade", 
   assert.equal((com.match(/data-ok="true"/g) ?? []).length, 6);
 });
 
-test("Painel da OS (reforma): avisos de atividade e tomador aparecem com Emitir/Tentar de novo", () => {
-  const html = painel({ avisos: ["atividadeSimples", "tomadorObrigatorio"] });
+test("Painel da OS (reforma): aviso de atividade aparece com Emitir/Tentar de novo e não trava o botão", () => {
+  const html = painel({ avisos: ["atividadeSimples"] });
   assert.match(html, /data-testid="nfse-os-aviso-atividadeSimples"/);
   assert.match(html, /Configure a atividade do Simples Nacional da sua loja/);
-  assert.match(html, /data-testid="nfse-os-aviso-tomadorObrigatorio"/);
-  assert.match(html, /Cadastre o CPF ou CNPJ do cliente para emitir a NFS-e/);
-  // O botão continua ligado: quem bloqueia é o servidor (relógio do aparelho pode estar errado).
-  assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>[^<]*<svg[^>]*>.*?Emitir NFS-e/);
-  const rejeitada = painel({ nota: { ...NOTA, status: "rejeitada" }, avisos: ["tomadorObrigatorio"] });
-  assert.match(rejeitada, /nfse-os-aviso-tomadorObrigatorio/);
+  // Aviso de atividade não trava: quem bloqueia é o servidor (relógio do aparelho pode estar errado).
+  assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*data-testid="nfse-os-emitir"/);
+  const rejeitada = painel({ nota: { ...NOTA, status: "rejeitada" }, avisos: ["atividadeSimples"] });
+  assert.match(rejeitada, /nfse-os-aviso-atividadeSimples/);
 });
 
 test("Painel da OS (reforma): sem avisos nada aparece; nota autorizada ou processando não mostra aviso", () => {
   assert.doesNotMatch(painel({}), /nfse-os-aviso-/);
   assert.doesNotMatch(painel({ avisos: [] }), /nfse-os-aviso-/);
-  assert.doesNotMatch(painel({ nota: NOTA, avisos: ["tomadorObrigatorio"] }), /nfse-os-aviso-/);
-  assert.doesNotMatch(painel({ nota: { ...NOTA, status: "autorizada" }, avisos: ["tomadorObrigatorio"] }), /nfse-os-aviso-/);
+  assert.doesNotMatch(painel({ nota: NOTA, avisos: ["atividadeSimples"] }), /nfse-os-aviso-/);
+  assert.doesNotMatch(painel({ nota: { ...NOTA, status: "autorizada" }, avisos: ["atividadeSimples"] }), /nfse-os-aviso-/);
+  // Tomador também só com Emitir/Tentar de novo à vista.
+  const pedir = { tipo: "pedir", bloqueia: true, semCliente: false } as const;
+  assert.doesNotMatch(painel({ nota: { ...NOTA, status: "autorizada" }, tomador: pedir }), /nfse-os-tomador/);
 });
 
 // ---------------------------------------------------------------------------

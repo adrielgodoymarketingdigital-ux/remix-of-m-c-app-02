@@ -689,7 +689,26 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
       resumoCarregando: "Cargando datos de la OS...",
       avisos: {
         atividadeSimples: "Configure la actividad del Simples Nacional de su tienda (pantalla Fiscal) para emitir la NFS-e.",
-        tomadorObrigatorio: "Registre el CPF o CNPJ del cliente para emitir la NFS-e. Desde el 01/01/2027 la nota exige el tomador.",
+      },
+      tomador: {
+        avisoAntes: "A partir del {{data}} la NFS-e exige el CPF o CNPJ del cliente. Pida el documento ahora.",
+        avisoBloqueio: "A partir del {{data}} la NFS-e exige el CPF o CNPJ del cliente. Registre el documento del cliente para emitir.",
+        semClienteAntes:
+          "A partir del {{data}} la NFS-e exige el CPF o CNPJ del cliente. Esta OS no tiene cliente registrado: edite la OS para vincular o registrar el cliente.",
+        semClienteBloqueio:
+          "A partir del {{data}} la NFS-e exige el CPF o CNPJ del cliente. Esta OS no tiene cliente registrado: edite la OS para vincular o registrar el cliente con el documento y luego emita.",
+        campo: "CPF o CNPJ del cliente",
+        placeholder: "000.000.000-00",
+        salvar: "Guardar en el cliente",
+        salvando: "Guardando...",
+        invalido: "CPF o CNPJ inválido. Revise los números.",
+        salvo: "Documento guardado en el registro del cliente.",
+        erro: {
+          invalido: "CPF o CNPJ inválido. Revise los números.",
+          sessao: "Su sesión expiró. Inicie sesión de nuevo e inténtelo otra vez.",
+          naoEncontrado: "Cliente no encontrado en su registro. Revise el cliente de la OS.",
+          falha: "No fue posible guardar el documento. Inténtelo de nuevo.",
+        },
       },
       cancelamento: {
         botao: "Cancelar NFS-e",

@@ -701,7 +701,26 @@ const configuracoes = {
       // Reforma tributária: só a partir das datas de corte; quem bloqueia é o servidor.
       avisos: {
         atividadeSimples: "Configure a atividade do Simples Nacional da sua loja (tela Fiscal) para emitir a NFS-e.",
-        tomadorObrigatorio: "Cadastre o CPF ou CNPJ do cliente para emitir a NFS-e. Desde 01/01/2027 a nota exige o tomador.",
+      },
+      tomador: {
+        avisoAntes: "A partir de {{data}} a NFS-e exige CPF ou CNPJ do cliente. Peça o documento agora.",
+        avisoBloqueio: "A partir de {{data}} a NFS-e exige CPF ou CNPJ do cliente. Cadastre o documento do cliente para emitir.",
+        semClienteAntes:
+          "A partir de {{data}} a NFS-e exige CPF ou CNPJ do cliente. Esta OS não tem cliente cadastrado: edite a OS para vincular ou cadastrar o cliente.",
+        semClienteBloqueio:
+          "A partir de {{data}} a NFS-e exige CPF ou CNPJ do cliente. Esta OS não tem cliente cadastrado: edite a OS para vincular ou cadastrar o cliente com o documento e depois emita.",
+        campo: "CPF ou CNPJ do cliente",
+        placeholder: "000.000.000-00",
+        salvar: "Salvar no cliente",
+        salvando: "Salvando...",
+        invalido: "CPF ou CNPJ inválido. Confira os números.",
+        salvo: "Documento salvo no cadastro do cliente.",
+        erro: {
+          invalido: "CPF ou CNPJ inválido. Confira os números.",
+          sessao: "Sua sessão expirou. Entre de novo e tente outra vez.",
+          naoEncontrado: "Cliente não encontrado no seu cadastro. Confira o cliente da OS.",
+          falha: "Não foi possível salvar o documento. Tente de novo.",
+        },
       },
       cancelamento: {
         botao: "Cancelar NFS-e",

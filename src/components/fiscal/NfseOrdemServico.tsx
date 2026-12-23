@@ -22,7 +22,8 @@ import {
   podeConfirmarEmissao,
   valorMaoDeObraNfse,
 } from "@/lib/fiscal/nfse";
-import { avisosReformaNfseOS, type ClienteTomador } from "@/lib/fiscal/reformaTributaria";
+import { avisosReformaNfseOS, type ClienteTomador, situacaoTomadorNfse } from "@/lib/fiscal/reformaTributaria";
+import { ErroDocumentoTomador, useSalvarDocumentoTomador } from "@/hooks/useSalvarDocumentoTomador";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 /**
  * NFS-e da OS: só para admin e só com o fiscal conectado. Homologação: emitir
@@ -49,6 +50,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const [separando, setSeparando] = useState(false);
   const [cancelandoAberto, setCancelandoAberto] = useState(false);
   const separar = useSepararPecaOS(ordemId);
+  const salvarDocumento = useSalvarDocumentoTomador(ordemId);
 
   // Linhas de serviço da OS, só para saber se há peça embutida (mesma regra do servidor).
   const avariasOS = useQuery({
@@ -84,30 +86,47 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
     },
   });
 
-  // Cliente da OS só para o aviso de tomador obrigatório (2027). Nada disso vai para log.
+  // Cliente da OS para o tomador da NFS-e (aviso, campo do documento e bloqueio de 2027). Nada disso vai para log.
   const tomador = useQuery({
     queryKey: ["nfse-tomador-os", ordemId],
     enabled: habilitado,
-    queryFn: async (): Promise<ClienteTomador | null> => {
+    queryFn: async (): Promise<(ClienteTomador & { id: string }) | null> => {
       const { data, error } = await supabase
         .from("ordens_servico")
-        .select("cliente:clientes!ordens_servico_cliente_fkey(nome, cpf, cnpj)")
+        .select("cliente:clientes!ordens_servico_cliente_fkey(id, nome, cpf, cnpj)")
         .eq("id", ordemId)
         .maybeSingle();
       if (error) throw error;
-      return (data as { cliente: ClienteTomador | null } | null)?.cliente ?? null;
+      return (data as { cliente: (ClienteTomador & { id: string }) | null } | null)?.cliente ?? null;
     },
   });
 
   if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
+  const hoje = dataBrasiliaISO();
   const avisos = avisosReformaNfseOS({
     regime: config?.regime_tributario,
     atividade: config?.nfse_atividade_simples,
-    // Carregando ou erro: não avisa sobre o tomador (o servidor confere de qualquer jeito).
-    cliente: tomador.isSuccess ? tomador.data : undefined,
-    hoje: dataBrasiliaISO(),
+    hoje,
   });
+  // Carregando ou erro: sem aviso nem bloqueio de tomador (o servidor confere de qualquer jeito).
+  const situacaoTomador = situacaoTomadorNfse(tomador.isSuccess ? tomador.data : undefined, hoje);
+
+  const salvarDocumentoTomador = async (documento: string): Promise<boolean> => {
+    const cliente = tomador.data;
+    if (!cliente) return false;
+    try {
+      await salvarDocumento.mutateAsync({ cliente, documento });
+      toast.success(t("nfse.os.tomador.salvo"));
+      // A OS exibida mostra o documento do cliente: relê.
+      onOsAlterada?.();
+      return true;
+    } catch (err) {
+      const codigo = err instanceof ErroDocumentoTomador ? err.codigo : "falha";
+      toast.error(t(`nfse.os.tomador.erro.${codigo}`));
+      return false;
+    }
+  };
 
   const linhasPeca = avariasOS.isSuccess ? linhasComPecaEmbutida(avariasOS.data) : [];
   const pecaEmbutida = situacaoPecaEmbutida(linhasPeca, nota?.status);
@@ -199,6 +218,9 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       entendeNotaReal={entendeNotaReal}
       onEntendeNotaReal={setEntendeNotaReal}
       avisos={avisos}
+      tomador={situacaoTomador}
+      onSalvarDocumento={salvarDocumentoTomador}
+      salvandoDocumento={salvarDocumento.isPending}
       onConfirmarEmissao={() => void confirmarEmissao()}
       onAtualizar={() => nota && atualizar.mutate(nota.id, { onError: mostrarErro })}
       onBaixar={(tipo) => void baixar(tipo)}

@@ -23,7 +23,8 @@ import {
   podeConfirmarEmissao,
   type StatusNfse,
 } from "@/lib/fiscal/nfse";
-import type { AvisoReformaNfse } from "@/lib/fiscal/reformaTributaria";
+import type { AvisoReformaNfse, SituacaoTomadorNfse } from "@/lib/fiscal/reformaTributaria";
+import { AvisoTomadorNfse } from "@/components/fiscal/AvisoTomadorNfse";
 import type { SituacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { AvisoPecaSeparadaConteudo } from "@/components/ordens/AvisoPecaSeparadaConteudo";
 import { formatCurrency } from "@/lib/formatters";
@@ -58,6 +59,14 @@ export interface PainelNfseOSProps {
   onEntendeNotaReal?: (marcado: boolean) => void;
   /** Reforma tributária (avisosReformaNfseOS): só informam; quem bloqueia é o servidor. */
   avisos?: AvisoReformaNfse[];
+  /**
+   * Tomador (situacaoTomadorNfse): "pedir" mostra o aviso e o campo do CPF/CNPJ;
+   * com `bloqueia` (a partir de 01/01/2027) Emitir/Tentar de novo ficam desabilitados.
+   * null/undefined = ainda carregando: nada aparece nem trava (o servidor confere).
+   */
+  tomador?: SituacaoTomadorNfse | null;
+  onSalvarDocumento?: (documento: string) => Promise<boolean>;
+  salvandoDocumento?: boolean;
   /** Peça embutida no preço do serviço (situacaoPecaEmbutida): explica e oferece "Separar a peça". */
   pecaEmbutida?: SituacaoPecaEmbutida;
   onSepararPeca?: () => void;
@@ -94,6 +103,11 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
   const dataCancelada = dataCancelamentoNfse(p.nota?.cancelada_em);
   const ambiente = p.ambiente ?? "homologacao";
   const real = ambiente === "producao";
+  const pedirTomador = p.tomador?.tipo === "pedir" ? p.tomador : null;
+  const tomadorBloqueia = pedirTomador?.bloqueia === true;
+  const avisoTomador = pedirTomador && (
+    <AvisoTomadorNfse situacao={pedirTomador} onSalvarDocumento={p.onSalvarDocumento} salvando={p.salvandoDocumento} />
+  );
   return (
     <div
       className={real ? "mt-3 rounded-xl border-2 border-red-500 bg-red-50 p-3 space-y-2 dark:bg-red-950/30" : "mt-3 rounded-xl border p-3 space-y-2"}
@@ -156,6 +170,7 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
           <span>{t(`nfse.os.avisos.${aviso}`)}</span>
         </p>
       ))}
+      {(acoes.emitir || acoes.tentarDeNovo) && avisoTomador}
 
       {p.pecaEmbutida?.tipo === "separar" && (
         <div
@@ -182,7 +197,8 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
 
       <div className="flex flex-wrap gap-2">
         {(acoes.emitir || acoes.tentarDeNovo) && (
-          <Button type="button" size="sm" disabled={ocupado || p.carregando} onClick={() => p.onConfirmando(true)}>
+          <Button type="button" size="sm" disabled={ocupado || p.carregando || tomadorBloqueia} onClick={() => p.onConfirmando(true)}
+            data-testid="nfse-os-emitir">
             {p.emitindo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : acoes.tentarDeNovo ? <RotateCcw className="mr-2 h-4 w-4" /> : <FileText className="mr-2 h-4 w-4" />}
             {p.emitindo ? t("nfse.os.emitindo") : acoes.tentarDeNovo ? t("nfse.os.tentarDeNovo") : t("nfse.os.emitir")}
           </Button>
@@ -252,11 +268,12 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
                 />
                 <span>{t("nfse.os.checkboxReal")}</span>
               </label>
+              {avisoTomador}
               <AlertDialogFooter>
                 <AlertDialogCancel>{t("nfse.os.cancelar")}</AlertDialogCancel>
                 <AlertDialogAction
                   className="bg-red-600 text-white hover:bg-red-700"
-                  disabled={!podeConfirmarEmissao(ambiente, p.entendeNotaReal === true)}
+                  disabled={tomadorBloqueia || !podeConfirmarEmissao(ambiente, p.entendeNotaReal === true)}
                   onClick={p.onConfirmarEmissao}
                 >
                   {t("nfse.os.confirmarReal")}
@@ -272,9 +289,10 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
             <AlertDialogTitle>{t("nfse.os.confirmarTitulo")}</AlertDialogTitle>
             <AlertDialogDescription>{t("nfse.os.confirmarTexto")}</AlertDialogDescription>
           </AlertDialogHeader>
+          {avisoTomador}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("nfse.os.cancelar")}</AlertDialogCancel>
-            <AlertDialogAction onClick={p.onConfirmarEmissao}>{t("nfse.os.confirmar")}</AlertDialogAction>
+            <AlertDialogAction disabled={tomadorBloqueia} onClick={p.onConfirmarEmissao}>{t("nfse.os.confirmar")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
