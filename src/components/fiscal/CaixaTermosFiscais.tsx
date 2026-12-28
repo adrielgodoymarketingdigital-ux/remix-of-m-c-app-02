@@ -12,7 +12,7 @@ interface Props {
 
 /**
  * Caixa "Termos de responsabilidade" (Parte D, D4): texto, "Li e concordo" e
- * Aceitar. Ainda NÃO está em nenhuma tela: será usada pelo passo a passo (D5).
+ * Aceitar. Usada pelo assistente de ativação (D5).
  */
 export function CaixaTermosFiscais({ onAceito }: Props) {
   const { aceitou, ultimoAceite, carregando, erroLeitura, aceitar } = useTermosFiscais();
@@ -38,12 +38,13 @@ export function CaixaTermosFiscais({ onAceito }: Props) {
         </p>
       ) : (
         <div className="space-y-3">
-          <label className="flex items-start gap-2 text-sm cursor-pointer">
+          <label className="flex min-h-[44px] items-center gap-3 text-base cursor-pointer">
             <Checkbox checked={marcado} onCheckedChange={(v) => setMarcado(v === true)} disabled={enviando} />
             <span>Li e concordo</span>
           </label>
           <Button
             type="button"
+            className="h-12 w-full text-base sm:w-auto"
             disabled={!podeAceitarTermos({ marcado, enviando, jaAceito: aceitou })}
             onClick={() => aceitar.mutate(undefined, { onSuccess: () => onAceito?.() })}
           >

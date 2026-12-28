@@ -23,10 +23,16 @@ await build({
     name: "supabase-falso",
     setup(b) {
       b.onResolve({ filter: /^@\/integrations\/supabase\/client$/ }, () => ({ path: join(aqui, "supabaseFalso.ts") }));
+      // Só para a página: menu e identidade têm contextos próprios, fora deste teste.
+      b.onResolve({ filter: /^@\/(components\/layout\/AppLayout|hooks\/useResolvedUserId)$/ }, (a) => ({ path: a.path, namespace: "falso" }));
+      b.onLoad({ filter: /AppLayout$/, namespace: "falso" }, () => ({ contents: "export const AppLayout = (p) => p.children;" }));
+      b.onLoad({ filter: /useResolvedUserId$/, namespace: "falso" }, () => ({
+        contents: "export const useIdentidade = () => ({ carregando: false, isFilial: globalThis.__filial === true });",
+      }));
     },
   }],
   banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   outfile: join(saida, "tela.test.mjs"),
   logLevel: "warning",
 });
-execFileSync("node", ["--test", join(saida, "tela.test.mjs")], { stdio: "inherit" });
+execFileSync("node", ["--test", join(saida, "tela.test.mjs")], { stdio: "inherit", cwd: raiz });

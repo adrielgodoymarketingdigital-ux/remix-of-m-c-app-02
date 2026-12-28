@@ -27,6 +27,7 @@ import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { ambienteConfigFiscal, erroCodigosNfse } from "@/lib/fiscal/nfse";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
+import { CartaoAtivacaoFiscal } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useInfoNfse } from "@/hooks/useNfse";
 import { useIdentidade } from "@/hooks/useResolvedUserId";
@@ -231,6 +232,8 @@ export default function ConfiguracaoFiscal() {
           </Alert>
 
           <AvisoUsoNotas />
+
+          {!bloqueadoFilial && !carregando && !erro && <CartaoAtivacaoFiscal config={config} />}
 
           {bloqueadoFilial && (
             <Alert variant="destructive" data-testid="aviso-filial-fiscal">

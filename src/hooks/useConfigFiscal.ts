@@ -77,7 +77,9 @@ export function useConfigFiscal(habilitado: boolean) {
   });
 
   const salvar = useMutation({
-    mutationFn: async (dados: DadosConfigFiscal): Promise<ConfigFiscal> => {
+    // Parcial: o servidor só mexe nos campos que vierem no corpo (o assistente de
+    // ativação envia três). A tela Fiscal continua enviando todos.
+    mutationFn: async (dados: Partial<DadosConfigFiscal>): Promise<ConfigFiscal> => {
       const { data, error } = await supabase.functions.invoke("fiscal-config-salvar", { body: dados });
       if (error) throw new Error((await mensagemDoErro(error)) ?? "Não foi possível salvar a configuração fiscal.");
       return (data as { config: ConfigFiscal }).config;

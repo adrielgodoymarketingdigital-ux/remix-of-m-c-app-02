@@ -62,6 +62,7 @@ const Relatorios = lazy(() => import("./pages/Relatorios"));
 const Vendas = lazy(() => import("./pages/Vendas"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
 const ConfiguracaoFiscal = lazy(() => import("./pages/ConfiguracaoFiscal"));
+const AtivacaoFiscal = lazy(() => import("./pages/AtivacaoFiscal"));
 const ImportarXmlCompra = lazy(() => import("./pages/ImportarXmlCompra"));
 const Suporte = lazy(() => import("./pages/Suporte"));
 const Ajuda = lazy(() => import("./pages/Ajuda"));
@@ -435,6 +436,12 @@ function AppRoutes() {
           <Route path="/configuracoes/fiscal" element={
             <ProtectedAppRoute>
               <ConfiguracaoFiscal />
+            </ProtectedAppRoute>
+          } />
+          {/* Assistente de ativação: mesma regra da tela Fiscal; a página redireciona os demais */}
+          <Route path="/configuracoes/fiscal/ativacao" element={
+            <ProtectedAppRoute>
+              <AtivacaoFiscal />
             </ProtectedAppRoute>
           } />
           {/* Importar XML de compra: só quem passa em useImportacaoXmlCompraVisivel (hoje admin); a página redireciona os demais */}
