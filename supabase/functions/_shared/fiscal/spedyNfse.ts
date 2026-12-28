@@ -47,6 +47,9 @@ export const MSG_NFSE: Record<MotivoErroProvedor, string> = {
 const erro = (motivo: MotivoErroProvedor, incerto: boolean, status?: number, detalhe?: string) =>
   new ErroNfse(motivo, MSG_NFSE[motivo], incerto, status, detalhe);
 
+/** ErroNfse com a mensagem em português do motivo (sem detalhe do emissor). */
+export const erroNfse = (motivo: MotivoErroProvedor, incerto: boolean) => erro(motivo, incerto);
+
 /** Recusa (400) do pedido de cancelamento: a Spedy não documenta códigos para cada caso. */
 export const MSG_CANCELAMENTO_RECUSADO =
   "O emissor recusou o cancelamento. Confira se ainda está dentro do prazo do município; se a dúvida continuar, fale com seu contador.";
@@ -131,7 +134,7 @@ export interface OpcoesSpedyNfse {
 }
 
 /** Chamada HTTP à Spedy no ambiente de `op` (URL resolvida uma vez, por urlSpedy). */
-function criarChamada(op: OpcoesSpedyNfse) {
+export function criarChamada(op: OpcoesSpedyNfse) {
   const tempo = op.tempoLimiteMs ?? TEMPO_LIMITE_PADRAO_MS;
   const base = urlSpedy(op.ambiente ?? "homologacao");
 

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { configurarNfseSandbox } from "../_shared/fiscal/configurarNfse.ts";
 import { dependenciasReais } from "../_shared/fiscal/dependenciasReais.ts";
 import { criarHandler } from "./criarEmpresa.ts";
 
@@ -8,4 +9,10 @@ import { criarHandler } from "./criarEmpresa.ts";
 //   - Só matriz (empresa_id nulo) e só homologação (recusa outro ambiente).
 //   - Idempotente: com spedy_company_id já gravado, não cria outra.
 // Fluxo e ordem de gravação: criarEmpresa.ts.
-serve(criarHandler(dependenciasReais("FISCAL-EMPRESA-CRIAR")));
+//   - Dono de loja: depois de conectar, deixa a NFS-e do sandbox em homologação + Emissor Nacional.
+const deps = dependenciasReais("FISCAL-EMPRESA-CRIAR");
+serve(criarHandler({
+  ...deps,
+  configurarNfse: (empresaId) =>
+    configurarNfseSandbox({ fetch: (...a) => fetch(...a), chaveTitular: deps.chaveTitular(), titularId: deps.titularId() }, empresaId),
+}));

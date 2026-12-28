@@ -12,6 +12,9 @@
 //   5. Cifra a chave e grava em fiscal_segredos no lugar da reserva — ANTES de
 //      qualquer outra coisa.
 //   6. Só então grava spedy_company_id em fiscal_config.
+//   7. SÓ para dono de loja (nunca admin/titular): deixa a NFS-e da empresa no sandbox
+//      em homologação + Emissor Nacional (configurarNfse.ts). Falhou: a conexão vale do
+//      mesmo jeito, a resposta traz nfseConfigurada = false e Conectar de novo tenta outra vez.
 //
 // Modo titular (antes do passo 3): a loja do dono da conta no emissor já É a
 // empresa titular, e criar outra com o mesmo CNPJ é recusado. Por isso, antes de
@@ -45,7 +48,11 @@ import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 import { vincularTitular } from "./vincularTitular.ts";
 import { montarDadosEmpresa } from "./montarDados.ts";
 
-export type Dependencias = DependenciasFiscais & { agora?: () => Date };
+export type Dependencias = DependenciasFiscais & {
+  agora?: () => Date;
+  /** Ajusta a NFS-e da empresa no sandbox. Ausente = não configura (nada muda). */
+  configurarNfse?: (empresaId: string) => Promise<unknown>;
+};
 
 export const MSG_CRIAR = {
   faltando: "Faltam dados da loja para conectar ao emissor.",
@@ -68,13 +75,31 @@ export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
   const agora = deps.agora ?? (() => new Date());
 
+  /** Passo 7. Nunca derruba a conexão, que já está gravada. Admin: nada é chamado e a resposta não muda. */
+  const configurarNfse = async (papel: "admin" | "dono", configId: string, empresaId: string): Promise<{ nfseConfigurada?: boolean }> => {
+    if (papel !== "dono" || !deps.configurarNfse) return {};
+    try {
+      await deps.configurarNfse(empresaId);
+      return { nfseConfigurada: true };
+    } catch (err) {
+      log("NFS-e do sandbox não configurada", {
+        configId,
+        motivo: err instanceof ErroProvedor ? err.motivo : "inesperado",
+        status: err instanceof ErroProvedor ? err.status : undefined,
+      });
+      return { nfseConfigurada: false };
+    }
+  };
+
   return comTratamento("fiscal-empresa-criar", deps, async (req) => {
-    const { userId } = await autenticarDonoLiberado(req, deps);
+    const { userId, papel } = await autenticarDonoLiberado(req, deps);
     const config = await lerMatrizHomologacao(deps, userId);
     const configId = String(config.id);
 
     // Idempotente: já conectada -> devolve o estado atual, sem chamar o emissor.
-    if (config.spedy_company_id) return json({ config: estadoDaConfig(config), jaConectada: true });
+    if (config.spedy_company_id) {
+      return json({ config: estadoDaConfig(config), jaConectada: true, ...(await configurarNfse(papel, configId, String(config.spedy_company_id))) });
+    }
 
     const segredo = await lerSegredo(deps, configId);
     const atual = segredo?.api_key_cifrada as string | null | undefined;
@@ -184,7 +209,10 @@ export function criarHandler(deps: Dependencias) {
     }
 
     log("empresa conectada", { configId, spedyCompanyId: criada.id });
-    return json({ config: estadoDaConfig({ ...config, spedy_company_id: criada.id, certificado_status: "nao_enviado" }) });
+    return json({
+      config: estadoDaConfig({ ...config, spedy_company_id: criada.id, certificado_status: "nao_enviado" }),
+      ...(await configurarNfse(papel, configId, criada.id)),
+    });
   });
 }
 
