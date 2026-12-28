@@ -26,6 +26,9 @@ const MIGRATION = readFileSync(join(raiz, "supabase/migrations/20261222120000_os
 // Versão seguinte da mesma função (nome da peça opcional): estes testes valem para a versão atual.
 const ARQ_NOME = join(raiz, "supabase/migrations/20261222130000_os_separar_peca_nome.sql");
 const MIGRATION_NOME = existsSync(ARQ_NOME) ? readFileSync(ARQ_NOME, "utf8") : "";
+// Fase 5b (fiscal): mesma função, acrescenta peca_origem_id no item avulso.
+const ARQ_5B = join(raiz, "supabase/migrations/20261227120000_fiscal_produtos_5b.sql");
+const MIGRATION_5B = existsSync(ARQ_5B) ? readFileSync(ARQ_5B, "utf8") : "";
 const require = createRequire(join(resolve(process.env.PGLITE_DIR ?? "."), "noop.js"));
 const { PGlite } = require("@electric-sql/pglite");
 
@@ -165,6 +168,7 @@ before(async () => {
   await db.exec(BASE);
   await db.exec(MIGRATION);
   if (MIGRATION_NOME) await db.exec(MIGRATION_NOME);
+  if (MIGRATION_5B) await db.exec(MIGRATION_5B);
 });
 
 test("separar: total, custo e lucro da OS iguais; linha vira mão de obra; peça avulsa sem cadastro", async () => {
