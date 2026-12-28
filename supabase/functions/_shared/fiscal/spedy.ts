@@ -1,9 +1,9 @@
 // Adaptador da Spedy (https://docs.spedy.com.br) para EMPRESA e CERTIFICADO — SÓ
 // homologação (sandbox). criarSpedy usa sempre SPEDY_SANDBOX_URL: criar empresa,
 // enviar certificado, ler status e vincular titular nunca falam com produção.
-// A URL de produção (SPEDY_PRODUCAO_URL) só é usada pelo adaptador de NFS-e
-// (spedyNfse.ts) quando o ambiente "producao" é pedido EXPLICITAMENTE
-// (urlSpedy("producao")); o padrão é sempre o sandbox.
+// A URL de produção (SPEDY_PRODUCAO_URL) só é usada quando o ambiente "producao"
+// é pedido EXPLICITAMENTE (urlSpedy("producao")): spedyNfse.ts (NFS-e) e
+// spedyEmpresaProducao.ts (empresa da loja em produção, D3). O padrão é o sandbox.
 //
 // Regras da Spedy (documentação lida em 2026-12-16):
 //   - Header X-Api-Key. A chave da empresa TITULAR é a única que gerencia /v1/companies;
@@ -37,6 +37,7 @@ import {
   type ProvedorFiscal,
   type RegimeTributario,
 } from "./provedor.ts";
+import { chaveParaCertificado } from "./chaveCertificado.ts";
 import { APURACAO_IBS_CBS_NOVA_EMPRESA, regimeMeEpp } from "./reformaTributaria.ts";
 
 export const SPEDY_SANDBOX_URL = "https://sandbox-api.spedy.com.br/v1";
@@ -204,9 +205,15 @@ export interface OpcoesSpedy {
   tempoLimiteMs?: number;
 }
 
-export function criarSpedy(op: OpcoesSpedy): ProvedorFiscal & {
+export type ClienteEmpresa = ProvedorFiscal & {
   atualizarConfiguracoes(empresaId: string, chaveEmpresa: string, corpo: Record<string, unknown>): Promise<void>;
-} {
+};
+
+/**
+ * Rotas /companies em uma URL base. NÃO usar direto nas funções: o sandbox é
+ * criarSpedy (abaixo) e a produção é criarSpedyEmpresaProducao, em outro arquivo.
+ */
+export function criarClienteEmpresa(base: string, op: OpcoesSpedy): ClienteEmpresa {
   const tempo = op.tempoLimiteMs ?? TEMPO_LIMITE_PADRAO_MS;
 
   /** Faz a chamada e devolve o JSON (ou null). Erros viram ErroProvedor. */
@@ -225,7 +232,7 @@ export function criarSpedy(op: OpcoesSpedy): ProvedorFiscal & {
     try {
       const headers: Record<string, string> = { "X-Api-Key": chave, Accept: "application/json" };
       if (tipo) headers["Content-Type"] = tipo;
-      resp = await op.fetch(`${SPEDY_SANDBOX_URL}${caminho}`, { method: metodo, headers, body: corpo, signal: controle.signal });
+      resp = await op.fetch(`${base}${caminho}`, { method: metodo, headers, body: corpo, signal: controle.signal });
     } catch (err) {
       const abortou = controle.signal.aborted || (err instanceof DOMException && err.name === "AbortError");
       throw erroProvedor(abortou ? "tempo_esgotado" : "rede", true);
@@ -281,11 +288,13 @@ export function criarSpedy(op: OpcoesSpedy): ProvedorFiscal & {
       form.append("password", senha);
       form.append("kind", "own");
       // Sem Content-Type manual: o fetch monta o boundary do multipart.
-      await chamar("POST", `/companies/${encodeURIComponent(empresaId)}/certificates`, chaveEmpresa, form, undefined, true);
+      const chave = chaveParaCertificado({ empresa: chaveEmpresa, titular: op.chaveTitular });
+      await chamar("POST", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave, form, undefined, true);
     },
 
     async lerEmpresa(empresaId, chaveEmpresa): Promise<EstadoEmpresa> {
-      const json = await chamar("GET", `/companies/${encodeURIComponent(empresaId)}/certificates`, chaveEmpresa);
+      const chave = chaveParaCertificado({ empresa: chaveEmpresa, titular: op.chaveTitular });
+      const json = await chamar("GET", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave);
       return { certificado: escolherCertificado(listaDeCertificados(json)) };
     },
 
@@ -295,4 +304,9 @@ export function criarSpedy(op: OpcoesSpedy): ProvedorFiscal & {
       await chamar("PUT", `/companies/${encodeURIComponent(empresaId)}/settings`, chave, JSON.stringify(corpo), "application/json");
     },
   };
+}
+
+/** Rotas de empresa e certificado no SANDBOX (sempre). */
+export function criarSpedy(op: OpcoesSpedy): ClienteEmpresa {
+  return criarClienteEmpresa(SPEDY_SANDBOX_URL, op);
 }
