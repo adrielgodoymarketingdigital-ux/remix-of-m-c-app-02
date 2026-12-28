@@ -6675,6 +6675,14 @@ export type Database = {
           versao: string
         }[]
       }
+      fiscal_meu_uso: {
+        Args: never
+        Returns: {
+          limite: number
+          mes: string
+          usadas: number
+        }[]
+      }
       fiscal_meu_acesso: { Args: never; Returns: boolean }
       fn_extrato_eventos_raw: {
         Args: {

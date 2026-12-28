@@ -1,0 +1,63 @@
+/**
+ * Contador de notas do mês (Parte D, D6): regras puras dos avisos.
+ *
+ * Quem conta é o banco (fiscal_uso_mes / fiscal_nota_conta_franquia, regra
+ * conservadora: toda nota de produção enviada ao emissor). Quem bloqueia é o
+ * servidor (fiscal-nfse-emitir, 429 a 100% para o dono liberado; o admin nunca).
+ * Aqui só se decide a cor e o texto do aviso.
+ */
+
+/** Franquia mensal da Spedy somando todas as lojas. */
+export const FRANQUIA_SPEDY_MES = 1000;
+/** A partir de quantos % o aviso amarelo aparece. */
+export const PERCENTUAL_ATENCAO = 80;
+
+export type NivelUso = "normal" | "atencao" | "limite";
+
+export interface UsoNotasMes {
+  usadas: number;
+  limite: number;
+}
+
+function valido(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0;
+}
+
+/** normal (< 80%), atencao (>= 80%), limite (>= 100%). Limite 0 = já no limite. */
+export function nivelUso(uso: UsoNotasMes | null | undefined): NivelUso {
+  if (!uso || !valido(uso.usadas) || !valido(uso.limite)) return "normal";
+  if (uso.usadas >= uso.limite) return "limite";
+  if (uso.usadas * 100 >= uso.limite * PERCENTUAL_ATENCAO) return "atencao";
+  return "normal";
+}
+
+/** Nível da franquia total da Spedy (só no painel do admin). */
+export function nivelFranquia(totalUsadas: number): NivelUso {
+  return nivelUso({ usadas: totalUsadas, limite: FRANQUIA_SPEDY_MES });
+}
+
+export interface TextoAvisoUso {
+  titulo: string;
+  texto: string;
+}
+
+/** Texto em palavras simples; null quando não há aviso. O admin é avisado, nunca bloqueado. */
+export function textoAvisoUso(uso: UsoNotasMes | null | undefined, isAdmin: boolean): TextoAvisoUso | null {
+  const nivel = nivelUso(uso);
+  if (nivel === "normal" || !uso) return null;
+  const conta = `${uso.usadas} de ${uso.limite} notas`;
+  if (nivel === "limite") {
+    return isAdmin
+      ? { titulo: "Limite de notas do mês atingido", texto: `Você já emitiu ${conta} este mês. Como administrador, você não é bloqueado.` }
+      : {
+        titulo: "Limite de notas do mês atingido",
+        texto: `Sua loja já emitiu ${conta} este mês. Novas notas ficam bloqueadas até o mês que vem. Fale com o suporte.`,
+      };
+  }
+  return isAdmin
+    ? { titulo: "Perto do limite de notas do mês", texto: `Você já emitiu ${conta} este mês. Como administrador, você não é bloqueado.` }
+    : {
+      titulo: "Perto do limite de notas do mês",
+      texto: `Sua loja já emitiu ${conta} este mês. Ao chegar a ${uso.limite}, novas notas ficam bloqueadas até o mês que vem.`,
+    };
+}

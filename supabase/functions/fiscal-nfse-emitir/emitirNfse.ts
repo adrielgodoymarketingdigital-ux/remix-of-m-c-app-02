@@ -1,10 +1,12 @@
 // Fluxo de fiscal-nfse-emitir (homologação e PRODUÇÃO CONTROLADA). Ordem das guardas:
-//   1. token + admin; corpo { ordem_servico_id, confirmarNotaReal? }
+//   1. token + admin ou dono liberado (autenticarDonoLiberado); corpo { ordem_servico_id, confirmarNotaReal? }
 //   2. fiscal_config da matriz em homologação ou produção. Produção (antes de qualquer
 //      outra coisa): user_id em FISCAL_PRODUCAO_USER_IDS (senão 409 producao_nao_liberada),
 //      corpo com confirmarNotaReal === true (senão 409 confirmacao_nota_real) e os
 //      secrets SPEDY_PROD_* presentes (senão 500). Em produção tudo abaixo usa a URL
 //      e as chaves de produção; em homologação, as do sandbox (comportamento de antes).
+//   2b. Parte D (D6): dono liberado com o limite de notas do mês atingido -> 429
+//      limite_notas (uso ilegível -> 503), sem chamar o emissor. Admin nunca é bloqueado.
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal; ME/EPP sem atividade do
 //      Simples Nacional a partir de 25/12/2026 (Brasília) -> 422 atividade_simples
 //   4. OS do próprio usuário, não apagada, da matriz (empresa_id null ou = id da matriz ativa do dono)
@@ -65,6 +67,7 @@ import {
   tomadorDoCliente,
   traduzirMotivo,
 } from "../_shared/fiscal/nfseRegras.ts";
+import { decidirLimiteNotas } from "../_shared/fiscal/limiteNotas.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 import { decidirAtividadeSimples, MSG_REFORMA, tomadorFaltando } from "../_shared/fiscal/reformaTributaria.ts";
 import { ErroNfse } from "../_shared/fiscal/spedyNfse.ts";
@@ -128,6 +131,22 @@ export function criarHandler(deps: Dependencias) {
         return json({ error: MSG.confirmacaoNotaReal, motivo: "confirmacao_nota_real" }, 409);
       }
     }
+    // Parte D (D6): limite de notas do mês. Dono liberado a 100%: 429 antes de
+    // qualquer chamada ao emissor. Admin do MecApp: nem consulta (emite como antes).
+    if (acesso.papel !== "admin") {
+      let uso: { usadas: number; limite: number } | null = null;
+      try {
+        uso = await deps.usoNotasMes(userId);
+      } catch {
+        uso = null;
+      }
+      const limite = decidirLimiteNotas(acesso.papel, uso);
+      if (!limite.ok) {
+        await registrarEvento(deps, null, "nfse.bloqueio", { motivo: limite.motivo, ordem_servico_id: osId });
+        return json({ error: limite.error, motivo: limite.motivo }, limite.status);
+      }
+    }
+
     // Homologação: as próprias deps (sandbox). Produção: URL e chaves de produção (ou 500 sem secrets).
     const amb = await depsDoAmbiente(deps, ambiente, { ordem_servico_id: osId });
     const ambienteEsperado = AMBIENTE_EMISSOR_ESPERADO[ambiente];

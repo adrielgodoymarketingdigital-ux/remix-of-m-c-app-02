@@ -37,6 +37,13 @@ export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean
         empresa: criarSpedyLeituraEmpresa({ fetch: (...a) => fetch(...a), ambiente: "producao" }),
       }
       : undefined,
+    // Parte D (D6): uso/limite do mês (só para dono liberado, em fiscal-nfse-emitir).
+    usoNotasMes: async (userId) => {
+      const { data, error } = await supabase.rpc("fiscal_uso_e_limite", { p_user_id: userId });
+      if (error) throw new Error("fiscal_uso_e_limite indisponível");
+      const linha = Array.isArray(data) ? data[0] : data;
+      return { usadas: Number(linha?.usadas), limite: Number(linha?.limite) };
+    },
     armazenamento: {
       gravar: async (caminho, bytes, tipo) => {
         const { error } = await supabase.storage.from(BUCKET_NOTAS).upload(caminho, bytes, { contentType: tipo, upsert: true });

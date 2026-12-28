@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
 import { PainelNotaProdutosOS } from "@/components/fiscal/PainelNotaProdutosOS";
+import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
 import { DialogDadosFiscaisItemAvulso } from "@/components/fiscal/DialogDadosFiscaisItemAvulso";
 import type { ItemNotaProdutosOS } from "@/lib/fiscal/notaProdutosOS";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -272,6 +273,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
 
   return (
     <>
+    <AvisoUsoNotas className="mt-3" />
     {comProdutos
       ? (
         <Tabs defaultValue="servicos" className="mt-3" data-testid="nota-fiscal-abas">

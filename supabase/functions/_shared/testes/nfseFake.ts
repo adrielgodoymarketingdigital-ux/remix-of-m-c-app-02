@@ -178,6 +178,8 @@ export function montarDepsNfse(tabelas: Record<string, Linha[]>, nfse: ProvedorN
     nfse,
     armazenamento: { gravar: (c, b, t) => (arquivos.set(c, { bytes: b, tipo: t }), Promise.resolve()) },
     agora: () => "2026-12-16T15:00:00.000Z",
+    // Parte D (D6): dono longe do limite; os testes de limite trocam.
+    usoNotasMes: () => Promise.resolve({ usadas: 0, limite: 50 }),
     ...extra,
   };
   return { deps, logs, arquivos };

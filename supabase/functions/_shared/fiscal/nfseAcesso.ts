@@ -52,6 +52,11 @@ export type DependenciasNfse = DependenciasFiscais & {
   /** Ausente = produção bloqueada (falha fechada). */
   producao?: AcessoProducaoNfse;
   armazenamento: Armazenamento;
+  /**
+   * Uso e limite de notas do mês do dono (RPC fiscal_uso_e_limite; Parte D, D6).
+   * Só consultado para dono liberado (o admin nunca). Lança se a leitura falhar.
+   */
+  usoNotasMes: (userId: string) => Promise<{ usadas: number; limite: number }>;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
   /** Descrição padrão da NFS-e (só os testes trocam; o normal é DESCRICAO_PADRAO_SERVICO). */

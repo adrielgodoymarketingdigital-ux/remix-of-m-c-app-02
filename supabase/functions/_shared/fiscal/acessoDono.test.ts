@@ -188,6 +188,8 @@ interface OpLojas {
   desligada?: boolean;
   /** Lista FISCAL_PRODUCAO_USER_IDS (padrão: admin E dono, para provar que o dono continua barrado). */
   liberadosProducao?: string;
+  /** Uso/limite do mês devolvido por fiscal_uso_e_limite (padrão: 0 de 50); Error = leitura falhou. */
+  uso?: { usadas: number; limite: number } | Error;
 }
 
 async function lojas(op: OpLojas = {}) {
@@ -248,11 +250,16 @@ async function lojas(op: OpLojas = {}) {
     ativacaoDesligada: () => op.desligada === true,
   });
   deps.db = bancoComIndice(tabelas);
+  const consultasUso: string[] = [];
+  deps.usoNotasMes = (id) => {
+    consultasUso.push(id);
+    return op.uso instanceof Error ? Promise.reject(op.uso) : Promise.resolve(op.uso ?? { usadas: 0, limite: 50 });
+  };
   let n = 0;
   const depsSalvar = { ...deps, novoId: () => `cfg-novo-${++n}` };
   const foto = () => JSON.stringify(tabelas);
   const chamadasEmissor = () => empresa.chamadas.length + sandbox.chamadas.length + prod.chamadas.length + leituraProd.chamadas.length;
-  return { tabelas, deps, depsSalvar, logs, empresa, sandbox, prod, leituraProd, foto, chamadasEmissor };
+  return { tabelas, deps, depsSalvar, logs, empresa, sandbox, prod, leituraProd, foto, chamadasEmissor, consultasUso };
 }
 
 type L = Awaited<ReturnType<typeof lojas>>;
@@ -406,6 +413,65 @@ Deno.test("dono liberado salva o CSC da NFC-e (homologação): só na linha DELE
   assertEquals(seg.csc_id, "1");
   assert(!JSON.stringify(l.tabelas).includes("CSC-FALSO-0123456789ABCDEF"));
   assertEquals(JSON.stringify(l.tabelas.fiscal_segredos[0]), segAdmin);
+});
+
+// ---------------------------------------------------------------------------
+// Limite de notas do mês (D6)
+// ---------------------------------------------------------------------------
+
+Deno.test("LIMITE: dono liberado a 100% (50 de 50 e acima) -> 429 em português, nada chamado no emissor, nenhuma nota gravada", async () => {
+  for (const uso of [{ usadas: 50, limite: 50 }, { usadas: 73, limite: 50 }, { usadas: 0, limite: 0 }]) {
+    const l = await lojas({ uso });
+    const notasAntes = l.tabelas.notas_fiscais.length;
+    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
+    const corpo = await r.json();
+    assertEquals(r.status, 429, JSON.stringify(uso));
+    assertEquals(corpo, { error: `Sua loja atingiu o limite de ${uso.limite} notas deste mês. Fale com o suporte.`, motivo: "limite_notas" });
+    assertEquals(l.chamadasEmissor(), 0);
+    assertEquals(l.tabelas.notas_fiscais.length, notasAntes);
+    assertEquals(l.consultasUso, [DONO_LIBERADO]);
+    assert(l.tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "limite_notas"));
+  }
+});
+
+Deno.test("LIMITE: dono liberado a 99% (49 de 50) emite normalmente", async () => {
+  const l = await lojas({ uso: { usadas: 49, limite: 50 } });
+  const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
+  assertEquals(r.status, 200, await r.clone().text());
+  assertEquals(l.sandbox.quantas("emitir"), 1);
+});
+
+Deno.test("LIMITE: uso ilegível (RPC fora ou valor estranho) -> 503 para o dono, nada chamado (falha fechada)", async () => {
+  for (const uso of [new Error("rpc fora"), { usadas: Number.NaN, limite: 50 }, { usadas: 1, limite: -1 }, { usadas: 1.5, limite: 50 }]) {
+    const l = await lojas({ uso });
+    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
+    assertEquals([r.status, (await r.json()).motivo], [503, "limite_indisponivel"]);
+    assertEquals(l.chamadasEmissor(), 0);
+  }
+});
+
+Deno.test("LIMITE (regressão da loja titular): admin ACIMA do limite emite como antes e nem consulta o uso — homologação e produção", async () => {
+  const l = await lojas({ uso: { usadas: 999, limite: 50 } });
+  l.tabelas.notas_fiscais = [];
+  const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-admin", "admin");
+  assertEquals(r.status, 200, await r.clone().text());
+  assertEquals(l.sandbox.quantas("emitir"), 1);
+  assertEquals(l.consultasUso, []);
+  const p = await lojas({ uso: new Error("nem deveria ser chamado") });
+  p.tabelas.fiscal_config[0] = configNfse({ ambiente: "producao", spedy_company_id: PROD_TITULAR_ID });
+  p.tabelas.fiscal_segredos[0] = { id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: MARCADOR_TITULAR };
+  p.tabelas.notas_fiscais = [];
+  const rp = await FUNCOES["fiscal-nfse-emitir"](p, "token-admin", "admin");
+  assertEquals(rp.status, 200, await rp.clone().text());
+  assertEquals(p.prod.quantas("emitir"), 1);
+  assertEquals(p.consultasUso, []);
+});
+
+Deno.test("LIMITE: dono com config em produção continua 409 producao_nao_liberada (a trava de produção vem antes do limite)", async () => {
+  const l = await lojas({ ambienteDono: "producao", uso: { usadas: 50, limite: 50 } });
+  const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
+  assertEquals([r.status, (await r.json()).motivo], [409, "producao_nao_liberada"]);
+  assertEquals(l.consultasUso, []);
 });
 
 // ---------------------------------------------------------------------------
