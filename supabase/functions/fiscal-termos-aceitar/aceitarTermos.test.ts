@@ -53,13 +53,37 @@ function montar(extra: Partial<Dependencias> = {}) {
 const HASH = await hashTermos();
 const corpoOk = () => ({ versao: VERSAO_TERMOS_FISCAIS, hash_sha256: HASH });
 
-Deno.test("termos: versão 'v1-rascunho' e hash SHA-256 do texto (64 hex); mudar o texto muda o hash", async () => {
-  assertEquals(VERSAO_TERMOS_FISCAIS, "v1-rascunho");
+Deno.test("termos: versão 'v1-2026-12' e hash SHA-256 do texto (64 hex); mudar o texto muda o hash", async () => {
+  assertEquals(VERSAO_TERMOS_FISCAIS, "v1-2026-12");
   assert(/^[0-9a-f]{64}$/.test(HASH));
-  assert(TEXTO_TERMOS_FISCAIS.startsWith("Declaro que os dados fiscais informados"));
+  assert(TEXTO_TERMOS_FISCAIS.startsWith("TERMOS DE RESPONSABILIDADE FISCAL DO MECAPP\n\n1. "));
+  // Título + 8 itens numerados, separados por uma linha em branco.
+  const partes = TEXTO_TERMOS_FISCAIS.split("\n\n");
+  assertEquals(partes.length, 9);
+  partes.slice(1).forEach((p, i) => assert(p.startsWith(`${i + 1}. `), p));
   assert((await hashTermos(TEXTO_TERMOS_FISCAIS + " ")) !== HASH);
   // SHA-256 conhecido de "abc" (prova que é SHA-256 em UTF-8, igual ao navegador).
   assertEquals(await hashTermos("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+// SHA-256 do texto de "v1-rascunho" (publicado até 2026-12): quem aceitou aquele precisa aceitar o novo.
+const HASH_RASCUNHO = "a5917f1d5fa8b3ec4b921645249e37f02842e7e0126579b9ead9e08c70f11b2d";
+
+Deno.test("aceite do 'v1-rascunho' deixa de valer; o da versão atual vale; o hash mudou", async () => {
+  const atual = { versao: VERSAO_TERMOS_FISCAIS, hash: HASH };
+  assert(HASH !== HASH_RASCUNHO);
+  assertEquals(aceiteVale({ versao: "v1-rascunho", hash_sha256: HASH_RASCUNHO }, atual), false);
+  assertEquals(aceiteVale({ versao: "v1-rascunho", hash_sha256: HASH }, atual), false);
+  assertEquals(aceiteVale({ versao: VERSAO_TERMOS_FISCAIS, hash_sha256: HASH_RASCUNHO }, atual), false);
+  assertEquals(aceiteVale({ versao: VERSAO_TERMOS_FISCAIS, hash_sha256: HASH }, atual), true);
+
+  // Na função: aceite antigo já gravado + tela antiga aberta = 409; aceitar o novo grava outra linha.
+  const { handler, tabelas } = montar();
+  tabelas.fiscal_aceites.push({ user_id: DONO_LIBERADO, versao: "v1-rascunho", hash_sha256: HASH_RASCUNHO });
+  assertEquals((await handler(postJson("token-dono", { versao: "v1-rascunho", hash_sha256: HASH_RASCUNHO }))).status, 409);
+  const r = await handler(postJson("token-dono", corpoOk()));
+  assertEquals([r.status, (await r.json()).ja_aceito], [200, false]);
+  assertEquals(tabelas.fiscal_aceites.map((a) => a.versao), ["v1-rascunho", VERSAO_TERMOS_FISCAIS]);
 });
 
 Deno.test("aceiteVale: só a mesma versão E o mesmo hash", () => {

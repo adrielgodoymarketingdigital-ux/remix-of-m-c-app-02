@@ -25,7 +25,16 @@ export function CaixaTermosFiscais({ onAceito }: Props) {
         <h3 id="termos-fiscais-titulo" className="text-base font-semibold">Termos de responsabilidade</h3>
         <p className="text-xs text-muted-foreground">Versão {VERSAO_TERMOS_FISCAIS}</p>
       </div>
-      <p className="text-sm leading-relaxed whitespace-pre-line">{TEXTO_TERMOS_FISCAIS}</p>
+      {/* Texto longo: rola aqui dentro, para o "Li e concordo" e o Aceitar ficarem à vista. */}
+      <div
+        role="region"
+        aria-labelledby="termos-fiscais-titulo"
+        tabIndex={0}
+        data-testid="termos-fiscais-texto"
+        className="max-h-[calc(100dvh-36rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-32 overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm leading-relaxed whitespace-pre-line break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {TEXTO_TERMOS_FISCAIS}
+      </div>
 
       {carregando ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -38,19 +47,21 @@ export function CaixaTermosFiscais({ onAceito }: Props) {
         </p>
       ) : (
         <div className="space-y-3">
-          <label className="flex min-h-[44px] items-center gap-3 text-base cursor-pointer">
-            <Checkbox checked={marcado} onCheckedChange={(v) => setMarcado(v === true)} disabled={enviando} />
-            <span>Li e concordo</span>
-          </label>
-          <Button
-            type="button"
-            className="h-12 w-full text-base sm:w-auto"
-            disabled={!podeAceitarTermos({ marcado, enviando, jaAceito: aceitou })}
-            onClick={() => aceitar.mutate(undefined, { onSuccess: () => onAceito?.() })}
-          >
-            {enviando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Aceitar
-          </Button>
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex min-h-[44px] items-center gap-3 text-base cursor-pointer">
+              <Checkbox checked={marcado} onCheckedChange={(v) => setMarcado(v === true)} disabled={enviando} />
+              <span>Li e concordo</span>
+            </label>
+            <Button
+              type="button"
+              className="h-12 px-8 text-base"
+              disabled={!podeAceitarTermos({ marcado, enviando, jaAceito: aceitou })}
+              onClick={() => aceitar.mutate(undefined, { onSuccess: () => onAceito?.() })}
+            >
+              {enviando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Aceitar
+            </Button>
+          </div>
           {aceitar.error instanceof Error && <p className="text-sm text-destructive">{aceitar.error.message}</p>}
           {erroLeitura && <p className="text-sm text-destructive">{erroLeitura}</p>}
         </div>
