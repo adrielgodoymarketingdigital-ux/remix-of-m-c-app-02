@@ -20,9 +20,15 @@ import {
 } from "../../src/lib/fiscal/dadosFiscais.ts";
 import { fiscalVisivelPara } from "../../src/lib/fiscal/visibilidade.ts";
 
-Deno.test("visibilidade: só admin vê o módulo fiscal", () => {
+Deno.test("visibilidade: admin sempre; dono só com fiscal_meu_acesso = true (Parte D)", () => {
   assertEquals(fiscalVisivelPara({ isAdmin: true }), true);
+  assertEquals(fiscalVisivelPara({ isAdmin: true, liberado: false }), true);
   assertEquals(fiscalVisivelPara({ isAdmin: false }), false);
+  assertEquals(fiscalVisivelPara({ isAdmin: false, liberado: false }), false);
+  assertEquals(fiscalVisivelPara({ isAdmin: false, liberado: true }), true);
+  // Valores estranhos (resposta inesperada da RPC) nunca liberam.
+  assertEquals(fiscalVisivelPara({ isAdmin: false, liberado: "true" as unknown as boolean }), false);
+  assertEquals(fiscalVisivelPara({ isAdmin: "sim" as unknown as boolean }), false);
 });
 
 Deno.test("formulário vazio grava tudo null (nunca string vazia)", () => {

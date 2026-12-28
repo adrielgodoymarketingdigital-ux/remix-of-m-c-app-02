@@ -6667,6 +6667,7 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: string
       }
+      fiscal_meu_acesso: { Args: never; Returns: boolean }
       fn_extrato_eventos_raw: {
         Args: {
           p_data_fim?: string
