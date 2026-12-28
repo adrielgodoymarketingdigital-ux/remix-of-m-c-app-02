@@ -90,6 +90,9 @@ INSERT INTO public.configuracoes_loja (user_id, empresa_id, nome_loja, created_a
   ('${C}', NULL, NULL, '2026-01-01');
 `;
 
+/** Banco vazio (para quem monta a própria cadeia de migrations). */
+export const novoBanco = () => new PGlite();
+
 /** Banco novo com a base, D1 e as migrations pedidas (na ordem). */
 export async function bancoCom(...migrations) {
   const db = new PGlite();
