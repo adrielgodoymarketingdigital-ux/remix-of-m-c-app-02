@@ -103,6 +103,7 @@ export const ADMIN_MENU: { title: string; url: string; badgeKey: "feedbacksPende
   { title: "Notificações", url: "/admin/notificacoes", badgeKey: null },
   { title: "Alterações/Correções", url: "/admin/alteracoes-correcoes", badgeKey: null },
   { title: "Compatibilidade de Película e Vidro", url: "/admin/compatibilidade-pelicula", badgeKey: null },
+  { title: "Fiscal: liberação", url: "/admin/fiscal-liberacao", badgeKey: null },
 ];
 
 export interface ContextoMenu {

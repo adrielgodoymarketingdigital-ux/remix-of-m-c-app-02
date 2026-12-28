@@ -78,6 +78,7 @@ const AdminFinanceiro = lazy(() => import("./pages/AdminFinanceiro"));
 const AdminCupons = lazy(() => import("./pages/AdminCupons"));
 const AdminAlteracoesCorrecoes = lazy(() => import("./pages/AdminAlteracoesCorrecoes"));
 const AdminCompatibilidadePelicula = lazy(() => import("./pages/AdminCompatibilidadePelicula"));
+const AdminFiscalLiberacao = lazy(() => import("./pages/AdminFiscalLiberacao"));
 const AdminMarketing = lazy(() => import("./pages/AdminMarketing"));
 const CompatibilidadePelicula = lazy(() => import("./pages/CompatibilidadePelicula"));
 const CompletarCadastro = lazy(() => import("./pages/CompletarCadastro"));
@@ -574,6 +575,11 @@ function AppRoutes() {
           <Route path="/admin/compatibilidade-pelicula" element={
             <ProtectedAppRoute>
               <AdminCompatibilidadePelicula />
+            </ProtectedAppRoute>
+          } />
+          <Route path="/admin/fiscal-liberacao" element={
+            <ProtectedAppRoute>
+              <AdminFiscalLiberacao />
             </ProtectedAppRoute>
           } />
           <Route path="/admin/marketing" element={

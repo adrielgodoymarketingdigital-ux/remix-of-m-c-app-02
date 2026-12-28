@@ -67,6 +67,7 @@ const menu: Traducao<typeof menuPtBR> = {
       admin_notificacoes: "Notificaciones",
       "admin_alteracoes-correcoes": "Cambios/Correcciones",
       "admin_compatibilidade-pelicula": "Compatibilidad de protector y vidrio",
+      "admin_fiscal-liberacao": "Fiscal: habilitación",
     },
   },
   ajuda: "Ayuda",

@@ -6667,6 +6667,60 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: string
       }
+      fiscal_admin_buscar_loja: {
+        Args: { p_texto: string }
+        Returns: { nome_loja: string | null; user_id: string }[]
+      }
+      fiscal_admin_definir_global: { Args: { p_ligada: boolean }; Returns: boolean }
+      fiscal_admin_definir_limite: {
+        Args: { p_limite: number | null; p_user_id: string }
+        Returns: number | null
+      }
+      fiscal_admin_definir_limite_padrao: { Args: { p_limite: number }; Returns: number }
+      fiscal_admin_estado: {
+        Args: never
+        Returns: {
+          alterado_em: string
+          alterado_por_email: string | null
+          ligada: boolean
+          limite_padrao: number
+        }[]
+      }
+      fiscal_admin_historico: {
+        Args: never
+        Returns: {
+          feito_em: string
+          feito_por_email: string | null
+          id: number
+          ligada: boolean
+          limite: number | null
+          loja_id: string | null
+          nome_loja: string | null
+          observacao: string | null
+          tipo: string
+        }[]
+      }
+      fiscal_admin_liberar_loja: {
+        Args: { p_liberada: boolean; p_observacao?: string | null; p_user_id: string }
+        Returns: boolean
+      }
+      fiscal_admin_lojas: {
+        Args: never
+        Returns: {
+          alterado_em: string
+          liberada: boolean
+          limite_efetivo: number
+          limite_notas_mes: number | null
+          nome_loja: string | null
+          observacao: string | null
+          usadas_mes: number
+          user_id: string
+        }[]
+      }
+      fiscal_admin_uso_mes: {
+        Args: { p_mes?: string | null }
+        Returns: { limite: number; nome_loja: string | null; usadas: number; user_id: string }[]
+      }
       fiscal_meu_aceite_termos: {
         Args: never
         Returns: {

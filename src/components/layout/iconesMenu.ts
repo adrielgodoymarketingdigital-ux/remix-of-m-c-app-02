@@ -95,6 +95,7 @@ export const ICONES_ADMIN: Record<string, LucideIcon> = {
   "/admin/notificacoes": Bell,
   "/admin/alteracoes-correcoes": ClipboardList,
   "/admin/compatibilidade-pelicula": Layers,
+  "/admin/fiscal-liberacao": Landmark,
 };
 
 export type ItemMenuComIcone = ItemMenu & { icon: LucideIcon };

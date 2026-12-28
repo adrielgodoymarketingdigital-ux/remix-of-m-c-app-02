@@ -66,6 +66,7 @@ const menu = {
       admin_notificacoes: "Notificações",
       "admin_alteracoes-correcoes": "Alterações/Correções",
       "admin_compatibilidade-pelicula": "Compatibilidade de Película e Vidro",
+      "admin_fiscal-liberacao": "Fiscal: liberação",
     },
   },
   ajuda: "Ajuda",
