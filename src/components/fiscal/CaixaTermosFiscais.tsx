@@ -1,0 +1,59 @@
+import { useState } from "react";
+import { CheckCircle2, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useTermosFiscais } from "@/hooks/useTermosFiscais";
+import { dataBrasilia, podeAceitarTermos, TEXTO_TERMOS_FISCAIS, VERSAO_TERMOS_FISCAIS } from "@/lib/fiscal/termos";
+
+interface Props {
+  /** Chamado depois que o aceite foi gravado (o passo a passo avança). */
+  onAceito?: () => void;
+}
+
+/**
+ * Caixa "Termos de responsabilidade" (Parte D, D4): texto, "Li e concordo" e
+ * Aceitar. Ainda NÃO está em nenhuma tela: será usada pelo passo a passo (D5).
+ */
+export function CaixaTermosFiscais({ onAceito }: Props) {
+  const { aceitou, ultimoAceite, carregando, erroLeitura, aceitar } = useTermosFiscais();
+  const [marcado, setMarcado] = useState(false);
+  const enviando = aceitar.isPending;
+
+  return (
+    <section className="rounded-lg border bg-card p-4 space-y-4" aria-labelledby="termos-fiscais-titulo">
+      <div>
+        <h3 id="termos-fiscais-titulo" className="text-base font-semibold">Termos de responsabilidade</h3>
+        <p className="text-xs text-muted-foreground">Versão {VERSAO_TERMOS_FISCAIS}</p>
+      </div>
+      <p className="text-sm leading-relaxed whitespace-pre-line">{TEXTO_TERMOS_FISCAIS}</p>
+
+      {carregando ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Conferindo…
+        </div>
+      ) : aceitou ? (
+        <p className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
+          <CheckCircle2 className="h-4 w-4" />
+          Você aceitou estes termos{ultimoAceite?.aceito_em ? ` em ${dataBrasilia(ultimoAceite.aceito_em)}` : ""}.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <label className="flex items-start gap-2 text-sm cursor-pointer">
+            <Checkbox checked={marcado} onCheckedChange={(v) => setMarcado(v === true)} disabled={enviando} />
+            <span>Li e concordo</span>
+          </label>
+          <Button
+            type="button"
+            disabled={!podeAceitarTermos({ marcado, enviando, jaAceito: aceitou })}
+            onClick={() => aceitar.mutate(undefined, { onSuccess: () => onAceito?.() })}
+          >
+            {enviando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            Aceitar
+          </Button>
+          {aceitar.error instanceof Error && <p className="text-sm text-destructive">{aceitar.error.message}</p>}
+          {erroLeitura && <p className="text-sm text-destructive">{erroLeitura}</p>}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -66,6 +66,9 @@ verify_jwt = true
 [functions.fiscal-csc-salvar]
 verify_jwt = true
 
+[functions.fiscal-termos-aceitar]
+verify_jwt = true
+
 # Consulta pública de CNPJ (Dados da loja e tela Fiscal): qualquer usuário logado.
 [functions.consultar-cnpj]
 verify_jwt = true

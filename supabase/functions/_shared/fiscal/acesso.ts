@@ -229,7 +229,7 @@ export const hojeBrasilia = () =>
 /** Envolve o handler: OPTIONS, RespostaPronta e erro inesperado (500 genérico, log sem detalhe sensível). */
 export function comTratamento(
   nome: string,
-  deps: DependenciasFiscais,
+  deps: Pick<DependenciasFiscais, "log">,
   fluxo: (req: Request) => Promise<Response>,
 ): (req: Request) => Promise<Response> {
   const log = deps.log ?? (() => {});
