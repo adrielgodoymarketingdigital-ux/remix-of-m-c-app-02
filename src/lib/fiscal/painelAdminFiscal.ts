@@ -52,8 +52,16 @@ export function resumoFranquia(usos: { usadas: number }[]): ResumoFranquia {
 }
 
 /** Texto do histórico, em palavras simples. */
-export function descreverEvento(e: { tipo: string; ligada: boolean; limite: number | null; nome_loja: string | null }): string {
+export function descreverEvento(e: {
+  tipo: string; ligada: boolean; limite: number | null; nome_loja: string | null; assunto?: string; detalhe?: string | null;
+}): string {
   const loja = e.nome_loja ?? "loja sem nome";
+  // Produção (D3): o assunto manda; o tipo só diz se é geral ou de uma loja.
+  if (e.assunto === "producao_automatica") return e.ligada ? "Produção automática LIGADA" : "Produção automática desligada";
+  if (e.assunto === "producao_loja") return `${loja}: produção ${(ROTULO_DECISAO[e.detalhe as DecisaoProducao] ?? e.detalhe ?? "alterada").toLowerCase()}`;
+  if (e.assunto === "producao_vagas") {
+    return e.tipo === "loja" ? `${loja}: ${e.detalhe ?? "vaga alterada"}` : `Teto de vagas: ${e.limite ?? "—"}${e.detalhe ? ` (${e.detalhe})` : ""}`;
+  }
   switch (e.tipo) {
     case "global":
       return e.ligada ? "Chave geral LIGADA" : "Chave geral desligada";
@@ -67,3 +75,48 @@ export function descreverEvento(e: { tipo: string; ligada: boolean; limite: numb
       return e.tipo;
   }
 }
+
+// ── Produção por loja (D3) ──
+
+export type DecisaoProducao = "nao_decidida" | "liberada" | "bloqueada";
+
+export const ROTULO_DECISAO: Record<DecisaoProducao, string> = {
+  nao_decidida: "Não decidida",
+  liberada: "Liberada",
+  bloqueada: "Bloqueada",
+};
+
+export const PALAVRA_DEVOLVER = "DEVOLVER";
+export const podeDevolver = (texto: string): boolean => texto.trim() === PALAVRA_DEVOLVER;
+
+/** "11222333000181" -> "11.222.333/0001-81". Ausente = "sem CNPJ". */
+export function formatarCnpj(cnpj: string | null): string {
+  return cnpj && cnpj.length === 14 ? cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5") : "sem CNPJ";
+}
+
+export interface LojaProducao {
+  decisao: string;
+  situacao: string;
+  vaga_estado: string | null;
+  empresa_criada: boolean;
+  em_andamento: boolean;
+}
+
+/** Em que pé está a empresa de produção da loja, em palavras simples. */
+export function estadoDaEmpresa(l: LojaProducao): string {
+  if (l.vaga_estado === "ativa") return "Empresa ativa";
+  if (l.vaga_estado === "incerta") return "Vaga INCERTA: conferir na Spedy";
+  if (l.vaga_estado === "reservada") {
+    if (l.em_andamento) return "Ativação em andamento";
+    return l.empresa_criada ? "Empresa criada, falta terminar a ativação" : "Vaga reservada, empresa ainda não criada";
+  }
+  return "Sem empresa de produção";
+}
+
+/** A loja pode emitir nota real hoje? (liberação + empresa ativa; o servidor confere o resto) */
+export const emiteProducao = (l: LojaProducao): boolean =>
+  l.vaga_estado === "ativa" && (l.situacao === "liberada_admin" || l.situacao === "liberada_automatica");
+
+/** Só vaga sem empresa salva e sem ativação em andamento (o banco confere de novo). */
+export const vagaDevolvivel = (l: LojaProducao): boolean =>
+  (l.vaga_estado === "incerta" || l.vaga_estado === "reservada") && !l.empresa_criada && !l.em_andamento;

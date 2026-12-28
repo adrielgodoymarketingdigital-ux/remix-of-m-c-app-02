@@ -6677,6 +6677,16 @@ export type Database = {
         Returns: number | null
       }
       fiscal_admin_definir_limite_padrao: { Args: { p_limite: number }; Returns: number }
+      fiscal_admin_definir_producao_automatica: {
+        Args: { p_confirmacao?: string | null; p_ligada: boolean }
+        Returns: boolean
+      }
+      fiscal_admin_definir_producao_loja: {
+        Args: { p_decisao: string; p_observacao?: string | null; p_user_id: string }
+        Returns: string
+      }
+      fiscal_admin_definir_vagas: { Args: { p_externas: number; p_teto: number }; Returns: number }
+      fiscal_admin_devolver_vaga: { Args: { p_confirmacao: string; p_vaga_id: string }; Returns: boolean }
       fiscal_admin_estado: {
         Args: never
         Returns: {
@@ -6689,6 +6699,22 @@ export type Database = {
       fiscal_admin_historico: {
         Args: never
         Returns: {
+          feito_em: string
+          feito_por_email: string | null
+          id: number
+          ligada: boolean
+          limite: number | null
+          loja_id: string | null
+          nome_loja: string | null
+          observacao: string | null
+          tipo: string
+        }[]
+      }
+      fiscal_admin_historico_v2: {
+        Args: never
+        Returns: {
+          assunto: string
+          detalhe: string | null
           feito_em: string
           feito_por_email: string | null
           id: number
@@ -6717,6 +6743,37 @@ export type Database = {
           user_id: string
         }[]
       }
+      fiscal_admin_producao_estado: {
+        Args: never
+        Returns: {
+          automatica: boolean
+          externas: number
+          incertas: number
+          livres: number
+          lojas_pela_automatica: number
+          teto: number
+          usadas: number
+        }[]
+      }
+      fiscal_admin_producao_lojas_v2: {
+        Args: never
+        Returns: {
+          certificado_status: string | null
+          certificado_validade: string | null
+          cnpj_cadastro: string | null
+          cnpj_congelado: string | null
+          decisao: string
+          desde: string | null
+          em_andamento: boolean
+          empresa_criada: boolean
+          nome_loja: string | null
+          situacao: string
+          teste_autorizado: boolean
+          user_id: string
+          vaga_estado: string | null
+          vaga_id: string | null
+        }[]
+      }
       fiscal_admin_uso_mes: {
         Args: { p_mes?: string | null }
         Returns: { limite: number; nome_loja: string | null; usadas: number; user_id: string }[]
@@ -6727,6 +6784,16 @@ export type Database = {
           aceito_em: string
           hash_sha256: string
           versao: string
+        }[]
+      }
+      fiscal_minha_producao: {
+        Args: never
+        Returns: {
+          ativada_em: string | null
+          certificado_status: string | null
+          certificado_validade: string | null
+          estado: string | null
+          situacao: string
         }[]
       }
       fiscal_meu_uso: {

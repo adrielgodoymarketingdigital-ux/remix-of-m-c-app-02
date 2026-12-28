@@ -3,27 +3,13 @@
 // não aceita endereço de banco, então não tem como atingir o Supabase.
 // Rodar: PG_BIN=/caminho/postgres17/bin PG_DIR=/pasta/com/node_modules/pg \
 //        PGLITE_DIR=/tmp/pg node scripts/testes-fiscal/vagas-d3-postgres.mjs
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { BASE, criarRunner, lerMigration } from "./baseFiscalPglite.mjs";
 import { D3_BASE, D3_PAINEL, MIGRATIONS_ANTES, TABELAS_FISCAIS } from "./baseProducaoD3.mjs";
+import { subirPostgres } from "./postgresDescartavel.mjs";
 
-const pg = createRequire(join(resolve(process.env.PG_DIR ?? "."), "noop.js"))("pg");
-const bin = (n) => join(process.env.PG_BIN ?? "", n);
-const pasta = mkdtempSync(join(tmpdir(), "vagas-d3-"));
-const porta = 55440;
 const CONEXOES = 20;
-const cfg = { host: "127.0.0.1", port: porta, user: "postgres", database: "postgres" };
-execFileSync(bin("initdb"), ["-D", pasta, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C"], { stdio: "ignore" });
-execFileSync(bin("pg_ctl"), ["-D", pasta, "-w", "-o", `-p ${porta} -c listen_addresses=127.0.0.1 -c unix_socket_directories=''`, "-l", join(pasta, "log"), "start"], { stdio: "ignore" });
-process.on("exit", () => {
-  try { execFileSync(bin("pg_ctl"), ["-D", pasta, "-m", "immediate", "stop"], { stdio: "ignore" }); } catch { /* já parou */ }
-  rmSync(pasta, { recursive: true, force: true });
-});
+const { pg, cfg } = subirPostgres(55440);
 
 const db = new pg.Client(cfg);
 await db.connect();

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { DecisaoProducao } from "@/lib/fiscal/painelAdminFiscal";
 
 /**
  * Painel de liberação do fiscal (admin do MecApp). Tudo pelas RPCs
@@ -46,7 +47,28 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     queryKey: [CHAVE, "historico"],
     enabled: habilitado,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("fiscal_admin_historico");
+      const { data, error } = await supabase.rpc("fiscal_admin_historico_v2");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  // Produção (D3). Leituras próprias: se falharem, o resto do painel continua.
+  const producao = useQuery({
+    queryKey: [CHAVE, "producao"],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fiscal_admin_producao_estado");
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+
+  const producaoLojas = useQuery({
+    queryKey: [CHAVE, "producao-lojas"],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fiscal_admin_producao_lojas_v2");
       if (error) throw error;
       return data ?? [];
     },
@@ -88,7 +110,44 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     onSettled: recarregar,
   });
 
-  return { estado, lojas, uso, historico, definirGlobal, liberarLoja, definirLimite, definirLimitePadrao };
+  /** `confirmacao` vai para o banco, que confere a palavra de novo. */
+  const definirProducaoAutomatica = useMutation({
+    mutationFn: async (v: { ligada: boolean; confirmacao: string | null }) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_producao_automatica", { p_ligada: v.ligada, p_confirmacao: v.confirmacao });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  const definirProducaoLoja = useMutation({
+    mutationFn: async (v: { userId: string; decisao: DecisaoProducao }) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_producao_loja", { p_user_id: v.userId, p_decisao: v.decisao });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  const definirVagas = useMutation({
+    mutationFn: async (v: { teto: number; externas: number }) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_vagas", { p_teto: v.teto, p_externas: v.externas });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  const devolverVaga = useMutation({
+    mutationFn: async (v: { vagaId: string; confirmacao: string }) => {
+      const { data, error } = await supabase.rpc("fiscal_admin_devolver_vaga", { p_vaga_id: v.vagaId, p_confirmacao: v.confirmacao });
+      if (error) throw error;
+      if (data !== true) throw new Error("Esta vaga não pode ser devolvida: a empresa já foi salva, está ativa ou a vaga já voltou.");
+    },
+    onSettled: recarregar,
+  });
+
+  return {
+    estado, lojas, uso, historico, definirGlobal, liberarLoja, definirLimite, definirLimitePadrao,
+    producao, producaoLojas, definirProducaoAutomatica, definirProducaoLoja, definirVagas, devolverVaga,
+  };
 }
 
 /** Busca de loja por e-mail ou nome (mín. 3 letras; o banco devolve no máximo 10, só id e nome). */

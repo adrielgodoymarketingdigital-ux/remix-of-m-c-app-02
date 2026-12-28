@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Search, ShieldAlert } from "lucide-react";
+import { PainelProducaoFiscal } from "@/components/admin/PainelProducaoFiscal";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -58,13 +59,14 @@ export default function AdminFiscalLiberacao() {
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">Fiscal: liberação para lojistas</h1>
             <p className="text-sm text-muted-foreground">
-              Só homologação (notas de teste) para os lojistas. A emissão em produção continua só pela lista do servidor.
+              Quem usa o fiscal em teste (homologação) e quem pode emitir nota REAL (produção). São liberações separadas.
             </p>
           </div>
           <CardChaveGeral painel={painel} />
           <CardUso painel={painel} />
           <CardLojas painel={painel} />
           <CardBusca painel={painel} />
+          <PainelProducaoFiscal painel={painel} />
           <CardHistorico painel={painel} />
         </div>
       </main>
@@ -377,7 +379,7 @@ function CardHistorico({ painel }: { painel: Painel }) {
     <Card className="rounded-2xl">
       <CardHeader>
         <CardTitle className="text-lg">Histórico</CardTitle>
-        <CardDescription>Últimas 20 mudanças.</CardDescription>
+        <CardDescription>Últimas 40 mudanças.</CardDescription>
       </CardHeader>
       <CardContent>
         {painel.historico.isError ? (

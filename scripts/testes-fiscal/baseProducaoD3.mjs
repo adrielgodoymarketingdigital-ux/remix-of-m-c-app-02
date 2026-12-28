@@ -10,6 +10,7 @@ export const MIGRATIONS_ANTES = [
 ];
 export const D3_BASE = "20261230120000_fiscal_producao_d3.sql";
 export const D3_PAINEL = "20261230130000_fiscal_producao_painel_d3.sql";
+export const D3B_ATIVACAO = "20261231120000_fiscal_producao_ativacao_d3b.sql";
 
 export const CFG = {
   [ADMIN]: "00000000-0000-0000-0001-0000000000ad",
@@ -46,4 +47,14 @@ INSERT INTO public.fiscal_segredos (config_id, api_key_cifrada) VALUES
 INSERT INTO public.notas_fiscais (user_id, tipo, status, ambiente, ambiente_emissor, emitida_em, numero, created_at) VALUES
   ('${ADMIN}', 'nfse', 'autorizada', 'producao', 'production', '2026-12-01', '1', '2026-12-01'),
   ('${ADMIN}', 'nfse', 'autorizada', 'producao', 'production', '2026-12-02', '2', '2026-12-02');
+`;
+
+/** CNPJ no cadastro da matriz, que a Entrega B confere (a filial de A tem outro, de propósito). */
+export const CADASTRO = `
+ALTER TABLE public.configuracoes_loja ADD COLUMN cnpj text, ADD COLUMN tipo_documento text;
+UPDATE public.configuracoes_loja SET cnpj = '11.222.333/0001-81' WHERE user_id = '${A}' AND empresa_id IS NULL;
+UPDATE public.configuracoes_loja SET cnpj = '11222333000262' WHERE user_id = '${A}' AND empresa_id IS NOT NULL;
+UPDATE public.configuracoes_loja SET cnpj = '44.555.666/0001-81' WHERE user_id = '${B}';
+UPDATE public.configuracoes_loja SET cnpj = '77888999000181' WHERE user_id = '${C}';
+UPDATE public.configuracoes_loja SET cnpj = '99888777000181' WHERE user_id = '${ADMIN}';
 `;

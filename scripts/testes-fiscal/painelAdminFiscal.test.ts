@@ -1,6 +1,6 @@
 // deno test --no-check scripts/testes-fiscal/painelAdminFiscal.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { descreverEvento, podeLigar, resumoFranquia, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
+import { descreverEvento, emiteProducao, estadoDaEmpresa, formatarCnpj, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
 
 Deno.test("podeLigar: só com LIGAR digitado (maiúsculas; espaços nas pontas tudo bem)", () => {
   assertEquals(podeLigar("LIGAR"), true);
@@ -31,4 +31,33 @@ Deno.test("descreverEvento: frases simples", () => {
   assertEquals(descreverEvento({ tipo: "loja", ligada: false, limite: null, nome_loja: "Maria" }), "Maria: não liberada");
   assert(descreverEvento({ tipo: "limite_loja", ligada: false, limite: null, nome_loja: null }).includes("padrão"));
   assertEquals(descreverEvento({ tipo: "limite_padrao", ligada: false, limite: 30, nome_loja: null }), "Limite padrão: 30 notas/mês");
+});
+
+const loja = (x = {}) => ({ decisao: "liberada", situacao: "liberada_admin", vaga_estado: null as string | null, empresa_criada: false, em_andamento: false, ...x });
+
+Deno.test("produção: devolver só com DEVOLVER, sem empresa salva e sem ativação em andamento", () => {
+  assertEquals(podeDevolver(" DEVOLVER "), true);
+  for (const t of ["", "devolver", "LIGAR"]) assertEquals(podeDevolver(t), false, t);
+  assertEquals(vagaDevolvivel(loja({ vaga_estado: "incerta" })), true);
+  assertEquals(vagaDevolvivel(loja({ vaga_estado: "reservada" })), true);
+  for (const x of [{}, { vaga_estado: "ativa", empresa_criada: true }, { vaga_estado: "reservada", empresa_criada: true }, { vaga_estado: "reservada", em_andamento: true }]) {
+    assertEquals(vagaDevolvivel(loja(x)), false);
+  }
+});
+
+Deno.test("produção: textos da empresa, do CNPJ e do histórico", () => {
+  assertEquals(formatarCnpj("11222333000181"), "11.222.333/0001-81");
+  assertEquals(formatarCnpj(null), "sem CNPJ");
+  assertEquals(estadoDaEmpresa(loja()), "Sem empresa de produção");
+  assert(estadoDaEmpresa(loja({ vaga_estado: "incerta" })).includes("INCERTA"));
+  assertEquals(estadoDaEmpresa(loja({ vaga_estado: "reservada", em_andamento: true })), "Ativação em andamento");
+  assertEquals(emiteProducao(loja({ vaga_estado: "ativa" })), true);
+  assertEquals(emiteProducao(loja({ vaga_estado: "ativa", situacao: "bloqueada" })), false);
+  assertEquals(emiteProducao(loja()), false);
+  const e = (x: object) => descreverEvento({ tipo: "loja", ligada: false, limite: null, nome_loja: "Maria", ...x });
+  assertEquals(e({ assunto: "producao_loja", detalhe: "nao_decidida" }), "Maria: produção não decidida");
+  assertEquals(e({ assunto: "producao_vagas", detalhe: "vaga devolvida (estava incerta)" }), "Maria: vaga devolvida (estava incerta)");
+  assertEquals(e({ tipo: "global", assunto: "producao_vagas", limite: 40, detalhe: "externas: 1" }), "Teto de vagas: 40 (externas: 1)");
+  assertEquals(e({ tipo: "global", assunto: "producao_automatica", ligada: true }), "Produção automática LIGADA");
+  assertEquals(e({ assunto: "homologacao", ligada: true }), "Maria: liberada");
 });
