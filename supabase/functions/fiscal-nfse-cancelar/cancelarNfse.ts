@@ -3,10 +3,12 @@
 //      (sem confirmarCancelamento === true, nota_id inválido ou motivo fora dos
 //      limites -> 400, sem ler nada do emissor)
 //   2. fiscal_config da matriz; nota do PRÓPRIO usuário e tipo 'nfse' (senão 404)
-//   3. nota de produção: liberação por usuário (FISCAL_PRODUCAO_USER_IDS; senão 409)
+//   3. nota de produção: admin com liberação por usuário (FISCAL_PRODUCAO_USER_IDS;
+//      senão 409); dono com a empresa real ativa da loja. Fiscal desligado, loja não
+//      liberada e freio NÃO impedem cancelar nota real já emitida (autenticarOuNotaReal)
 //   4. só status 'autorizada' (processando: aguarde; cancelada: já cancelada;
 //      rejeitada/erro: não há o que cancelar) -> 409
-//   5. config da loja no mesmo ambiente da nota; dependências e chave do ambiente
+//   5. config da loja no mesmo ambiente da nota (admin; o dono tem uma chave por ambiente); dependências e chave do ambiente
 //      (depsDoAmbiente / chaveDaEmpresaNoAmbiente, como a emissão)
 //   6. cancelamento já pedido (motivo_cancelamento gravado): NÃO pede de novo;
 //      consulta o emissor e devolve o estado
@@ -18,14 +20,15 @@
 // passa de 24 horas sem confirmar. Nada sensível vai em retorno.
 // O texto do motivo é da loja: vai para notas_fiscais.motivo_cancelamento e para o
 // emissor, NUNCA para log nem para notas_fiscais_eventos (pode ter dado pessoal).
-import { autenticarDonoLiberado, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { autenticarDonoLiberado, comTratamento, hojeBrasilia, json, type Linha } from "../_shared/fiscal/acesso.ts";
 import { type NotaServicoEmissor, statusDaNota, validarMotivoCancelamento } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
+  autenticarOuNotaReal,
+  autorizarProducao,
   chaveDaEmpresaNoAmbiente,
   type DependenciasNfse,
   depsDoAmbiente,
-  exigirLiberacaoProducao,
   lerMatrizNfse,
   MSG_NFSE_FLUXO,
   notaPublica,
@@ -72,7 +75,7 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-nfse-cancelar", deps, async (req) => {
     // 1
-    const acesso = await autenticarDonoLiberado(req, deps);
+    const acesso = await autenticarOuNotaReal(req, deps, () => autenticarDonoLiberado(req, deps));
     const userId = acesso.userId;
     const corpo = lerCorpo(await req.json().catch(() => null));
     if (!corpo.confirmado) return json({ error: MSG_CANCELAR.confirmacao, motivo: "confirmacao_cancelamento" }, 400);
@@ -93,7 +96,13 @@ export function criarHandler(deps: Dependencias) {
     if (!ambiente) return json({ error: MSG_NFSE_FLUXO.ambienteDesconhecido }, 409);
 
     // 3 (antes de qualquer resposta sobre a nota real)
-    if (ambiente === "producao") await exigirLiberacaoProducao(deps, acesso, { nota_id: notaId, funcao: "cancelar" });
+    const loja = ambiente === "producao"
+      ? await autorizarProducao(deps, acesso, "ler", {
+        configId,
+        hoje: deps.hoje ?? hojeBrasilia,
+        contexto: { nota_id: notaId, funcao: "cancelar" },
+      })
+      : null;
 
     // 4
     const status = String(nota.status);
@@ -105,9 +114,9 @@ export function criarHandler(deps: Dependencias) {
     if (!nota.spedy_id) return json({ error: MSG_CANCELAR.semIdEmissor, nota: notaPublica(nota) }, 409);
 
     // 5
-    if (ambiente !== ambienteConfig) return json({ error: MSG_CANCELAR.outroAmbiente, nota: notaPublica(nota) }, 409);
+    if (ambiente !== ambienteConfig && acesso.papel === "admin") return json({ error: MSG_CANCELAR.outroAmbiente, nota: notaPublica(nota) }, 409);
     const amb = await depsDoAmbiente(deps, ambiente, { nota_id: notaId, funcao: "cancelar" });
-    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
     const spedyId = String(nota.spedy_id);
 
     const salvar = async (campos: Linha) => {

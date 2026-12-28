@@ -1,0 +1,333 @@
+{
+  "producao: emitir nota nova": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/companies/titular-prod-falsa-1/settings",
+        "chave": "titular-producao",
+        "corpo": ""
+      },
+      {
+        "metodo": "POST",
+        "url": "https://api.spedy.com.br/v1/service-invoices",
+        "chave": "titular-producao",
+        "corpo": "b3c4283c50e3659763275dbe9a2d63951b290dd95400bf3f82be557380abae93"
+      }
+    ],
+    "resposta": "5f4c03fd1d7cd64c41f16c41461534a02eee91258a5aed1b6ca4d7bc14b0e980",
+    "banco": "f53d40f6f22980bab09558d2d11b8b76c0ff1ceecc05a122ada5ed2bb70a1b67",
+    "log": "5e29527a714e6e012918024a283197ad4e2f9468fd4f1c01ff716163da800f7a"
+  },
+  "producao: emitir sem confirmar": {
+    "status": 409,
+    "chamadas": [],
+    "resposta": "3f5db3f2a7093ea78118fa80d2dfaf614b861f0ac4ad5ab5fc439b3c608bf263",
+    "banco": "44276133e4357b96247948171ba63f7ae21a91ecd3d43ca56fbc6e7f1da9ced8",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: emitir de novo a OS da nota nº 1": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/companies/titular-prod-falsa-1/settings",
+        "chave": "titular-producao",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/service-invoices/nf-1",
+        "chave": "titular-producao",
+        "corpo": ""
+      }
+    ],
+    "resposta": "fc553846e2ea881ef8b03a1e15d29b535f8aa78ca4f23419c1397e67b9488ec5",
+    "banco": "b7310cc4e3ca7d3ff7e4d5bc60db937d903f07a32bc725f917b8e15a44d3e8bd",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: consultar a nota nº 2 (completa)": {
+    "status": 200,
+    "chamadas": [],
+    "resposta": "ede8acfc0288143b207cdcf74c86a2a6aa4f9987800d63d1874061ac546877f5",
+    "banco": "b7310cc4e3ca7d3ff7e4d5bc60db937d903f07a32bc725f917b8e15a44d3e8bd",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: consultar nota em processamento": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/service-invoices/nf-3",
+        "chave": "titular-producao",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/service-invoices/nf-3/xml",
+        "chave": "titular-producao",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/service-invoices/nf-3/pdf",
+        "chave": "titular-producao",
+        "corpo": ""
+      }
+    ],
+    "resposta": "4172f591cdc0824800461f085c289d56eb1acf86dedb02884f25d53602069a35",
+    "banco": "461d4be0f6c287dc87ce3d53726a5454fa9e49fb443e073c348fe1d2e270ff4f",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: cancelar uma terceira nota": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "DELETE",
+        "url": "https://api.spedy.com.br/v1/service-invoices/nf-3",
+        "chave": "titular-producao",
+        "corpo": "785a979c01668b604bef981c593f40facee9193859514ffd954cf9bd99fee9c4"
+      }
+    ],
+    "resposta": "f33d675cd6ecbe32e58a88206ae566bb9bb039f0c0417ba51dba38c415765efc",
+    "banco": "fed8ecfc5ff30c80d81cdad2c93b23884acd3f46dfa62d2c4c8d4e520055a7dd",
+    "log": "83086994e36d0c6fc334d7cdb771057c3316896faf4578b6bf32da9b7f1db07f"
+  },
+  "producao: info": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/companies/titular-prod-falsa-1/settings",
+        "chave": "titular-producao",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/service-invoices/cities/3503307/settings",
+        "chave": "(sem chave)",
+        "corpo": ""
+      }
+    ],
+    "resposta": "afba57d38bd5ca5cabd76b3e34c98b6c5a78e6d55c85ccedf59152f5ca04e8f7",
+    "banco": "b7310cc4e3ca7d3ff7e4d5bc60db937d903f07a32bc725f917b8e15a44d3e8bd",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: atualizar status do certificado": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://api.spedy.com.br/v1/companies/titular-prod-falsa-1/certificates",
+        "chave": "titular-producao",
+        "corpo": ""
+      }
+    ],
+    "resposta": "7b5034f684b215f9fd8a325a191f26ddfc7f8cb76d687b8bd91e4e57b3cf8469",
+    "banco": "20e0d6c78b402cda6e6593e5f87b811752cd1b63c079ff046c593a8777676916",
+    "log": "2f75fc755b1dc13f9160d927fd7268d9a98d0903920741e9bfd0344e2b2d45c7"
+  },
+  "producao: enviar certificado": {
+    "status": 403,
+    "chamadas": [],
+    "resposta": "3e43a76dfec6b8442482d53b94c64b10dada26873bc3f5ae820e40e1f5968362",
+    "banco": "b7310cc4e3ca7d3ff7e4d5bc60db937d903f07a32bc725f917b8e15a44d3e8bd",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: conectar empresa": {
+    "status": 403,
+    "chamadas": [],
+    "resposta": "3e43a76dfec6b8442482d53b94c64b10dada26873bc3f5ae820e40e1f5968362",
+    "banco": "c90b6f953d76580c02d5621f9d6dfebf22ec22aea9fdda1bcc1352dc1304be0e",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "homologacao: emitir nota nova": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/settings",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      },
+      {
+        "metodo": "POST",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices",
+        "chave": "titular-sandbox",
+        "corpo": "b3c4283c50e3659763275dbe9a2d63951b290dd95400bf3f82be557380abae93"
+      }
+    ],
+    "resposta": "cabc8052996f8d56a3408c0e5c85a755d092808c033e429e20ea6c1b04f2ff25",
+    "banco": "41d07f0b9e23463fa9ab982ff4340a4b79c6911867fcccad56675bf2e9720151",
+    "log": "5e29527a714e6e012918024a283197ad4e2f9468fd4f1c01ff716163da800f7a"
+  },
+  "homologacao: emitir sem confirmar": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/settings",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      },
+      {
+        "metodo": "POST",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices",
+        "chave": "titular-sandbox",
+        "corpo": "b3c4283c50e3659763275dbe9a2d63951b290dd95400bf3f82be557380abae93"
+      }
+    ],
+    "resposta": "cabc8052996f8d56a3408c0e5c85a755d092808c033e429e20ea6c1b04f2ff25",
+    "banco": "41d07f0b9e23463fa9ab982ff4340a4b79c6911867fcccad56675bf2e9720151",
+    "log": "5e29527a714e6e012918024a283197ad4e2f9468fd4f1c01ff716163da800f7a"
+  },
+  "homologacao: emitir de novo a OS da nota nº 1": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/settings",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices/nf-1",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      }
+    ],
+    "resposta": "d995d45087dcdfe588ecd9ee47d9e28860cc0de2214ea6125925f11cbac49f21",
+    "banco": "cc3c6011b450c311b017a20629cbaa7b348eae7040c01584d3ebae0a3d47c8b8",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "homologacao: consultar a nota nº 2 (completa)": {
+    "status": 200,
+    "chamadas": [],
+    "resposta": "19e1f50c0bb624322fb1e7913c1cb96e349c3ad5cf825d664b53564a63fa9edc",
+    "banco": "cc3c6011b450c311b017a20629cbaa7b348eae7040c01584d3ebae0a3d47c8b8",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "homologacao: consultar nota em processamento": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices/nf-3",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices/nf-3/xml",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices/nf-3/pdf",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      }
+    ],
+    "resposta": "ada850b45a3601c534960bbb77639444c3397cd42f5cf5b4ac92b658d8e23519",
+    "banco": "f8e7cc7fd92a0041a0845542d16d1801dc8e05e0c93e1432031817ee5bc0a5c6",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "homologacao: cancelar uma terceira nota": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "DELETE",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices/nf-3",
+        "chave": "titular-sandbox",
+        "corpo": "785a979c01668b604bef981c593f40facee9193859514ffd954cf9bd99fee9c4"
+      }
+    ],
+    "resposta": "9c5294e18a87570c91c8207ccc83864bcb3d380931b0d19ab161dfb988c6e1f8",
+    "banco": "8f28b7df59aecf55ecad8c095d461bbcc19388ae1f1142f0514c827f4c39d1f9",
+    "log": "83086994e36d0c6fc334d7cdb771057c3316896faf4578b6bf32da9b7f1db07f"
+  },
+  "homologacao: info": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/settings",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      },
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/service-invoices/cities/3503307/settings",
+        "chave": "(sem chave)",
+        "corpo": ""
+      }
+    ],
+    "resposta": "3459f386f381010602ada0f633659fe6bd3fd41f4172b3c357a5027725b8855c",
+    "banco": "cc3c6011b450c311b017a20629cbaa7b348eae7040c01584d3ebae0a3d47c8b8",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "homologacao: atualizar status do certificado": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/certificates",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      }
+    ],
+    "resposta": "7a22aaad3d629e292e8e97537894e366928625deee22e2e4e3c0175d7ca3f2e2",
+    "banco": "6fab7ccdf9f2353e8f09537d79538e0ff30477c9c30f2354adb32a69461ea846",
+    "log": "7ebb31577ade30101e551d314f209f761cce5204a33e2499baff6715babdaed4"
+  },
+  "homologacao: enviar certificado": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "POST",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/certificates",
+        "chave": "titular-sandbox",
+        "corpo": "5e8979ea05cb9079eaa79a3dd8d7d708bfc85aa16810875b1e038b61d403908f"
+      },
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1/certificates",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      }
+    ],
+    "resposta": "7a22aaad3d629e292e8e97537894e366928625deee22e2e4e3c0175d7ca3f2e2",
+    "banco": "6fab7ccdf9f2353e8f09537d79538e0ff30477c9c30f2354adb32a69461ea846",
+    "log": "5a5070bcbd3f21e892be72d5c57a5e14e2ceddf449a68a78fa481fa9596ca732"
+  },
+  "homologacao: conectar empresa": {
+    "status": 200,
+    "chamadas": [
+      {
+        "metodo": "GET",
+        "url": "https://sandbox-api.spedy.com.br/v1/companies/titular-falsa-1",
+        "chave": "titular-sandbox",
+        "corpo": ""
+      }
+    ],
+    "resposta": "58547e6fea212f21fede26f56c9a4ebc4053dd5a62d8741732c43197f61249fb",
+    "banco": "f58422b87ab1fe86439cafa460dc43280244df1553ee40dbf899920b4d000670",
+    "log": "2d527c9a858e3ac96b60f348488fa982b9763c0d66292d9f28479aa9fa23e2d1"
+  },
+  "producao: emitir fora da lista FISCAL_PRODUCAO_USER_IDS": {
+    "status": 409,
+    "chamadas": [],
+    "resposta": "562869d67282d62cd1763da7d8cba417bee62a84c31c334cf94407f0b7e081b4",
+    "banco": "79e94f644ada9f48a31e2e6a2c916e9f0706e6ffea4e136dd9ea24e8f707b4d6",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "producao: consultar nota de teste (outro ambiente)": {
+    "status": 409,
+    "chamadas": [],
+    "resposta": "b3683adaefbd918175a39e8bd317c9772114e0425986434e17c9f6bd8d02af8a",
+    "banco": "2d81d3a45e5122bb759e01bc75ac2cb5795fe6850bc2e405aa066bc919d8a78f",
+    "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

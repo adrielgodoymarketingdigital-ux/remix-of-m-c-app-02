@@ -1,8 +1,11 @@
 // Fluxo de fiscal-nfse-consultar: polling do status de uma NFS-e no emissor
 // (webhook fica para depois). O ambiente é o GRAVADO NA NOTA (notas_fiscais.ambiente):
 // nota de homologação consulta o sandbox; nota de produção consulta a produção
-// (com a trava FISCAL_PRODUCAO_USER_IDS). Nunca mistura: se a configuração da loja
-// estiver em outro ambiente que a nota, não consulta.
+// (admin: trava FISCAL_PRODUCAO_USER_IDS; dono: empresa real ativa da loja). Nunca
+// mistura: para o admin, se a configuração da loja estiver em outro ambiente que a
+// nota, não consulta. O dono tem uma chave por ambiente (D3), então consulta as duas.
+// Fiscal desligado, loja não liberada e freio NÃO impedem consultar nota real já
+// emitida (autenticarOuNotaReal).
 //   - Nota sem spedy_id (envio incerto): procura pelo integrationId QUE ESSA tentativa
 //     usou (integrationIdDaNota: id da OS na 1ª; outro depois de cancelada).
 //     Não achou depois de PRAZO_SEM_RASTRO_MS: o envio não chegou -> "erro", e
@@ -12,14 +15,15 @@
 //   - Cancelada ("canceled"): status 'cancelada' + cancelada_em; motivo_cancelamento,
 //     travas e arquivos ficam como estão. Cancelamento pedido (fiscal-nfse-cancelar)
 //     e nota ainda autorizada no emissor: nada muda, a tela mostra "aguardando o emissor".
-import { autenticarDonoLiberado, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { autenticarDonoLiberado, comTratamento, hojeBrasilia, json, type Linha } from "../_shared/fiscal/acesso.ts";
 import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, integrationIdDaNota, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
+  autenticarOuNotaReal,
+  autorizarProducao,
   chaveDaEmpresaNoAmbiente,
   type DependenciasNfse,
   depsDoAmbiente,
-  exigirLiberacaoProducao,
   lerMatrizNfse,
   MSG_NFSE_FLUXO as MSG,
   notaPublica,
@@ -40,7 +44,7 @@ export function criarHandler(deps: Dependencias) {
   const agora = deps.agora ?? (() => new Date().toISOString());
 
   return comTratamento("fiscal-nfse-consultar", deps, async (req) => {
-    const acesso = await autenticarDonoLiberado(req, deps);
+    const acesso = await autenticarOuNotaReal(req, deps, () => autenticarDonoLiberado(req, deps));
     const userId = acesso.userId;
     const notaId = await uuidDoCorpo(req, "nota_id");
     if (!notaId) return json({ error: MSG.corpoNota }, 400);
@@ -55,8 +59,10 @@ export function criarHandler(deps: Dependencias) {
     if (!nota) return json({ error: MSG.notaNaoEncontrada }, 404);
     const ambiente = ambienteDaNota(nota);
     if (!ambiente) return json({ error: MSG.ambienteDesconhecido }, 409);
-    // Trava por usuário também na consulta de nota real (antes de qualquer resposta).
-    if (ambiente === "producao") await exigirLiberacaoProducao(deps, acesso, { nota_id: notaId });
+    // Trava também na consulta de nota real (antes de qualquer resposta).
+    const loja = ambiente === "producao"
+      ? await autorizarProducao(deps, acesso, "ler", { configId, hoje: deps.hoje ?? hojeBrasilia, contexto: { nota_id: notaId } })
+      : null;
     if (FINAIS.includes(String(nota.status))) return json({ nota: notaPublica(nota) });
     // Com cancelamento pedido, a nota autorizada continua sendo conferida até o emissor confirmar.
     if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url && !nota.motivo_cancelamento) return json({ nota: notaPublica(nota) });
@@ -67,11 +73,11 @@ export function criarHandler(deps: Dependencias) {
       Object.assign(nota, campos);
     };
 
-    // A chave sai da configuração da loja: só serve se ela estiver no mesmo ambiente da nota.
-    if (ambiente !== ambienteConfig) return json({ error: MSG.consultaOutroAmbiente, nota: notaPublica(nota) }, 409);
+    // Admin/titular: a chave sai da configuração da loja e só serve se ela estiver no mesmo ambiente da nota.
+    if (ambiente !== ambienteConfig && acesso.papel === "admin") return json({ error: MSG.consultaOutroAmbiente, nota: notaPublica(nota) }, 409);
     const amb = await depsDoAmbiente(deps, ambiente, { nota_id: notaId });
     const ambienteEsperado = AMBIENTE_EMISSOR_ESPERADO[ambiente];
-    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
     let remota: NotaServicoEmissor | null;
     try {
       remota = nota.spedy_id

@@ -5,6 +5,9 @@
 //      corpo com confirmarNotaReal === true (senão 409 confirmacao_nota_real) e os
 //      secrets SPEDY_PROD_* presentes (senão 500). Em produção tudo abaixo usa a URL
 //      e as chaves de produção; em homologação, as do sandbox (comportamento de antes).
+//      Dono de loja (D3): no lugar da lista, as travas de producaoLoja.ts, nesta ordem: freio,
+//      liberação, termos, empresa real ativa, certificado, CNPJ; depois a confirmação e o
+//      limite (2b). A chave é a da empresa REAL da loja, nunca a da titular.
 //   2b. Parte D (D6): dono liberado com o limite de notas do mês atingido -> 429
 //      limite_notas (uso ilegível -> 503), sem chamar o emissor. Admin nunca é bloqueado.
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal; ME/EPP sem atividade do
@@ -45,11 +48,11 @@ import {
 } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
+  autorizarProducao,
   chaveDaEmpresaNoAmbiente,
   chaveTitularParaLeitura,
   type DependenciasNfse,
   depsDoAmbiente,
-  exigirLiberacaoProducao,
   lerMatrizNfse,
   matrizIdDoDono,
   MSG_NFSE_FLUXO as MSG,
@@ -67,6 +70,7 @@ import {
   tomadorDoCliente,
   traduzirMotivo,
 } from "../_shared/fiscal/nfseRegras.ts";
+import { configComEmpresaProducao, type EmpresaProducao } from "../_shared/fiscal/producaoLoja.ts";
 import { decidirLimiteNotas } from "../_shared/fiscal/limiteNotas.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 import { decidirAtividadeSimples, MSG_REFORMA, tomadorFaltando } from "../_shared/fiscal/reformaTributaria.ts";
@@ -122,15 +126,18 @@ export function criarHandler(deps: Dependencias) {
     if (!osId) return json({ error: MSG.corpo }, 400);
 
     // 2
-    const { config, ambiente } = await lerMatrizNfse(deps, userId);
-    const configId = String(config.id);
+    const { config: configDaMatriz, ambiente } = await lerMatrizNfse(deps, userId);
+    const configId = String(configDaMatriz.id);
+    // Só para dono em produção: a empresa REAL da loja. Admin/titular e homologação: null.
+    let loja: EmpresaProducao | null = null;
     if (ambiente === "producao") {
-      await exigirLiberacaoProducao(deps, acesso, { ordem_servico_id: osId });
+      loja = await autorizarProducao(deps, acesso, "emitir", { configId, hoje, contexto: { ordem_servico_id: osId } });
       if (corpoReq?.confirmarNotaReal !== true) {
         await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "confirmacao_nota_real", ordem_servico_id: osId });
         return json({ error: MSG.confirmacaoNotaReal, motivo: "confirmacao_nota_real" }, 409);
       }
     }
+    const config = loja ? configComEmpresaProducao(configDaMatriz, loja) : configDaMatriz;
     // Parte D (D6): limite de notas do mês. Dono liberado a 100%: 429 antes de
     // qualquer chamada ao emissor. Admin do MecApp: nem consulta (emite como antes).
     if (acesso.papel !== "admin") {
@@ -202,15 +209,15 @@ export function criarHandler(deps: Dependencias) {
       const rl = await deps.db.from("configuracoes_loja").select("cidade,estado,created_at")
         .eq("user_id", userId).is("empresa_id", null).order("created_at", { ascending: true }).limit(1);
       if (rl.error) throw new Error(rl.error.message);
-      const loja = ((rl.data as Linha[] | null) ?? [])[0] ?? null;
-      if (issPodeSerRetido(tomador, cliente, loja)) {
+      const cadastro = ((rl.data as Linha[] | null) ?? [])[0] ?? null;
+      if (issPodeSerRetido(tomador, cliente, cadastro)) {
         await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "iss_retido", ordem_servico_id: osId });
         return json({ error: MSG.issRetido, motivo: "iss_retido" }, 422);
       }
     }
 
     // 7
-    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
     const chaveLeitura = chaveTitularParaLeitura(amb);
     let empresa: ConfigNfseEmpresa;
     try {

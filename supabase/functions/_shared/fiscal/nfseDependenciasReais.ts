@@ -13,9 +13,12 @@
 //   SPEDY_PROD_TITULAR_ID     id dessa empresa na produção
 //   FISCAL_PRODUCAO_USER_IDS  user_ids liberados, separados por vírgula
 // Ausente/vazio = produção bloqueada (as travas ficam em nfseAcesso.ts).
+//   FISCAL_PRODUCAO_DESLIGADA opcional; qualquer valor diferente de vazio ou "0" é o
+//                             FREIO: nenhum dono emite nota real (admin continua)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { dependenciasReais } from "./dependenciasReais.ts";
 import type { DependenciasNfse } from "./nfseAcesso.ts";
+import { freioProducaoLigado } from "./producaoLoja.ts";
 import { criarSpedyLeituraEmpresa, criarSpedyNfse } from "./spedyNfse.ts";
 
 export const BUCKET_NOTAS = "notas-fiscais";
@@ -35,6 +38,15 @@ export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean
         titularId: () => Deno.env.get("SPEDY_PROD_TITULAR_ID") ?? "",
         usuariosLiberados: () => Deno.env.get("FISCAL_PRODUCAO_USER_IDS") ?? "",
         empresa: criarSpedyLeituraEmpresa({ fetch: (...a) => fetch(...a), ambiente: "producao" }),
+        // Travas do dono (D3). Migration ainda não aplicada ou RPC fora = recusa.
+        loja: {
+          freioLigado: () => freioProducaoLigado(Deno.env.get("FISCAL_PRODUCAO_DESLIGADA")),
+          situacao: async (userId) => {
+            const { data, error } = await supabase.rpc("fiscal_producao_situacao", { p_user_id: userId });
+            if (error || typeof data !== "string") throw new Error("fiscal_producao_situacao indisponível");
+            return data;
+          },
+        },
       }
       : undefined,
     // Parte D (D6): uso/limite do mês (só para dono liberado, em fiscal-nfse-emitir).

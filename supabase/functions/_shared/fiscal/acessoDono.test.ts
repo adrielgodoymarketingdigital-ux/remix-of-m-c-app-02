@@ -500,7 +500,10 @@ Deno.test("PRODUÇÃO: dono liberado com config em produção, na lista FISCAL_P
     assertEquals(l.chamadasEmissor(), 0, `${nome}: chamou o emissor`);
     assertEquals(JSON.stringify([l.tabelas.fiscal_config, l.tabelas.fiscal_segredos, l.tabelas.notas_fiscais]), configsAntes, nome);
     if (esperado[nome][0] === 409) { // trava comum das NFS-e (o CSC tem a própria, sem evento)
-      assert(l.tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "producao_so_admin"), `${nome}: sem evento producao_so_admin`);
+      // D3: o dono agora tem trava própria. Continua recusado com o MESMO status e motivo; só o
+      // evento ficou mais preciso: emitir = loja não liberada; ler/cancelar = sem empresa real ativa.
+      const evento = nome === "fiscal-nfse-emitir" ? "producao_nao_liberada" : "producao_sem_empresa";
+      assertEquals(l.tabelas.notas_fiscais_eventos.map((e) => (e.payload as Linha).motivo), [evento], nome);
     }
   }
 });

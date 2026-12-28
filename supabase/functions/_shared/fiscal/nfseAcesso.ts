@@ -5,6 +5,7 @@ import {
   type AcessoFiscal,
   chaveDaEmpresa,
   type DependenciasFiscais,
+  hojeBrasilia,
   json,
   lerSegredo,
   type Linha,
@@ -13,6 +14,14 @@ import {
   RespostaPronta,
 } from "./acesso.ts";
 import type { ProvedorNfse } from "./nfse.ts";
+import {
+  type AcessoProducaoLoja,
+  chaveDaLojaEmProducao,
+  conferirLeituraProducaoDono,
+  conferirProducaoDono,
+  configComEmpresaProducao,
+  type EmpresaProducao,
+} from "./producaoLoja.ts";
 import type { ProvedorFiscal } from "./provedor.ts";
 import type { AmbienteSpedy } from "./spedy.ts";
 
@@ -41,6 +50,8 @@ export interface AcessoProducaoNfse {
    * "producao"). Ausente = fiscal-status-sincronizar em produção falha fechada.
    */
   empresa?: Pick<ProvedorFiscal, "lerEmpresa">;
+  /** Travas do DONO de loja (D3, producaoLoja.ts). Ausente = nenhum dono emite nota real. O admin nunca usa. */
+  loja?: AcessoProducaoLoja;
 }
 
 /** O mínimo para decidir/trocar o ambiente: as dependências fiscais e, se houver, o acesso de produção. */
@@ -217,17 +228,77 @@ export function usuarioLiberadoProducao(lista: string | null | undefined, userId
 }
 
 /**
- * Trava da produção. Parte D (D2): SÓ o admin do MecApp chega aqui (um dono
- * liberado só tem homologação), e para o admin a regra é a de antes: user_id em
+ * Trava da produção do ADMIN/titular, a de sempre: user_id em
  * FISCAL_PRODUCAO_USER_IDS. Secret ausente/vazio, usuário fora da lista ou quem
  * não é admin: registra o bloqueio e responde 409 "producao_nao_liberada".
- * Nada é chamado no emissor.
+ * Nada é chamado no emissor. O dono de loja tem as próprias travas
+ * (autorizarProducao); estar na lista não libera dono nenhum.
  */
 export async function exigirLiberacaoProducao(deps: DependenciasComProducao, acesso: AcessoFiscal, contexto: Record<string, unknown>): Promise<void> {
   if (acesso.papel === "admin" && deps.producao && usuarioLiberadoProducao(deps.producao.usuariosLiberados(), acesso.userId)) return;
   const motivo = acesso.papel === "admin" ? "producao_nao_liberada" : "producao_so_admin";
   await registrarEvento(deps, null, "nfse.bloqueio", { motivo, ...contexto });
   throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoLiberada, motivo: "producao_nao_liberada" }, 409));
+}
+
+/**
+ * Porta única da produção (D3). Admin: exigirLiberacaoProducao, sem mudança, e
+ * devolve null (segue com a config e a chave da titular). Dono: travas de
+ * producaoLoja.ts ("emitir" = todas; "ler" = empresa ativa) e devolve a empresa
+ * REAL da loja. Recusa: registra o bloqueio e responde; nada é chamado no emissor.
+ */
+export async function autorizarProducao(
+  deps: DependenciasComProducao,
+  acesso: AcessoFiscal,
+  uso: "emitir" | "ler",
+  p: { configId: string; hoje: () => string; contexto: Record<string, unknown> },
+): Promise<EmpresaProducao | null> {
+  if (acesso.papel === "admin") {
+    await exigirLiberacaoProducao(deps, acesso, p.contexto);
+    return null;
+  }
+  const quem = { userId: acesso.userId, configId: p.configId };
+  const d = uso === "emitir"
+    ? await conferirProducaoDono(deps, deps.producao?.loja, { ...quem, hoje: p.hoje })
+    : await conferirLeituraProducaoDono(deps, quem);
+  if (d.ok) return d.empresa;
+  const motivoEvento = uso === "ler" && d.motivo === "producao_nao_liberada" ? "producao_sem_empresa" : d.motivo;
+  await registrarEvento(deps, null, "nfse.bloqueio", { motivo: motivoEvento, ...p.contexto });
+  throw new RespostaPronta(json({ error: d.error, motivo: d.motivo }, d.status));
+}
+
+/**
+ * Consultar e cancelar NOTA REAL já emitida continuam valendo com o fiscal
+ * desligado (FISCAL_ATIVACAO_DESLIGADA) ou com a loja não liberada: esses
+ * desligamentos param só a emissão. `autenticar` é o autenticarDonoLiberado de
+ * sempre; se ele recusar com 403, a exceção só abre quando TUDO vale: token
+ * válido, dono (nunca funcionário nem gerente; dúvida = recusa) e nota_id de uma
+ * NFS-e de PRODUÇÃO do próprio usuário. Senão, a recusa original.
+ */
+export async function autenticarOuNotaReal(
+  req: Request,
+  deps: DependenciasFiscais,
+  autenticar: () => Promise<AcessoFiscal>,
+): Promise<AcessoFiscal> {
+  try {
+    return await autenticar();
+  } catch (recusa) {
+    if (!(recusa instanceof RespostaPronta) || recusa.resposta.status !== 403) throw recusa;
+    try {
+      const userId = await deps.usuarioDoToken((req.headers.get("Authorization") ?? "").replace(/^Bearer /, "").trim());
+      if (!userId) throw recusa;
+      const status = await deps.acessoDono(userId);
+      if (status !== "liberado" && status !== "nao_liberado") throw recusa;
+      const notaId = await uuidDoCorpo(req.clone(), "nota_id");
+      if (!notaId) throw recusa;
+      const r = await deps.db.from("notas_fiscais").select("id,ambiente")
+        .eq("id", notaId).eq("user_id", userId).eq("tipo", "nfse").eq("ambiente", "producao").maybeSingle();
+      if (r.error || !r.data) throw recusa;
+      return { userId, papel: "dono" };
+    } catch {
+      throw recusa;
+    }
+  }
 }
 
 /**
@@ -275,8 +346,18 @@ export async function depsDoAmbiente<T extends DependenciasComProducao>(
  * dono, ligada à titular de produção pelo marcador): uma chave cifrada guardada
  * é de uma empresa do sandbox e nunca vai para a URL de produção.
  * `depsAmb` deve vir de depsDoAmbiente.
+ * `loja` (de autorizarProducao; só para dono): a chave é a da empresa REAL dela, nunca a da titular.
  */
-export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasFiscais, config: Linha, ambiente: AmbienteSpedy): Promise<string> {
+export async function chaveDaEmpresaNoAmbiente(
+  depsAmb: DependenciasFiscais,
+  config: Linha,
+  ambiente: AmbienteSpedy,
+  loja: EmpresaProducao | null = null,
+): Promise<string> {
+  if (loja) {
+    if (ambiente !== "producao") throw new Error("empresa de produção fora da produção");
+    return await chaveDaLojaEmProducao(depsAmb, loja);
+  }
   if (ambiente === "producao") {
     if (!config.spedy_company_id) throw new RespostaPronta(json({ error: MSG_ACESSO.naoConectado }, 409));
     const segredo = await lerSegredo(depsAmb, String(config.id));
@@ -290,18 +371,21 @@ export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasFiscais, con
 /**
  * Para as funções de SÓ LEITURA no emissor (fiscal-nfse-info e
  * fiscal-status-sincronizar): config da matriz em homologação ou produção.
- * Homologação: deps como estão (sandbox). Produção: só admin, com a mesma
- * liberação por usuário da emissão (FISCAL_PRODUCAO_USER_IDS; senão 409 producao_nao_liberada)
- * e as dependências de PRODUÇÃO (URL e chave da titular de produção). Os dois
- * ambientes nunca se misturam: em produção nada do sandbox sobra em `amb`.
+ * Homologação: deps como estão (sandbox). Produção: admin com a mesma liberação
+ * por usuário da emissão (FISCAL_PRODUCAO_USER_IDS; senão 409 producao_nao_liberada);
+ * dono só com a empresa real ativa (`loja`, e `config` já com os dados dela). As
+ * dependências são as de PRODUÇÃO. Os dois ambientes nunca se misturam: em
+ * produção nada do sandbox sobra em `amb`.
  */
 export async function matrizParaLeitura<T extends DependenciasComProducao>(
   deps: T,
   acesso: AcessoFiscal,
   funcao: string,
-): Promise<{ config: Linha; ambiente: AmbienteSpedy; amb: T }> {
+): Promise<{ config: Linha; ambiente: AmbienteSpedy; amb: T; loja: EmpresaProducao | null }> {
   const { config, ambiente } = await lerMatrizNfse(deps, acesso.userId);
-  if (ambiente === "producao") await exigirLiberacaoProducao(deps, acesso, { funcao });
+  const loja = ambiente === "producao"
+    ? await autorizarProducao(deps, acesso, "ler", { configId: String(config.id), hoje: deps.hoje ?? hojeBrasilia, contexto: { funcao } })
+    : null;
   const amb = await depsDoAmbiente(deps, ambiente, { funcao });
-  return { config, ambiente, amb };
+  return { config: loja ? configComEmpresaProducao(config, loja) : config, ambiente, amb, loja };
 }

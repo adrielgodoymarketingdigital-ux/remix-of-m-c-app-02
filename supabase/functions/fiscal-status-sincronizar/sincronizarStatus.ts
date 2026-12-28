@@ -2,8 +2,9 @@
 // empresa (chave da própria empresa, decifrada só em memória) e atualiza
 // certificado_validade e certificado_status em fiscal_config. Não emite nada.
 // Quem chama: admin ou dono liberado (autenticarDonoLiberado). Config em
-// produção: só admin, com a mesma liberação da emissão (FISCAL_PRODUCAO_USER_IDS),
-// leitura na URL de produção com a chave da titular de produção.
+// produção: admin com a mesma liberação da emissão (FISCAL_PRODUCAO_USER_IDS),
+// leitura na URL de produção com a chave da titular de produção. Dono em produção
+// (D3): só com a empresa real ativa; grava nela, e fiscal_config (teste) não muda.
 import {
   autenticarDonoLiberado,
   comTratamento,
@@ -12,6 +13,7 @@ import {
   hojeBrasilia,
   json,
 } from "../_shared/fiscal/acesso.ts";
+import { chaveParaCertificado } from "../_shared/fiscal/chaveCertificado.ts";
 import { type AcessoProducaoNfse, chaveDaEmpresaNoAmbiente, matrizParaLeitura } from "../_shared/fiscal/nfseAcesso.ts";
 import { ErroProvedor, statusDoCertificado } from "../_shared/fiscal/provedor.ts";
 
@@ -24,9 +26,10 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-status-sincronizar", deps, async (req) => {
     const acesso = await autenticarDonoLiberado(req, deps);
-    const { config, ambiente, amb } = await matrizParaLeitura(deps, acesso, "fiscal-status-sincronizar");
+    const { config, ambiente, amb, loja } = await matrizParaLeitura(deps, acesso, "fiscal-status-sincronizar");
     const configId = String(config.id);
-    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+    const daEmpresa = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
+    const chave = loja ? chaveParaCertificado({ empresa: daEmpresa, titular: amb.chaveTitular() }) : daEmpresa;
 
     let estado;
     try {
@@ -41,7 +44,9 @@ export function criarHandler(deps: Dependencias) {
       certificado_validade: estado.certificado?.validade ?? null,
       certificado_status: statusDoCertificado(estado.certificado, hoje()),
     };
-    const up = await deps.db.from("fiscal_config").update(atualizacao).eq("id", configId);
+    const up = loja
+      ? await deps.db.from("fiscal_empresas_producao").update(atualizacao).eq("id", loja.id)
+      : await deps.db.from("fiscal_config").update(atualizacao).eq("id", configId);
     if (up.error) throw new Error(up.error.message);
 
     log("status sincronizado", { configId, ambiente, status: atualizacao.certificado_status });

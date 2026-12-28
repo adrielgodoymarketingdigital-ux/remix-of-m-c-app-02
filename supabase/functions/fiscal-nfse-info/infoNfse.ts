@@ -21,15 +21,15 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-nfse-info", deps, async (req) => {
     const acesso = await autenticarDonoLiberado(req, deps);
-    const { config, ambiente, amb } = await matrizParaLeitura(deps, acesso, "fiscal-nfse-info");
+    const { config, ambiente, amb, loja } = await matrizParaLeitura(deps, acesso, "fiscal-nfse-info");
     const erros: { empresa?: string; municipio?: string } = {};
 
     let empresa: ConfigNfseEmpresa | null = null;
     if (config.spedy_company_id) {
       // Confere o vínculo (marcador da titular, chave guardada), mas a leitura das
       // settings usa a chave TITULAR: a chave da empresa recebe 403 em /companies.
-      // Em produção: só modo titular, com o id da titular de PRODUÇÃO.
-      await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
+      // Em produção: admin no modo titular (id da titular de PRODUÇÃO); dono com a empresa real da loja.
+      await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
       const chaveLeitura = chaveTitularParaLeitura(amb);
       try {
         empresa = await amb.nfse.lerConfigNfse(String(config.spedy_company_id), chaveLeitura);
