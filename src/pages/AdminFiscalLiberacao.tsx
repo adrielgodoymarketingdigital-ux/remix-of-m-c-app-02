@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +25,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { useIsAdminMecApp } from "@/hooks/useCompatibilidadePelicula";
 import { useAdminFiscalLiberacao, useBuscaLojaFiscal } from "@/hooks/useAdminFiscalLiberacao";
-import { descreverEvento, PALAVRA_LIGAR, podeLigar, resumoFranquia, validarLimite } from "@/lib/fiscal/painelAdminFiscal";
+import { avisoLimiteProprio, descreverEvento, lojasComLimiteProprio, PALAVRA_LIGAR, podeLigar, resumoFranquia, validarLimite } from "@/lib/fiscal/painelAdminFiscal";
 import { nivelUso } from "@/lib/fiscal/usoNotas";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,37 @@ const nomeLoja = (nome: string | null) => nome ?? "(loja sem nome)";
 function erroToast(err: unknown) {
   toast.error(err instanceof Error ? err.message : "Não foi possível gravar.");
 }
+
+/** Caixa "Sem limite" ao lado do campo do número. */
+function CaixaSemLimite({ id, marcada, onMudar }: { id: string; marcada: boolean; onMudar: (v: boolean) => void }) {
+  return (
+    <div className="flex h-10 items-center gap-2">
+      <Checkbox id={id} checked={marcada} onCheckedChange={(v) => onMudar(v === true)} />
+      <Label htmlFor={id} className="cursor-pointer whitespace-nowrap">Sem limite</Label>
+    </div>
+  );
+}
+
+function ConfirmarSemLimite({ aberto, titulo, children, ocupado, onCancelar, onConfirmar }: {
+  aberto: boolean; titulo: string; children: React.ReactNode; ocupado: boolean; onCancelar: () => void; onConfirmar: () => void;
+}) {
+  return (
+    <AlertDialog open={aberto} onOpenChange={(o) => { if (!o) onCancelar(); }}>
+      <AlertDialogContent data-testid="confirmar-sem-limite">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{titulo}</AlertDialogTitle>
+          <AlertDialogDescription asChild><div className="space-y-2">{children}</div></AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <Button type="button" disabled={ocupado} onClick={onConfirmar}>Deixar sem limite</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+const AVISO_CUSTO = "Nenhuma nota será bloqueada por quantidade. O que passar da franquia da Spedy é cobrado do MecApp.";
 
 /**
  * Admin › Fiscal: liberação (Parte D, D7). Só o admin do MecApp; o banco recusa
@@ -75,15 +107,20 @@ export default function AdminFiscalLiberacao() {
 }
 
 function CardChaveGeral({ painel }: { painel: Painel }) {
-  const { estado, definirGlobal, definirLimitePadrao } = painel;
+  const { estado, definirGlobal, definirLimitePadrao, definirSemLimite } = painel;
   const [ligando, setLigando] = useState(false);
   const [desligando, setDesligando] = useState(false);
   const [palavra, setPalavra] = useState("");
   const [padrao, setPadrao] = useState("");
+  const [semLimite, setSemLimite] = useState(false);
+  const [confirmandoSemLimite, setConfirmandoSemLimite] = useState(false);
   const e = estado.data;
+  const avisoProprio = avisoLimiteProprio(lojasComLimiteProprio(painel.lojas.data ?? []));
 
   useEffect(() => {
-    if (e) setPadrao(String(e.limite_padrao));
+    if (!e) return;
+    setPadrao(String(e.limite_padrao));
+    setSemLimite(e.sem_limite_padrao);
   }, [e]);
 
   const confirmar = (ligada: boolean) =>
@@ -98,6 +135,10 @@ function CardChaveGeral({ painel }: { painel: Painel }) {
     });
 
   const salvarPadrao = () => {
+    if (semLimite) {
+      if (e?.sem_limite_padrao) return toast.info("O padrão já está sem limite.");
+      return setConfirmandoSemLimite(true);
+    }
     const v = validarLimite(padrao, false);
     if ("erro" in v) return toast.error(v.erro);
     if (v.valor === null) return toast.error("Informe um número.");
@@ -134,15 +175,34 @@ function CardChaveGeral({ painel }: { painel: Painel }) {
             <div className="flex flex-wrap items-end gap-2">
               <div className="space-y-1">
                 <Label htmlFor="limite-padrao">Limite padrão (notas por mês, por loja)</Label>
-                <Input id="limite-padrao" inputMode="numeric" className="w-32" value={padrao} onChange={(ev) => setPadrao(ev.target.value)} />
+                <Input id="limite-padrao" inputMode="numeric" className="w-32" disabled={semLimite} value={padrao} onChange={(ev) => setPadrao(ev.target.value)} />
               </div>
-              <Button type="button" variant="outline" className="h-10" disabled={definirLimitePadrao.isPending} onClick={salvarPadrao}>
+              <CaixaSemLimite id="sem-limite-padrao" marcada={semLimite} onMudar={setSemLimite} />
+              <Button type="button" variant="outline" className="h-10" disabled={definirLimitePadrao.isPending || definirSemLimite.isPending} onClick={salvarPadrao}>
                 Salvar padrão
               </Button>
             </div>
+            <p className="text-sm text-muted-foreground" data-testid="limite-padrao-atual">
+              Hoje: {e.sem_limite_padrao ? "sem limite" : `${e.limite_padrao} notas por mês`}.
+              {e.sem_limite_padrao && avisoProprio ? ` ${avisoProprio}` : ""}
+            </p>
           </>
         )}
       </CardContent>
+
+      <ConfirmarSemLimite
+        aberto={confirmandoSemLimite}
+        titulo="Deixar TODAS as lojas sem limite de notas?"
+        ocupado={definirSemLimite.isPending}
+        onCancelar={() => { setConfirmandoSemLimite(false); setSemLimite(e?.sem_limite_padrao ?? false); }}
+        onConfirmar={() => definirSemLimite.mutate(null, {
+          onSuccess: () => { toast.success("Padrão: sem limite."); setConfirmandoSemLimite(false); },
+          onError: erroToast,
+        })}
+      >
+        <p>{AVISO_CUSTO}</p>
+        {avisoProprio && <p>{avisoProprio}</p>}
+      </ConfirmarSemLimite>
 
       <AlertDialog open={ligando} onOpenChange={(o) => { if (!o) { setLigando(false); setPalavra(""); } }}>
         <AlertDialogContent>
@@ -219,8 +279,8 @@ function CardUso({ painel }: { painel: Painel }) {
               {usos.filter((u) => u.usadas > 0).map((u) => (
                 <li key={u.user_id} className="flex justify-between py-1.5">
                   <span>{nomeLoja(u.nome_loja)}</span>
-                  <span className={cn(nivelUso(u) === "limite" && "font-semibold text-destructive", nivelUso(u) === "atencao" && "text-amber-600")}>
-                    {u.usadas} / {u.limite}
+                  <span className={cn(nivelUso({ ...u, semLimite: u.sem_limite }) === "limite" && "font-semibold text-destructive", nivelUso({ ...u, semLimite: u.sem_limite }) === "atencao" && "text-amber-600")}>
+                    {u.sem_limite ? `${u.usadas} (sem limite)` : `${u.usadas} / ${u.limite}`}
                   </span>
                 </li>
               ))}
@@ -236,7 +296,9 @@ function CardUso({ painel }: { painel: Painel }) {
 function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel["lojas"]["data"]>[number] }) {
   const [obs, setObs] = useState(loja.observacao ?? "");
   const [limite, setLimite] = useState(loja.limite_notas_mes === null ? "" : String(loja.limite_notas_mes));
-  const ocupado = painel.liberarLoja.isPending || painel.definirLimite.isPending;
+  const [semLimite, setSemLimite] = useState(loja.sem_limite);
+  const [confirmando, setConfirmando] = useState(false);
+  const ocupado = painel.liberarLoja.isPending || painel.definirLimite.isPending || painel.definirSemLimite.isPending;
 
   const liberar = (liberada: boolean) =>
     painel.liberarLoja.mutate(
@@ -244,6 +306,10 @@ function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel[
       { onSuccess: () => toast.success(liberada ? "Loja liberada." : "Liberação removida."), onError: erroToast },
     );
   const salvarLimite = () => {
+    if (semLimite) {
+      if (loja.sem_limite) return toast.info("Esta loja já está sem limite.");
+      return setConfirmando(true);
+    }
     const v = validarLimite(limite, true);
     if ("erro" in v) return toast.error(v.erro);
     painel.definirLimite.mutate({ userId: loja.user_id, limite: v.valor }, { onSuccess: () => toast.success("Limite salvo."), onError: erroToast });
@@ -254,8 +320,9 @@ function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel[
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{nomeLoja(loja.nome_loja)}</span>
         <Badge variant={loja.liberada ? "default" : "secondary"}>{loja.liberada ? "Liberada" : "Não liberada"}</Badge>
-        <span className={cn("text-sm text-muted-foreground", nivelUso({ usadas: loja.usadas_mes, limite: loja.limite_efetivo }) === "limite" && "font-semibold text-destructive")}>
-          {loja.usadas_mes} / {loja.limite_efetivo} notas este mês{loja.limite_notas_mes === null ? " (padrão)" : ""}
+        <span className={cn("text-sm text-muted-foreground", nivelUso({ usadas: loja.usadas_mes, limite: loja.limite_efetivo, semLimite: loja.sem_limite_efetivo }) === "limite" && "font-semibold text-destructive")}>
+          {loja.sem_limite_efetivo ? `${loja.usadas_mes} notas este mês, sem limite` : `${loja.usadas_mes} / ${loja.limite_efetivo} notas este mês`}
+          {loja.limite_notas_mes === null && !loja.sem_limite ? " (padrão)" : ""}
         </span>
       </div>
       <div className="flex flex-wrap items-end gap-2">
@@ -265,8 +332,9 @@ function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel[
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Limite próprio (vazio = padrão)</Label>
-          <Input className="w-28" inputMode="numeric" value={limite} onChange={(ev) => setLimite(ev.target.value)} />
+          <Input className="w-28" inputMode="numeric" disabled={semLimite} value={semLimite ? "" : limite} onChange={(ev) => setLimite(ev.target.value)} />
         </div>
+        <CaixaSemLimite id={`sem-limite-${loja.user_id}`} marcada={semLimite} onMudar={setSemLimite} />
         <Button type="button" variant="outline" className="h-10" disabled={ocupado} onClick={salvarLimite}>Salvar limite</Button>
         {loja.liberada ? (
           <Button type="button" variant="outline" className="h-10 text-destructive" disabled={ocupado} onClick={() => liberar(false)}>Remover</Button>
@@ -274,6 +342,19 @@ function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel[
           <Button type="button" className="h-10" disabled={ocupado} onClick={() => liberar(true)}>Liberar</Button>
         )}
       </div>
+      <ConfirmarSemLimite
+        aberto={confirmando}
+        titulo={`Deixar ${nomeLoja(loja.nome_loja)} sem limite de notas?`}
+        ocupado={ocupado}
+        onCancelar={() => { setConfirmando(false); setSemLimite(loja.sem_limite); }}
+        onConfirmar={() => painel.definirSemLimite.mutate(loja.user_id, {
+          onSuccess: () => { toast.success("Loja sem limite."); setLimite(""); setConfirmando(false); },
+          onError: erroToast,
+        })}
+      >
+        <p>{AVISO_CUSTO}</p>
+        {loja.limite_notas_mes !== null && <p>O limite próprio de {loja.limite_notas_mes} notas deixa de valer.</p>}
+      </ConfirmarSemLimite>
     </li>
   );
 }

@@ -937,6 +937,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     descricaoProducao: "Ambiente de producción: las notas tienen valor fiscal.",
     producaoManual: "En producción, el certificado y la empresa se configuran manualmente. Hable con soporte.",
   },
+  usoNotas: { semLimite: "Notas de este mes: {{usadas}}" },
   cidadeAtendida: {
     titulo: "Tu ciudad en la NFS-e",
     verificando: "Verificando si tu ciudad es atendida...",

@@ -1,6 +1,6 @@
 // deno test --no-check scripts/testes-fiscal/painelAdminFiscal.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { descreverEvento, emiteProducao, estadoDaEmpresa, formatarCnpj, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
+import { avisoLimiteProprio, descreverEvento, emiteProducao, estadoDaEmpresa, formatarCnpj, lojasComLimiteProprio, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
 
 Deno.test("podeLigar: só com LIGAR digitado (maiúsculas; espaços nas pontas tudo bem)", () => {
   assertEquals(podeLigar("LIGAR"), true);
@@ -60,4 +60,14 @@ Deno.test("produção: textos da empresa, do CNPJ e do histórico", () => {
   assertEquals(e({ tipo: "global", assunto: "producao_vagas", limite: 40, detalhe: "externas: 1" }), "Teto de vagas: 40 (externas: 1)");
   assertEquals(e({ tipo: "global", assunto: "producao_automatica", ligada: true }), "Produção automática LIGADA");
   assertEquals(e({ assunto: "homologacao", ligada: true }), "Maria: liberada");
+});
+
+Deno.test("sem limite: histórico claro e aviso de quem continua com limite próprio (0 conta)", () => {
+  const e = (x: object) => descreverEvento({ tipo: "limite_loja", ligada: true, limite: null, nome_loja: "Maria", assunto: "homologacao", detalhe: null, ...x });
+  assertEquals(e({ detalhe: "sem limite" }), "Maria: sem limite de notas");
+  assertEquals(e({ tipo: "limite_padrao", nome_loja: null, detalhe: "sem limite" }), "Limite padrão: sem limite de notas");
+  assertEquals(e({}), "Maria: limite volta ao padrão");
+  assertEquals(lojasComLimiteProprio([{ limite_notas_mes: 0 }, { limite_notas_mes: null }, { limite_notas_mes: 7 }]), 2);
+  assertEquals([avisoLimiteProprio(0), avisoLimiteProprio(1), avisoLimiteProprio(2)],
+    [null, "1 loja tem limite próprio e continua limitada.", "2 lojas têm limite próprio e continuam limitadas."]);
 });

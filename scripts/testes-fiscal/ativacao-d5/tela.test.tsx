@@ -18,6 +18,8 @@ import { FormCertificadoA1 } from "@/components/fiscal/FormCertificadoA1";
 import type { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import AtivacaoFiscal from "@/pages/AtivacaoFiscal";
 import { CartaoAtivacaoFiscal } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
+import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
+import { useUsoNotasFiscais } from "@/hooks/useUsoNotasFiscais";
 import { PassoConclusao } from "@/components/fiscal/ativacao/PassoConclusao";
 import { PassoProducao } from "@/components/fiscal/ativacao/PassoProducao";
 import { useProducaoLoja } from "@/hooks/useProducaoLoja";
@@ -207,6 +209,57 @@ test("conclusão em teste: lista o que falta da NFS-e com link e avisa que teste
   assert.match(h, /0 de 50/);
   assert.match(h, /Notas de teste não contam/);
   assert.match(h, /Cadastrar CSC/);
+});
+
+/** AvisoUsoNotas de um dono liberado com o uso já lido. */
+function avisoUso(uso: object, el = <AvisoUsoNotas />, admin = false) {
+  const qc = novoCliente();
+  qc.setQueryData(["is-admin-mecapp"], admin);
+  qc.setQueryData(["fiscal-meu-acesso"], true);
+  qc.setQueryData(["fiscal-meu-uso"], uso);
+  return html(el, qc);
+}
+
+test("sem limite: tela Fiscal e caixa da OS mostram só 'Notas deste mês: N', em pt-BR e es", async () => {
+  for (const admin of [false, true]) {
+    const h = avisoUso({ usadas: 73, limite: null, semLimite: true }, undefined, admin);
+    assert.match(h, /Notas deste mês: 73</);
+    assert.doesNotMatch(h, /73 de|role="alert"|aviso-uso-notas|progress/);
+  }
+  i18n.addResourceBundle("es", "configuracoes", configuracoesEs);
+  await i18n.changeLanguage("es");
+  try {
+    assert.match(avisoUso({ usadas: 73, limite: null, semLimite: true }), /Notas de este mes: 73</);
+  } finally {
+    await i18n.changeLanguage("pt-BR");
+  }
+});
+
+test("com limite: igual a antes (nada abaixo de 80%, amarelo, vermelho)", () => {
+  assert.equal(avisoUso({ usadas: 39, limite: 50, semLimite: false }), "");
+  assert.match(avisoUso({ usadas: 40, limite: 50, semLimite: false }), /aviso-uso-notas-atencao[\s\S]*40 de 50 notas/);
+  assert.match(avisoUso({ usadas: 50, limite: 50, semLimite: false }), /aviso-uso-notas-limite[\s\S]*50 de 50 notas/);
+});
+
+test("sem limite no assistente: só o número, uma vez, sem 'de X'", () => {
+  const uso = { usadas: 73, limite: null, semLimite: true };
+  const h = avisoUso(uso, <PassoConclusao ativacao={situacao(true, "nenhuma", { uso })} />);
+  assert.match(h, /data-testid="ativacao-uso">73</);
+  assert.doesNotMatch(h, /73 de|uso-notas-sem-limite|aviso-uso-notas/);
+});
+
+test("leitura do uso: pede a RPC v2; limite null só com sem_limite; com limite devolve o número", async () => {
+  for (const [linha, esperado] of [
+    [{ usadas: 3, limite: null, sem_limite: true }, { usadas: 3, limite: null, semLimite: true }],
+    [{ usadas: 3, limite: 50, sem_limite: false }, { usadas: 3, limite: 50, semLimite: false }],
+  ]) {
+    const qc = novoCliente();
+    respostas["rpc:fiscal_meu_uso_v2"] = () => ({ data: [linha], error: null });
+    usarHook(qc, () => useUsoNotasFiscais(true));
+    const consulta = qc.getQueryCache().find({ queryKey: ["fiscal-meu-uso"] })!;
+    assert.deepEqual(await consulta.fetch(), esperado);
+  }
+  assert.ok(chamadas.every((c) => c.nome === "fiscal_meu_uso_v2"));
 });
 
 test("loja em produção: só leitura, sem nenhum botão e sem texto de teste", () => {

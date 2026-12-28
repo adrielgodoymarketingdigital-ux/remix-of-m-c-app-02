@@ -951,6 +951,7 @@ const configuracoes = {
     descricaoProducao: "Ambiente de produção: notas têm valor fiscal.",
     producaoManual: "Em produção, o certificado e a empresa são configurados à mão. Fale com o suporte.",
   },
+  usoNotas: { semLimite: "Notas deste mês: {{usadas}}" },
   cidadeAtendida: {
     titulo: "Sua cidade na NFS-e",
     verificando: "Verificando se sua cidade é atendida...",

@@ -51,6 +51,19 @@ export function resumoFranquia(usos: { usadas: number }[]): ResumoFranquia {
   };
 }
 
+/** Lojas com número próprio (inclusive 0): continuam limitadas mesmo com o padrão sem limite. */
+export const lojasComLimiteProprio = (lojas: { limite_notas_mes: number | null }[]): number =>
+  lojas.filter((l) => l.limite_notas_mes !== null).length;
+
+/** "3 lojas têm limite próprio e continuam limitadas."; null quando não há nenhuma. */
+export function avisoLimiteProprio(quantas: number): string | null {
+  if (quantas === 0) return null;
+  return quantas === 1 ? "1 loja tem limite próprio e continua limitada." : `${quantas} lojas têm limite próprio e continuam limitadas.`;
+}
+
+/** O que o banco grava em `detalhe` ao marcar "sem limite" (migration 20270101120000). */
+const DETALHE_SEM_LIMITE = "sem limite";
+
 /** Texto do histórico, em palavras simples. */
 export function descreverEvento(e: {
   tipo: string; ligada: boolean; limite: number | null; nome_loja: string | null; assunto?: string; detalhe?: string | null;
@@ -68,8 +81,10 @@ export function descreverEvento(e: {
     case "loja":
       return e.ligada ? `${loja}: liberada` : `${loja}: não liberada`;
     case "limite_padrao":
+      if (e.detalhe === DETALHE_SEM_LIMITE) return "Limite padrão: sem limite de notas";
       return `Limite padrão: ${e.limite ?? "—"} notas/mês`;
     case "limite_loja":
+      if (e.detalhe === DETALHE_SEM_LIMITE) return `${loja}: sem limite de notas`;
       return e.limite === null ? `${loja}: limite volta ao padrão` : `${loja}: limite de ${e.limite} notas/mês`;
     default:
       return e.tipo;

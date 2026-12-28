@@ -17,7 +17,7 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     queryKey: [CHAVE, "estado"],
     enabled: habilitado,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("fiscal_admin_estado");
+      const { data, error } = await supabase.rpc("fiscal_admin_estado_v2");
       if (error) throw error;
       return data?.[0] ?? null;
     },
@@ -27,7 +27,7 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     queryKey: [CHAVE, "lojas"],
     enabled: habilitado,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("fiscal_admin_lojas");
+      const { data, error } = await supabase.rpc("fiscal_admin_lojas_v2");
       if (error) throw error;
       return data ?? [];
     },
@@ -37,7 +37,7 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     queryKey: [CHAVE, "uso"],
     enabled: habilitado,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("fiscal_admin_uso_mes", {});
+      const { data, error } = await supabase.rpc("fiscal_admin_uso_mes_v2", {});
       if (error) throw error;
       return data ?? [];
     },
@@ -110,6 +110,17 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     onSettled: recarregar,
   });
 
+  /** Sem userId = o padrão de todas as lojas. Para tirar, salvar um número (ou vazio, na loja). */
+  const definirSemLimite = useMutation({
+    mutationFn: async (userId: string | null) => {
+      const { error } = userId === null
+        ? await supabase.rpc("fiscal_admin_definir_sem_limite_padrao")
+        : await supabase.rpc("fiscal_admin_definir_sem_limite", { p_user_id: userId });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
   /** `confirmacao` vai para o banco, que confere a palavra de novo. */
   const definirProducaoAutomatica = useMutation({
     mutationFn: async (v: { ligada: boolean; confirmacao: string | null }) => {
@@ -145,7 +156,7 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
   });
 
   return {
-    estado, lojas, uso, historico, definirGlobal, liberarLoja, definirLimite, definirLimitePadrao,
+    estado, lojas, uso, historico, definirGlobal, liberarLoja, definirLimite, definirLimitePadrao, definirSemLimite,
     producao, producaoLojas, definirProducaoAutomatica, definirProducaoLoja, definirVagas, devolverVaga,
   };
 }

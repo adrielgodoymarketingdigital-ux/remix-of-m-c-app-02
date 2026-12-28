@@ -39,3 +39,13 @@ Deno.test("textoAvisoUso: dono é avisado do bloqueio; admin nunca é bloqueado"
     assert(adm.texto.includes("não é bloqueado"));
   }
 });
+
+Deno.test("sem limite: nenhum nível nem aviso, com qualquer uso, para dono e admin; o alerta geral da Spedy continua", () => {
+  for (const usadas of [0, 50, 5000]) {
+    const uso = { usadas, limite: null, semLimite: true };
+    assertEquals(nivelUso(uso), "normal");
+    assertEquals([textoAvisoUso(uso, false), textoAvisoUso(uso, true)], [null, null]);
+  }
+  assertEquals(nivelUso({ usadas: 50, limite: 50, semLimite: false }), "limite");
+  assertEquals(nivelFranquia(5000), "limite");
+});

@@ -6685,6 +6685,8 @@ export type Database = {
         Args: { p_decisao: string; p_observacao?: string | null; p_user_id: string }
         Returns: string
       }
+      fiscal_admin_definir_sem_limite: { Args: { p_user_id: string }; Returns: boolean }
+      fiscal_admin_definir_sem_limite_padrao: { Args: never; Returns: boolean }
       fiscal_admin_definir_vagas: { Args: { p_externas: number; p_teto: number }; Returns: number }
       fiscal_admin_devolver_vaga: { Args: { p_confirmacao: string; p_vaga_id: string }; Returns: boolean }
       fiscal_admin_estado: {
@@ -6694,6 +6696,16 @@ export type Database = {
           alterado_por_email: string | null
           ligada: boolean
           limite_padrao: number
+        }[]
+      }
+      fiscal_admin_estado_v2: {
+        Args: never
+        Returns: {
+          alterado_em: string
+          alterado_por_email: string | null
+          ligada: boolean
+          limite_padrao: number
+          sem_limite_padrao: boolean
         }[]
       }
       fiscal_admin_historico: {
@@ -6743,6 +6755,21 @@ export type Database = {
           user_id: string
         }[]
       }
+      fiscal_admin_lojas_v2: {
+        Args: never
+        Returns: {
+          alterado_em: string
+          liberada: boolean
+          limite_efetivo: number | null
+          limite_notas_mes: number | null
+          nome_loja: string | null
+          observacao: string | null
+          sem_limite: boolean
+          sem_limite_efetivo: boolean
+          usadas_mes: number
+          user_id: string
+        }[]
+      }
       fiscal_admin_producao_estado: {
         Args: never
         Returns: {
@@ -6778,6 +6805,10 @@ export type Database = {
         Args: { p_mes?: string | null }
         Returns: { limite: number; nome_loja: string | null; usadas: number; user_id: string }[]
       }
+      fiscal_admin_uso_mes_v2: {
+        Args: { p_mes?: string | null }
+        Returns: { limite: number | null; nome_loja: string | null; sem_limite: boolean; usadas: number; user_id: string }[]
+      }
       fiscal_meu_aceite_termos: {
         Args: never
         Returns: {
@@ -6801,6 +6832,15 @@ export type Database = {
         Returns: {
           limite: number
           mes: string
+          usadas: number
+        }[]
+      }
+      fiscal_meu_uso_v2: {
+        Args: never
+        Returns: {
+          limite: number | null
+          mes: string
+          sem_limite: boolean
           usadas: number
         }[]
       }

@@ -16,16 +16,19 @@ export type NivelUso = "normal" | "atencao" | "limite";
 
 export interface UsoNotasMes {
   usadas: number;
-  limite: number;
+  /** null quando semLimite. */
+  limite: number | null;
+  /** Loja sem limite de notas: só a contagem, nenhum aviso. */
+  semLimite?: boolean;
 }
 
 function valido(n: unknown): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= 0;
 }
 
-/** normal (< 80%), atencao (>= 80%), limite (>= 100%). Limite 0 = já no limite. */
+/** normal (< 80%), atencao (>= 80%), limite (>= 100%). Limite 0 = já no limite. Sem limite = sempre normal. */
 export function nivelUso(uso: UsoNotasMes | null | undefined): NivelUso {
-  if (!uso || !valido(uso.usadas) || !valido(uso.limite)) return "normal";
+  if (!uso || uso.semLimite === true || !valido(uso.usadas) || !valido(uso.limite)) return "normal";
   if (uso.usadas >= uso.limite) return "limite";
   if (uso.usadas * 100 >= uso.limite * PERCENTUAL_ATENCAO) return "atencao";
   return "normal";

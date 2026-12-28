@@ -49,7 +49,7 @@ export function PassoConclusao({ ativacao: a, onCadastrarCsc, onProducao }: Prop
         </Card>
       )}
 
-      <AvisoUsoNotas />
+      <AvisoUsoNotas semContagem />
 
       <Card className="rounded-2xl">
         <CardContent className="space-y-4 p-4">
@@ -87,7 +87,7 @@ export function PassoConclusao({ ativacao: a, onCadastrarCsc, onProducao }: Prop
           <CardContent className="p-4">
             <p className="text-sm text-muted-foreground">{t("ativacaoFiscal.conclusao.usoTitulo")}</p>
             <p className="text-lg font-semibold" data-testid="ativacao-uso">
-              {t("ativacaoFiscal.conclusao.uso", { usadas: uso.usadas, limite: uso.limite })}
+              {uso.semLimite ? uso.usadas : t("ativacaoFiscal.conclusao.uso", { usadas: uso.usadas, limite: uso.limite })}
             </p>
             {!producao && <p className="text-sm text-muted-foreground">{t("ativacaoFiscal.conclusao.usoTeste")}</p>}
           </CardContent>
