@@ -54,7 +54,10 @@ export function useConexaoEmissor() {
     onSuccess: aplicar,
   });
 
-  const enviarCertificado = useMutation({
+  // O React Query guarda as variáveis (arquivo e senha) no cache depois do envio.
+  // gcTime 0 + reset() no fim, com sucesso ou falha, apagam tudo na hora.
+  const envioCertificado = useMutation({
+    gcTime: 0,
     mutationFn: ({ arquivo, senha }: { arquivo: File; senha: string }) => {
       const form = new FormData();
       form.append("certificado", arquivo, arquivo.name);
@@ -63,6 +66,17 @@ export function useConexaoEmissor() {
     },
     onSuccess: aplicar,
   });
+
+  const enviarCertificado = {
+    isPending: envioCertificado.isPending,
+    mutateAsync: async (dados: { arquivo: File; senha: string }): Promise<RespostaConexao> => {
+      try {
+        return await envioCertificado.mutateAsync(dados);
+      } finally {
+        envioCertificado.reset();
+      }
+    },
+  };
 
   const atualizarStatus = useMutation({
     mutationFn: () => chamar("fiscal-status-sincronizar", {}, "Não foi possível atualizar o status."),

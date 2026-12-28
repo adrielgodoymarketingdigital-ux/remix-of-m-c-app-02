@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FunctionsHttpError } from "@supabase/supabase-js";
+import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -24,7 +24,14 @@ export interface DadosConfigFiscal {
   nfse_atividade_simples: string | null;
 }
 
-/** Lê { error, faltando } do corpo JSON de uma resposta não-2xx de Edge Function fiscal. */
+/** A chamada não chegou ao servidor (sem internet, por exemplo). */
+export const MSG_SEM_CONEXAO = "Não foi possível falar com o servidor. Confira sua internet e tente de novo.";
+
+/**
+ * Lê { error, faltando } do corpo JSON de uma resposta não-2xx de Edge Function fiscal.
+ * Nunca devolve a mensagem crua da biblioteca (em inglês): falha de rede vira
+ * MSG_SEM_CONEXAO e o resto vira null (quem chama usa o texto padrão da ação).
+ */
 export async function corpoDoErroFiscal(error: unknown): Promise<{ mensagem: string | null; faltando?: string[] }> {
   if (error instanceof FunctionsHttpError) {
     try {
@@ -35,7 +42,7 @@ export async function corpoDoErroFiscal(error: unknown): Promise<{ mensagem: str
       return { mensagem: null };
     }
   }
-  return { mensagem: error instanceof Error ? error.message : null };
+  return { mensagem: error instanceof FunctionsFetchError ? MSG_SEM_CONEXAO : null };
 }
 
 /** Extrai a mensagem de erro do corpo JSON de uma resposta não-2xx de Edge Function. */

@@ -39,7 +39,7 @@ export interface ConexaoEmissorProps {
   /** fiscal_config.ambiente. Em produção: texto de produção e sem Conectar/Enviar (configurados à mão). */
   ambiente?: string | null;
   onConectar: () => void;
-  /** Devolve true se deu certo (limpa a senha). */
+  /** Devolve true se deu certo (limpa o arquivo). A senha é limpa sempre. */
   onEnviarCertificado: (arquivo: File, senha: string) => Promise<boolean>;
   onAtualizarStatus: () => void;
 }
@@ -66,11 +66,10 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
     const problema = validarArquivoCertificado(arquivo, senha);
     setErroLocal(problema);
     if (problema || !arquivo) return;
+    // A senha sai do campo assim que o envio começa, dê certo ou não.
+    setSenha("");
     const ok = await p.onEnviarCertificado(arquivo, senha);
-    if (ok) {
-      setSenha("");
-      setArquivo(null);
-    }
+    if (ok) setArquivo(null);
   };
 
   const validade = p.config?.certificado_validade ?? null;

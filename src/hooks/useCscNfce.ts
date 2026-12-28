@@ -21,7 +21,10 @@ export function useCscNfce(habilitado: boolean) {
     },
   });
 
-  const salvar = useMutation({
+  // O React Query guarda as variáveis (o CSC) no cache depois do envio.
+  // gcTime 0 + reset() no fim, com sucesso ou falha, apagam tudo na hora.
+  const envio = useMutation({
+    gcTime: 0,
     mutationFn: async (corpo: { csc_id: string; csc_token: string }): Promise<void> => {
       const { data, error } = await supabase.functions.invoke("fiscal-csc-salvar", { body: corpo });
       if (error) {
@@ -38,6 +41,17 @@ export function useCscNfce(habilitado: boolean) {
       void queryClient.invalidateQueries({ queryKey: ["nota-produtos-os"] });
     },
   });
+
+  const salvar = {
+    isPending: envio.isPending,
+    mutateAsync: async (corpo: { csc_id: string; csc_token: string }): Promise<void> => {
+      try {
+        await envio.mutateAsync(corpo);
+      } finally {
+        envio.reset();
+      }
+    },
+  };
 
   return { configurado, salvar };
 }
