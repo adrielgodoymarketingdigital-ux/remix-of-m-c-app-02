@@ -208,12 +208,16 @@ export const DialogVisualizacaoOrdem = ({ open, onOpenChange, ordem, onSuccess, 
             <MetaChip icon={<Calendar className="h-3.5 w-3.5" />} value={formatDate(ordem.created_at)} />
             <MetaChip icon={<DollarSign className="h-3.5 w-3.5" />} value={<ValorMonetario valor={ordem.total || 0} tipo="preco" />} highlight />
           </div>
-          {/* NFS-e: só quem tem fiscal com o emissor conectado (o componente decide). Aviso de peça separada: dentro da caixa ou, sem ela, sozinho. */}
-          <NfseOrdemServico ordemId={ordem.id} onOsAlterada={onOsAlterada} avarias={ordem.avarias} />
         </div>
 
-        {/* Tabs */}
-        <div className="px-3 sm:px-5 pt-3 overflow-y-auto flex-1 min-h-0">
+        {/* Área que rola: caixa fiscal + abas. A caixa fiscal fica aqui (e não no cabeçalho fixo) porque com as abas
+            Serviços/Venda de produtos ela pode passar da altura do diálogo e ficaria cortada, sem rolagem. */}
+        <div className="px-3 sm:px-5 pt-3 overflow-y-auto overscroll-contain flex-1 min-h-0" data-testid="os-dialogo-rolagem">
+          {/* NFS-e: só quem tem fiscal com o emissor conectado (o componente decide). Aviso de peça separada: dentro da caixa ou, sem ela, sozinho.
+              empty:hidden = sem caixa nem aviso, nada de espaço extra; o primeiro filho perde o mt-3 porque a área já tem pt-3. */}
+          <div className="mb-4 empty:hidden [&>*:first-child]:mt-0" data-testid="os-dialogo-caixa-fiscal">
+            <NfseOrdemServico ordemId={ordem.id} onOsAlterada={onOsAlterada} avarias={ordem.avarias} />
+          </div>
           <Tabs
             defaultValue="cliente"
             className="w-full"
