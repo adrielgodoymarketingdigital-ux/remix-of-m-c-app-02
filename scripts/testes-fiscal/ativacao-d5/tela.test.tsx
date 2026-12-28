@@ -9,6 +9,9 @@ import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@s
 import { corpoDoErroFiscal, MSG_SEM_CONEXAO } from "@/hooks/useConfigFiscal";
 import { useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { useCscNfce } from "@/hooks/useCscNfce";
+import { useDadosEmpresaFiscal } from "@/hooks/useDadosEmpresaFiscal";
+import { FormCertificadoA1 } from "@/components/fiscal/FormCertificadoA1";
+import type { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import { chamadas, limparFalso, respostas } from "./supabaseFalso";
 
 beforeEach(limparFalso);
@@ -78,4 +81,52 @@ test("corpoDoErroFiscal: nunca devolve a mensagem crua da biblioteca", async () 
   assert.deepEqual(await corpoDoErroFiscal(new FunctionsRelayError(new Error("x"))), { mensagem: null });
   assert.deepEqual(await corpoDoErroFiscal(new Error("Unexpected token <")), { mensagem: null });
   assert.deepEqual(await corpoDoErroFiscal(erroHttp(400, { error: "Faltam dados.", faltando: ["CNPJ"] })), { mensagem: "Faltam dados.", faltando: ["CNPJ"] });
+});
+
+// ── Commit 2: extrações ──
+const CNPJ = "11.222.333/0001-81"; // de exemplo
+const dadosEmpresa = (loja: Partial<ConfiguracaoLoja> | null, over: { bloqueado?: boolean; carregandoLoja?: boolean } = {}) =>
+  usarHook(new QueryClient(), () =>
+    useDadosEmpresaFiscal({
+      loja: loja as ConfiguracaoLoja | null,
+      carregandoLoja: false,
+      atualizarLoja: () => Promise.resolve(true),
+      bloqueado: false,
+      desabilitado: false,
+      valoresFiscais: {},
+      salvarFiscal: () => Promise.resolve(),
+      ...over,
+    }));
+
+test("dados da empresa: loja em CPF, com CNPJ e carregando", () => {
+  assert.equal(dadosEmpresa({ tipo_documento: "cpf", cnpj: CNPJ } as Partial<ConfiguracaoLoja>).perfilCpf, true);
+  const r = dadosEmpresa({ cnpj: CNPJ, razao_social: "EMPRESA EXEMPLO" });
+  assert.equal(r.perfilCpf, false);
+  assert.equal(r.propsEmpresa.cnpjLoja, CNPJ);
+  assert.equal(r.propsEmpresa.razaoSocialLoja, "EMPRESA EXEMPLO");
+  assert.equal(r.propsEmpresa.desabilitado, false);
+  assert.equal(r.propsPrevia, null);
+  assert.equal(dadosEmpresa(null, { carregandoLoja: true }).propsEmpresa.desabilitado, true);
+});
+
+test("dados da empresa: buscar consulta só o CNPJ; filial e loja em CPF não consultam", async () => {
+  const buscar = async (r: ReturnType<typeof dadosEmpresa>) => {
+    r.propsEmpresa.onBuscar();
+    await espera();
+    return chamadas.filter((c) => c.nome === "consultar-cnpj");
+  };
+  assert.deepEqual(await buscar(dadosEmpresa({ cnpj: CNPJ }, { bloqueado: true })), []);
+  assert.deepEqual(await buscar(dadosEmpresa({ cnpj: CNPJ, tipo_documento: "cpf" } as Partial<ConfiguracaoLoja>)), []);
+  assert.deepEqual((await buscar(dadosEmpresa({ cnpj: CNPJ }))).map((c) => c.corpo), [{ cnpj: "11222333000181" }]);
+});
+
+test("formulário do certificado: senha protegida, sem autocomplete e vazia", () => {
+  const html = renderToStaticMarkup(
+    <FormCertificadoA1 desabilitado={false} enviando={false} onEnviar={() => Promise.resolve(true)} onErroLocal={() => {}} />,
+  );
+  const senha = /<input[^>]*id="fiscal-certificado-senha"[^>]*>/.exec(html)?.[0] ?? "";
+  assert.match(senha, /type="password"/);
+  assert.match(senha, /autocomplete="new-password"/i);
+  assert.match(senha, /value=""/);
+  assert.match(html, /type="file"[^>]*accept="\.pfx,\.p12/);
 });

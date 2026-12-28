@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CheckCircle2, Info, KeyRound, Loader2, PlugZap, RefreshCw, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, KeyRound, Loader2, PlugZap, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormCertificadoA1 } from "@/components/fiscal/FormCertificadoA1";
 import {
   AVISO_VINCULADA_TITULAR,
   type CamposConexao,
@@ -14,7 +13,6 @@ import {
   estadoConexao,
   formatarData,
   motivoFaltaCertificado,
-  validarArquivoCertificado,
 } from "@/lib/fiscal/conexaoEmissor";
 import { ambienteConfigFiscal } from "@/lib/fiscal/nfse";
 
@@ -56,21 +54,8 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
   const { t } = useTranslation("configuracoes");
   const estado = estadoConexao(p.config);
   const producao = ambienteConfigFiscal(p.ambiente) === "producao";
-  const [arquivo, setArquivo] = useState<File | null>(null);
-  const [senha, setSenha] = useState("");
   const [erroLocal, setErroLocal] = useState<string | null>(null);
   const ocupado = p.conectando || p.enviando || p.atualizando;
-
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const problema = validarArquivoCertificado(arquivo, senha);
-    setErroLocal(problema);
-    if (problema || !arquivo) return;
-    // A senha sai do campo assim que o envio começa, dê certo ou não.
-    setSenha("");
-    const ok = await p.onEnviarCertificado(arquivo, senha);
-    if (ok) setArquivo(null);
-  };
 
   const validade = p.config?.certificado_validade ?? null;
   const dias = validade ? diasAte(validade, p.hoje) : null;
@@ -128,7 +113,12 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
         )}
 
         {!producao && estado === "falta_certificado" && p.config && (
-          <form onSubmit={enviar} className="space-y-3">
+          <FormCertificadoA1
+            desabilitado={!p.habilitado || ocupado}
+            enviando={p.enviando}
+            onEnviar={p.onEnviarCertificado}
+            onErroLocal={setErroLocal}
+          >
             <div className="flex gap-3">
               <KeyRound className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
               <div className="space-y-1">
@@ -136,40 +126,7 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
                 <p className="text-sm text-muted-foreground">{motivoFaltaCertificado(p.config)}</p>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="fiscal-certificado-arquivo">Arquivo do certificado (.pfx)</Label>
-                <Input
-                  id="fiscal-certificado-arquivo"
-                  type="file"
-                  accept=".pfx,.p12,application/x-pkcs12"
-                  disabled={!p.habilitado || ocupado}
-                  onChange={(e) => {
-                    setArquivo(e.target.files?.[0] ?? null);
-                    setErroLocal(null);
-                  }}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="fiscal-certificado-senha">Senha do certificado</Label>
-                <Input
-                  id="fiscal-certificado-senha"
-                  type="password"
-                  autoComplete="new-password"
-                  value={senha}
-                  disabled={!p.habilitado || ocupado}
-                  onChange={(e) => setSenha(e.target.value)}
-                />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              O arquivo e a senha vão direto para o emissor e não ficam guardados no MecApp.
-            </p>
-            <Button type="submit" disabled={!p.habilitado || ocupado} className="w-full sm:w-auto">
-              {p.enviando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-              {p.enviando ? "Enviando..." : "Enviar"}
-            </Button>
-          </form>
+          </FormCertificadoA1>
         )}
 
         {estado === "pronto" && (

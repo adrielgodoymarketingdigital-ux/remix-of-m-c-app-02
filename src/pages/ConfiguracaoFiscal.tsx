@@ -20,18 +20,8 @@ import { PendenciasConexao } from "@/components/fiscal/PendenciasConexao";
 import { PreviaDadosCnpj } from "@/components/fiscal/PreviaDadosCnpj";
 import { type CamposNfseForm, SecaoNfse } from "@/components/fiscal/SecaoNfse";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
-import { useConsultaCnpj } from "@/hooks/useConsultaCnpj";
-import { cnpjCom14Digitos, formatarCnpj, soDigitosCnpj } from "@/lib/fiscal/cnpj";
-import { tipoDocumentoLoja } from "@/lib/documentoLoja";
-import {
-  alternarSelecao,
-  buscarPrevia,
-  confirmarPrevia,
-  pendenciasConexao,
-  previaFiscal,
-  previaLoja,
-  type EstadoBusca,
-} from "@/lib/fiscal/consultaCnpj";
+import { useDadosEmpresaFiscal } from "@/hooks/useDadosEmpresaFiscal";
+import { pendenciasConexao } from "@/lib/fiscal/consultaCnpj";
 import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { ambienteConfigFiscal, erroCodigosNfse } from "@/lib/fiscal/nfse";
@@ -131,14 +121,26 @@ export default function ConfiguracaoFiscal() {
   const [erroConexao, setErroConexao] = useState<ErroConexao | null>(null);
   // Matriz (sem empresaId): o mesmo cadastro que fiscal-empresa-criar lê.
   const { config: loja, loading: carregandoLoja, atualizarConfiguracao } = useConfiguracaoLoja();
-  const consulta = useConsultaCnpj();
-  const [cnpjDigitado, setCnpjDigitado] = useState("");
-  const [busca, setBusca] = useState<EstadoBusca>({ fase: "ocioso" });
-  const [aplicandoPrevia, setAplicandoPrevia] = useState(false);
 
   useEffect(() => {
     setForm(formDaConfig(config));
   }, [config]);
+
+  // Filial: não lê nem grava aqui (evita a matriz gravar e a filial ler outra linha).
+  const bloqueadoFilial = !carregandoIdentidade && isFilial;
+  const desabilitado = bloqueadoFilial || carregandoIdentidade || carregando || salvar.isPending;
+  const { perfilCpf, propsEmpresa, propsPrevia } = useDadosEmpresaFiscal({
+    loja,
+    carregandoLoja,
+    atualizarLoja: atualizarConfiguracao,
+    bloqueado: bloqueadoFilial,
+    desabilitado,
+    valoresFiscais: form,
+    salvarFiscal: async (escolhidos) => {
+      const salva = await salvar.mutateAsync(paraEnvio({ ...form, ...escolhidos }));
+      setForm(formDaConfig(salva));
+    },
+  });
 
   if (carregandoVisibilidade) {
     return (
@@ -149,16 +151,10 @@ export default function ConfiguracaoFiscal() {
   }
   if (!visivel) return <Navigate to="/dashboard" replace />;
 
-  // Filial: não lê nem grava aqui (evita a matriz gravar e a filial ler outra linha).
-  const bloqueadoFilial = !carregandoIdentidade && isFilial;
-  const desabilitado = bloqueadoFilial || carregandoIdentidade || carregando || salvar.isPending;
   const alterar = (campo: CamposTexto, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
   const alterarNfse = <K extends keyof CamposNfseForm>(campo: K, valor: CamposNfseForm[K]) =>
     setForm((f) => ({ ...f, [campo]: valor }));
 
-  // Perfil da loja em CPF: nota fiscal exige CNPJ; o cnpj antigo da linha não vale.
-  const perfilCpf = !carregandoLoja && tipoDocumentoLoja(loja) === "cpf";
-  const temCnpjLoja = !perfilCpf && cnpjCom14Digitos(loja?.cnpj);
   const conectado = !!config?.spedy_company_id;
   // Sobre o que já está SALVO: é isso que fiscal-empresa-criar vai ler.
   const pendencias = carregandoLoja ? [] : pendenciasConexao(loja, config);
@@ -177,51 +173,6 @@ export default function ConfiguracaoFiscal() {
     : !config
       ? "Salve os dados da empresa acima antes de cadastrar o CSC."
       : null;
-
-  const handleBuscarCnpj = async () => {
-    if (bloqueadoFilial || perfilCpf) return;
-    const cnpj = soDigitosCnpj(temCnpjLoja ? loja?.cnpj : cnpjDigitado);
-    setBusca({ fase: "ocioso" });
-    // Com CNPJ na loja, a busca daqui só propõe os dados fiscais (o cadastro se edita em Dados da loja).
-    const proximo = await buscarPrevia(cnpj, (c) => consulta.mutateAsync(c), (dados) =>
-      temCnpjLoja ? previaFiscal(form, dados) : [...previaLoja(loja ?? {}, dados), ...previaFiscal(form, dados)],
-    );
-    setBusca(proximo);
-  };
-
-  const handleAplicarPrevia = async () => {
-    if (bloqueadoFilial || perfilCpf || busca.fase !== "previa") return;
-    setAplicandoPrevia(true);
-    try {
-      const ok = await confirmarPrevia(busca, async (escolha, cnpj) => {
-        if (!temCnpjLoja) {
-          const okLoja = await atualizarConfiguracao({ cnpj, ...escolha.loja });
-          if (!okLoja) {
-            toast.error("Não foi possível salvar em Dados da loja. Nada foi alterado na configuração fiscal.");
-            return false;
-          }
-        }
-        if (Object.keys(escolha.fiscal).length > 0) {
-          try {
-            const salva = await salvar.mutateAsync(paraEnvio({ ...form, ...escolha.fiscal }));
-            setForm(formDaConfig(salva));
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : "Não foi possível salvar a configuração fiscal.";
-            toast.error(temCnpjLoja ? msg : `CNPJ e dados da loja salvos, mas os dados fiscais não: ${msg}`);
-            return false;
-          }
-        }
-        return true;
-      });
-      if (ok) {
-        toast.success("Dados aplicados e salvos.");
-        setBusca({ fase: "ocioso" });
-        setCnpjDigitado("");
-      }
-    } finally {
-      setAplicandoPrevia(false);
-    }
-  };
 
   const acaoConexao = async (acao: () => Promise<unknown>, sucesso: string): Promise<boolean> => {
     setErroConexao(null);
@@ -308,37 +259,7 @@ export default function ConfiguracaoFiscal() {
                 {perfilCpf ? (
                   <AvisoPerfilCpf />
                 ) : (
-                <EmpresaPeloCnpj
-                  cnpjLoja={loja?.cnpj ?? null}
-                  razaoSocialLoja={loja?.razao_social ?? null}
-                  cnpjDigitado={cnpjDigitado}
-                  onCnpjDigitado={(v) => {
-                    setCnpjDigitado(v);
-                    if (busca.fase !== "ocioso") setBusca({ fase: "ocioso" });
-                  }}
-                  buscando={consulta.isPending}
-                  desabilitado={desabilitado || carregandoLoja || aplicandoPrevia}
-                  erroBusca={busca.fase === "erro" ? busca.mensagem : null}
-                  onBuscar={() => void handleBuscarCnpj()}
-                  previa={busca.fase === "previa" && (
-                    <PreviaDadosCnpj
-                      dados={busca.dados}
-                      itens={busca.itens}
-                      selecionados={busca.selecionados}
-                      onAlternar={(chave) =>
-                        setBusca((b) => (b.fase === "previa" ? { ...b, selecionados: alternarSelecao(b.selecionados, chave) } : b))}
-                      onAplicar={() => void handleAplicarPrevia()}
-                      onCancelar={() => setBusca({ fase: "ocioso" })}
-                      aplicando={aplicandoPrevia}
-                      mostrarRegime
-                      textoAplicar="Aplicar e salvar"
-                      permitirSemItens={!temCnpjLoja}
-                      observacao={temCnpjLoja
-                        ? undefined
-                        : `O CNPJ ${formatarCnpj(busca.cnpj)} será gravado em Dados da loja; os itens marcados também.`}
-                    />
-                  )}
-                />
+                <EmpresaPeloCnpj {...propsEmpresa} previa={propsPrevia && <PreviaDadosCnpj {...propsPrevia} />} />
                 )}
                 <div className="space-y-1.5">
                   <Label htmlFor="fiscal-regime">Regime tributário</Label>
