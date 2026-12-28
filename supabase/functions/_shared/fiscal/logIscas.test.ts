@@ -17,7 +17,7 @@ import { criarSpedyEmpresaProducao } from "./spedyEmpresaProducao.ts";
 import { criarSpedyLeituraEmpresa, criarSpedyNfse } from "./spedyNfse.ts";
 import { CHAVE_MESTRA_TESTE, DONO_LIBERADO, postJson } from "../testes/fiscalFake.ts";
 import { ISCAS, iscasEm } from "../testes/iscas.ts";
-import { CFG_LOJA, EMPRESA_REAL, lojaEmProducao, NOTA_REAL, NOTA_TESTE, notaReal, notaTeste, OS_LOJA } from "../testes/producaoFake.ts";
+import { CFG_LOJA, CNPJ_LOJA, EMPRESA_REAL, lojaEmProducao, NOTA_REAL, NOTA_TESTE, notaReal, notaTeste, OS_LOJA } from "../testes/producaoFake.ts";
 import { criarHandler as hCertificado } from "../../fiscal-certificado-enviar/enviarCertificado.ts";
 import { criarHandler as hCriar } from "../../fiscal-empresa-criar/criarEmpresa.ts";
 import { criarHandler as hStatus } from "../../fiscal-status-sincronizar/sincronizarStatus.ts";
@@ -26,12 +26,19 @@ import { criarHandler as hConsultar } from "../../fiscal-nfse-consultar/consulta
 import { criarHandler as hCancelar } from "../../fiscal-nfse-cancelar/cancelarNfse.ts";
 import { criarHandler as hInfo } from "../../fiscal-nfse-info/infoNfse.ts";
 import { criarHandler as hCsc } from "../../fiscal-csc-salvar/salvarCsc.ts";
+import { criarHandler as hAtivar } from "../../fiscal-producao-ativar/ativar.ts";
+import type { BancoAtivacao } from "../../fiscal-producao-ativar/banco.ts";
+import { configurarNfseProducao } from "./configurarNfseProducao.ts";
+import { pfxFake } from "../testes/pfxFake.ts";
 
 const TODAS = Object.values(ISCAS).join(" | ");
 type Rede = "ok" | "eco400" | "eco500" | "eco401" | "queda" | "estranha";
 
-function rede(modo: Rede) {
+/** so = o modo de falha vale apenas nesta rota ("METODO fim-do-caminho"); as outras respondem certo. */
+function rede(modoPedido: Rede, so?: string) {
   return ((url: string, init: RequestInit = {}) => {
+    const rota = `${init.method ?? "GET"} ${new URL(url).pathname.split("/").pop()}`;
+    const modo = !so || so === rota ? modoPedido : "ok";
     if (modo === "queda") return Promise.reject(new TypeError(`falha ao enviar ${TODAS}`));
     const eco = JSON.stringify({ errors: [{ message: `recusado: ${TODAS}` }], senha: ISCAS.senha });
     if (modo === "eco400") return Promise.resolve(new Response(eco, { status: 400 }));
@@ -44,8 +51,9 @@ function rede(modo: Rede) {
     const r = (o: unknown) => Promise.resolve(new Response(typeof o === "string" ? o : JSON.stringify(o)));
     if (c.endsWith("/settings")) return r({ serviceInvoice: { environmentType: env, issueType: "annfs", series: "1", nextNumber: 1 } });
     if (c.endsWith("/certificates")) return r([{ kind: "own", isDefault: true, expirationAt: "2028-01-01T12:00:00Z" }]);
+    if (c.endsWith("/companies") && init.method !== "POST") return r({ items: [], hasNext: false });
     if (c.endsWith("/companies")) return r({ id: "emp-nova", apiCredentials: { apiKey: prod ? ISCAS.chaveReal : ISCAS.chaveTeste } });
-    if (c.includes("/companies/")) return r({ id: "tit-teste", federalTaxNumber: "11222333000181" });
+    if (c.includes("/companies/")) return r({ id: c.split("/").pop(), federalTaxNumber: "11222333000181" });
     if (c.endsWith("/xml")) return r("<?xml version=\"1.0\"?><NFSe/>");
     if (c.endsWith("/pdf")) return r("%PDF-1.4 teste");
     return r({ id: "nf-1", status: init.method === "POST" ? "enqueued" : "authorized", environmentType: env, number: 1 });
@@ -81,6 +89,34 @@ function pedidoCertificado() {
   form.append("certificado", new Blob([ISCAS.pfx]), "loja.pfx");
   form.append("senha", ISCAS.senha);
   return new Request("http://local/x", { method: "POST", headers: { Authorization: "Bearer token-dono" }, body: form });
+}
+
+const PFX_ISCA = pfxFake({ cnpj: CNPJ_LOJA, senha: ISCAS.senha, vence: "2027-12-01T12:00:00Z" });
+/** Ativação (ou renovação) da produção com .pfx de verdade, chegando até a rota que falha. */
+async function ativar(modo: Rede, so: string | undefined, renovar: boolean, senha: string = ISCAS.senha) {
+  const m = await montar(modo, renovar ? "producao" : "homologacao");
+  const f = rede(modo, so);
+  const { l } = m;
+  Object.assign(l.tabelas.configuracoes_loja[1], { razao_social: ISCAS.nome });
+  if (!renovar) l.tabelas.fiscal_empresas_producao = [];
+  const linha = l.tabelas.fiscal_empresas_producao[0];
+  const sim = () => Promise.resolve(true);
+  const banco: BancoAtivacao = {
+    iniciar: () => Promise.resolve({ resultado: renovar ? "renovar" : "criar", vagaId: renovar ? String(linha.id) : "vaga-1", codigo: "codigo-1", empresaId: renovar ? EMPRESA_REAL : null }),
+    criacaoIniciada: sim, gravarEmpresa: sim, marcarIncerta: sim, devolver: sim, ativar: sim, encerrar: sim,
+  };
+  const form = new FormData();
+  form.append("certificado", new Blob([PFX_ISCA]), "loja.pfx");
+  for (const [k, v] of [["senha", senha], ["serie", "1"], ["proximo_numero", so?.startsWith("PUT") ? "2" : "1"], ["confirmar_nota_real", "true"]]) form.append(k, v);
+  const chaveTitular = ISCAS.chaveTitularProd;
+  const resp = await hAtivar({
+    ...l.deps, banco,
+    provedor: criarSpedyEmpresaProducao({ fetch: f, chaveTitular }),
+    chaveTitular: () => chaveTitular,
+    titularId: () => "tit-prod",
+    configurarNfse: (id, n) => configurarNfseProducao({ fetch: f, chaveTitular, titularId: "tit-prod" }, id, n),
+  })(new Request("http://local/x", { method: "POST", headers: { Authorization: "Bearer token-dono" }, body: form }));
+  return { l, resp };
 }
 
 /** Roda tudo e devolve [origem, texto] de cada saída (log, console e resposta). */
@@ -137,12 +173,25 @@ async function rodarTudo(): Promise<{ saidas: [string, string][]; status: Record
         }
         saidas.push([`${atual} resposta`, corpo]);
       }
-      // Ainda sem função que os chame (Entrega B): os erros também não podem carregar nada.
+      for (const so of [undefined, "GET companies", "POST companies", "GET settings", "PUT settings", "POST certificates", "GET certificates"]) {
+        for (const renovar of [false, true]) {
+          if (renovar && so && !so.endsWith("certificates")) continue;
+          atual = `${renovar ? "renovar" : "ativar"} rede=${modo}${so ? ` em ${so}` : ""}`;
+          const { l, resp } = await ativar(modo, so, renovar);
+          status[atual] = resp.status;
+          saidas.push([`${atual} log`, l.logs.join("\n")], [`${atual} resposta`, await resp.text()]);
+        }
+      }
+      // O adaptador sozinho: os erros também não podem carregar nada.
       const p = criarSpedyEmpresaProducao({ fetch: rede(modo), chaveTitular: ISCAS.chaveTitularProd });
       atual = `adaptador produção rede=${modo}`;
       await p.enviarCertificado("e", ISCAS.chaveReal, { nome: "c.pfx", bytes: new TextEncoder().encode(ISCAS.pfx) }, ISCAS.senha)
         .catch((e: Error) => saidas.push([`${atual} erro`, `${e.message} ${e.stack} ${Deno.inspect(e)}`]));
     }
+    atual = "ativar com senha errada";
+    const errada = await ativar("ok", undefined, false, `${ISCAS.senha}x`);
+    status[atual] = errada.resp.status;
+    saidas.push([`${atual} log`, errada.l.logs.join("\n")], [`${atual} resposta`, await errada.resp.text()]);
     atual = "lerPfx";
     try {
       lerPfx(new TextEncoder().encode(ISCAS.pfx), ISCAS.senha);
@@ -173,6 +222,8 @@ Deno.test("LOG: nenhuma isca no log, no console ou na resposta, em nenhuma funç
   for (const nome of ["emitir producao", "emitir homologacao", "consultar producao", "cancelar producao", "status producao", "info producao", "conectar homologacao", "certificado homologacao", "csc homologacao"]) {
     assertEquals(status[`${nome} rede=ok`], 200, nome);
   }
+  assertEquals([status["ativar rede=ok"], status["renovar rede=ok"], status["ativar com senha errada"]], [200, 200, 400]);
+  for (const so of ["GET companies", "POST companies", "PUT settings", "POST certificates", "GET certificates"]) assertEquals(status[`ativar rede=queda em ${so}`], 502, so);
   assert(saidas.filter(([o, t]) => o.endsWith(" log") && t.length > 0).length > 40, "log quase vazio");
 });
 
@@ -183,6 +234,11 @@ const VAZAMENTOS: { nome: string; arquivo: string; de: string; para: string }[] 
   { nome: "chave da empresa real", arquivo: "_shared/fiscal/spedyNfse.ts", de: "    const s = resp.status;", para: "    const s = resp.status;\n    console.error(\"falhou\", { chave });" },
   { nome: "erro bruto do emissor na mensagem", arquivo: "_shared/fiscal/spedy.ts", de: "    if (s === 401 || s === 403) throw", para: "    if (s === 401) throw new Error(JSON.stringify(json));\n    if (s === 401 || s === 403) throw" },
   { nome: "motivo do cancelamento", arquivo: "fiscal-nfse-cancelar/cancelarNfse.ts", de: "    log(\"cancelamento solicitado\", { configId,", para: "    log(\"cancelamento solicitado\", { motivo: v.motivo, configId," },
+  { nome: "ativação: senha do certificado", arquivo: "fiscal-producao-ativar/ativar.ts", de: "      pfx = lerPfx(bytes, senha);", para: "      log(\"abrindo\", { senha });\n      pfx = lerPfx(bytes, senha);" },
+  { nome: "ativação: o .pfx de verdade em base64", arquivo: "fiscal-producao-ativar/ativar.ts", de: "      pfx = lerPfx(bytes, senha);", para: "      console.log(btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(\"\")));\n      pfx = lerPfx(bytes, senha);" },
+  { nome: "ativação: chave da empresa recém-criada", arquivo: "fiscal-producao-ativar/ativar.ts", de: "      return { id: criada.id, chave: criada.apiKey };", para: "      log(\"criada\", criada);\n      return { id: criada.id, chave: criada.apiKey };" },
+  { nome: "ativação: corpo da criação (razão social)", arquivo: "_shared/fiscal/spedy.ts", de: "    if (!chave) throw erroProvedor(\"nao_configurado\", false);", para: "    if (!chave) throw erroProvedor(\"nao_configurado\", false);\n    console.info(corpo);" },
+  { nome: "ativação: chave da titular na configuração", arquivo: "_shared/fiscal/configurarNfseProducao.ts", de: "  const lido = await ler();", para: "  console.warn(op);\n  const lido = await ler();" },
   { nome: "CSC", arquivo: "fiscal-csc-salvar/salvarCsc.ts", de: "  const token = c.csc_token.trim();", para: "  const token = c.csc_token.trim();\n  console.debug(token);" },
 ];
 

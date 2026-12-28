@@ -10,6 +10,8 @@ export const ISCAS = {
   chaveReal: "isca-chave-empresa-real-02",
   chaveTitularTeste: "isca-chave-titular-teste-03",
   chaveTitularProd: "isca-chave-titular-prod-04",
+  /** Nome dentro do certificado de pfxFake: acha o .pfx de verdade impresso em qualquer formato. */
+  certificado: "EMPRESA FICTICIA",
   csc: "ISCACSC0123456789ABCDEF",
 } as const;
 

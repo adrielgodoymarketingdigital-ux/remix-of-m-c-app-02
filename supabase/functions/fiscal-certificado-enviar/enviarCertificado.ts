@@ -70,6 +70,31 @@ async function lerCorpoLimitado(req: Request, limite: number) {
   return tudo;
 }
 
+/** Arquivo e senha do multipart, já conferidos (só em memória), ou a resposta de recusa. Também usado por fiscal-producao-ativar. */
+export async function lerFormularioCertificado(req: Request): Promise<{ arquivo: File; senha: string; form: FormData } | Response> {
+  const tipo = req.headers.get("Content-Type") ?? "";
+  if (!tipo.toLowerCase().startsWith("multipart/form-data")) return json({ error: MSG_CERT.formato }, 400);
+
+  let form: FormData;
+  try {
+    const bytes = await lerCorpoLimitado(req, LIMITE_CORPO_BYTES);
+    form = await new Response(bytes, { headers: { "Content-Type": tipo } }).formData();
+  } catch (err) {
+    if (err instanceof CorpoGrande) return json({ error: MSG_CERT.grandeDemais }, 413);
+    return json({ error: MSG_CERT.formato }, 400);
+  }
+
+  const arquivo = form.get("certificado");
+  const senha = form.get("senha");
+  if (!(arquivo instanceof File) || arquivo.size === 0) return json({ error: MSG_CERT.formato }, 400);
+  if (!/\.(pfx|p12)$/i.test(arquivo.name)) return json({ error: MSG_CERT.extensao }, 400);
+  if (arquivo.size > LIMITE_ARQUIVO_BYTES) return json({ error: MSG_CERT.grandeDemais }, 413);
+  if (typeof senha !== "string" || senha.length === 0 || senha.length > LIMITE_SENHA) {
+    return json({ error: MSG_CERT.semSenha }, 400);
+  }
+  return { arquivo, senha, form };
+}
+
 export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
   const hoje = deps.hoje ?? hojeBrasilia;
@@ -80,26 +105,9 @@ export function criarHandler(deps: Dependencias) {
     const configId = String(config.id);
     const chave = await chaveDaEmpresa(deps, config);
 
-    const tipo = req.headers.get("Content-Type") ?? "";
-    if (!tipo.toLowerCase().startsWith("multipart/form-data")) return json({ error: MSG_CERT.formato }, 400);
-
-    let form: FormData;
-    try {
-      const bytes = await lerCorpoLimitado(req, LIMITE_CORPO_BYTES);
-      form = await new Response(bytes, { headers: { "Content-Type": tipo } }).formData();
-    } catch (err) {
-      if (err instanceof CorpoGrande) return json({ error: MSG_CERT.grandeDemais }, 413);
-      return json({ error: MSG_CERT.formato }, 400);
-    }
-
-    const arquivo = form.get("certificado");
-    const senha = form.get("senha");
-    if (!(arquivo instanceof File) || arquivo.size === 0) return json({ error: MSG_CERT.formato }, 400);
-    if (!/\.(pfx|p12)$/i.test(arquivo.name)) return json({ error: MSG_CERT.extensao }, 400);
-    if (arquivo.size > LIMITE_ARQUIVO_BYTES) return json({ error: MSG_CERT.grandeDemais }, 413);
-    if (typeof senha !== "string" || senha.length === 0 || senha.length > LIMITE_SENHA) {
-      return json({ error: MSG_CERT.semSenha }, 400);
-    }
+    const lido = await lerFormularioCertificado(req);
+    if (lido instanceof Response) return lido;
+    const { arquivo, senha } = lido;
 
     const tentativa = await abrirTentativa(deps, { userId, papel, ambiente: "homologacao" });
     if (!tentativa.ok) return json({ error: tentativa.error, motivo: tentativa.motivo }, tentativa.status);

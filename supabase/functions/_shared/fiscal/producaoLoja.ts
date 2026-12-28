@@ -110,18 +110,18 @@ async function cnpjDoCadastro(deps: Banco, userId: string): Promise<string> {
   return String(l.cnpj ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
 }
 
-/** Travas 1 a 6 para o dono emitir nota real. Nunca lança; nunca chama o emissor. */
-export async function conferirProducaoDono(
+/** Travas 1 a 3 (freio, liberação, termos): valem para emitir e para ATIVAR a produção. Nunca lança. */
+export async function conferirLiberacaoDono(
   deps: Banco,
   loja: AcessoProducaoLoja | undefined,
-  p: { userId: string; configId: string; hoje: () => string },
-): Promise<Decisao> {
+  userId: string,
+): Promise<{ ok: true } | Extract<Decisao, { ok: false }>> {
   if (!loja) return recusa(409, "producao_nao_liberada", MSG_PRODUCAO.naoLiberada);
   try {
     // 1
     if (loja.freioLigado() !== false) return recusa(503, "producao_desligada", MSG_PRODUCAO.freio);
     // 2
-    const s = await loja.situacao(p.userId);
+    const s = await loja.situacao(userId);
     if (s === "aguardando_teste") return recusa(409, "producao_falta_teste", MSG_PRODUCAO.faltaTeste);
     if (s === "nao_liberada" || s === "bloqueada") return recusa(409, "producao_nao_liberada", MSG_PRODUCAO.naoLiberada);
     if (s !== "liberada_admin" && s !== "liberada_automatica") return INDISPONIVEL;
@@ -129,9 +129,24 @@ export async function conferirProducaoDono(
     const termos = loja.termos ?? { versao: VERSAO_TERMOS_FISCAIS, texto: TEXTO_TERMOS_FISCAIS };
     const atual = { versao: termos.versao, hash: await hashTermos(termos.texto) };
     const a = await deps.db.from("fiscal_aceites").select("versao,hash_sha256")
-      .eq("user_id", p.userId).eq("versao", atual.versao).eq("hash_sha256", atual.hash).maybeSingle();
+      .eq("user_id", userId).eq("versao", atual.versao).eq("hash_sha256", atual.hash).maybeSingle();
     if (a.error) return INDISPONIVEL;
     if (!aceiteVale(a.data, atual)) return recusa(409, "termos_pendentes", MSG_PRODUCAO.termos);
+    return { ok: true };
+  } catch {
+    return INDISPONIVEL;
+  }
+}
+
+/** Travas 1 a 6 para o dono emitir nota real. Nunca lança; nunca chama o emissor. */
+export async function conferirProducaoDono(
+  deps: Banco,
+  loja: AcessoProducaoLoja | undefined,
+  p: { userId: string; configId: string; hoje: () => string },
+): Promise<Decisao> {
+  const liberacao = await conferirLiberacaoDono(deps, loja, p.userId);
+  if (!liberacao.ok) return liberacao;
+  try {
     // 4
     const empresa = await lerEmpresaProducao(deps, p.userId, p.configId);
     if (!empresa) return recusa(409, "producao_sem_empresa", MSG_PRODUCAO.semEmpresa);

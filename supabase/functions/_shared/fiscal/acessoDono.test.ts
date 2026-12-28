@@ -578,6 +578,7 @@ Deno.test("nenhuma função fiscal ainda usa autenticarAdmin, e todas chamam aut
     "fiscal-cidade-verificar/verificarCidade.ts",
     "fiscal-csc-salvar/salvarCsc.ts",
     "fiscal-termos-aceitar/aceitarTermos.ts",
+    "fiscal-producao-ativar/ativar.ts",
   ];
   for (const a of arquivos) {
     const fonte = await Deno.readTextFile(new URL(a, raiz));
