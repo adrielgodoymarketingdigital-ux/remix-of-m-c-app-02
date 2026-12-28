@@ -11,6 +11,7 @@ import type { DependenciasFiscais } from "./acesso.ts";
 import { acessoReal } from "./acessoReal.ts";
 import { importarChaveMestra } from "./cifra.ts";
 import { criarSpedy } from "./spedy.ts";
+import { tentativasSenhaReais } from "./tentativasSenha.ts";
 
 export function dependenciasReais(nome: string): DependenciasFiscais {
   // Log sem corpo de requisição: só passo e detalhes escolhidos a dedo pelo fluxo.
@@ -35,6 +36,7 @@ export function dependenciasReais(nome: string): DependenciasFiscais {
     chaveMestra: () => importarChaveMestra(Deno.env.get("FISCAL_CIPHER_KEY")),
     chaveTitular,
     titularId: () => Deno.env.get("SPEDY_SANDBOX_TITULAR_ID") ?? "",
+    tentativasSenha: tentativasSenhaReais(supabase),
     log,
   };
 }

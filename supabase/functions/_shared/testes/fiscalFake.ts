@@ -128,6 +128,8 @@ export function montarDeps(
     chaveTitular: () => CHAVE_TITULAR_FALSA,
     titularId: () => TITULAR_ID_FALSO,
     hoje: () => "2026-12-16",
+    // D3: longe do limite de senhas; os testes de força bruta trocam.
+    tentativasSenha: { registrar: () => Promise.resolve({ permitido: true, id: 1, tentarEm: null }), concluir: () => Promise.resolve() },
     log: (passo, detalhes) => logs.push(`${passo} ${JSON.stringify(detalhes ?? {})}`),
     ...extra,
   };

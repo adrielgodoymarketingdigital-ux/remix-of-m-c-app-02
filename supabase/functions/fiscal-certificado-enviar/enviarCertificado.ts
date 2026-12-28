@@ -9,6 +9,9 @@
 // O arquivo e a senha NUNCA são gravados (banco, storage) nem registrados em log:
 // existem só nesta requisição. Depois do envio, lê no emissor a validade/status e
 // grava SÓ certificado_validade e certificado_status em fiscal_config.
+//
+// Senha errada (D3): o dono tem 5 tentativas por hora e 10 em 24 horas (tentativasSenha.ts);
+// a tentativa é registrada ANTES de falar com o emissor. O admin é isento.
 import {
   autenticarDonoLiberado,
   chaveDaEmpresa,
@@ -20,6 +23,7 @@ import {
   lerMatrizHomologacao,
 } from "../_shared/fiscal/acesso.ts";
 import { ErroProvedor, statusDoCertificado } from "../_shared/fiscal/provedor.ts";
+import { abrirTentativa } from "../_shared/fiscal/tentativasSenha.ts";
 
 export type Dependencias = DependenciasFiscais;
 
@@ -71,7 +75,7 @@ export function criarHandler(deps: Dependencias) {
   const hoje = deps.hoje ?? hojeBrasilia;
 
   return comTratamento("fiscal-certificado-enviar", deps, async (req) => {
-    const { userId } = await autenticarDonoLiberado(req, deps);
+    const { userId, papel } = await autenticarDonoLiberado(req, deps);
     const config = await lerMatrizHomologacao(deps, userId);
     const configId = String(config.id);
     const chave = await chaveDaEmpresa(deps, config);
@@ -97,10 +101,15 @@ export function criarHandler(deps: Dependencias) {
       return json({ error: MSG_CERT.semSenha }, 400);
     }
 
+    const tentativa = await abrirTentativa(deps, { userId, papel, ambiente: "homologacao" });
+    if (!tentativa.ok) return json({ error: tentativa.error, motivo: tentativa.motivo }, tentativa.status);
+
     const empresaId = String(config.spedy_company_id);
     try {
       await deps.provedor.enviarCertificado(empresaId, chave, { nome: "certificado.pfx", bytes: new Uint8Array(await arquivo.arrayBuffer()) }, senha);
+      await tentativa.concluir(null);
     } catch (err) {
+      await tentativa.concluir(err);
       if (!(err instanceof ErroProvedor)) throw err;
       // "Já cadastrado" não é falha: segue para ler o estado.
       if (err.motivo !== "certificado_ja_cadastrado") {

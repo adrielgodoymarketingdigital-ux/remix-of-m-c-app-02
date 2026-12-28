@@ -9,6 +9,7 @@
 import { corsHeaders } from "../cors.ts";
 import { decifrar, ErroCifra, pareceCifrado } from "./cifra.ts";
 import type { ProvedorFiscal } from "./provedor.ts";
+import type { TentativasSenha } from "./tentativasSenha.ts";
 
 /**
  * Resposta de fiscal_acesso_dono(user_id) (migration 20261228120000). Não olha
@@ -40,6 +41,8 @@ export interface DependenciasFiscais extends DependenciasAcesso {
   chaveTitular: () => string;
   /** Id da empresa titular no emissor (secret SPEDY_SANDBOX_TITULAR_ID); "" se ausente. */
   titularId: () => string;
+  /** Anti força bruta da senha do certificado (D3). Só para dono: ausente = dono recusado. O admin é isento. */
+  tentativasSenha?: TentativasSenha;
   /** YYYY-MM-DD de Brasília (injetável nos testes). */
   hoje?: () => string;
 }
