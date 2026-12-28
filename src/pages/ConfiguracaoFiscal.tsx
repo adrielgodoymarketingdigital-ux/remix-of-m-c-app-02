@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFiscais";
 import { AmbienteStatusFiscal } from "@/components/fiscal/AmbienteStatusFiscal";
 import { AvisoCidadeAtendida } from "@/components/fiscal/AvisoCidadeAtendida";
+import { SecaoCscNfce } from "@/components/fiscal/SecaoCscNfce";
 import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
 import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
 import { AvisoPerfilCpf } from "@/components/fiscal/AvisoPerfilCpf";
@@ -168,6 +169,13 @@ export default function ConfiguracaoFiscal() {
       : !conectado && pendencias.length > 0
         ? "Complete o que falta (lista acima) antes de conectar."
         : undefined;
+
+  // CSC (5B): só a matriz, com a configuração salva. Não depende da conexão com o emissor.
+  const motivoCscDesabilitado = bloqueadoFilial
+    ? "O CSC é cadastrado pela matriz."
+    : !config
+      ? "Salve os dados da empresa acima antes de cadastrar o CSC."
+      : null;
 
   const handleBuscarCnpj = async () => {
     if (bloqueadoFilial || perfilCpf) return;
@@ -433,6 +441,11 @@ export default function ConfiguracaoFiscal() {
             onEnviarCertificado={(arquivo, senha) =>
               acaoConexao(() => conexao.enviarCertificado.mutateAsync({ arquivo, senha }), "Certificado enviado.")}
             onAtualizarStatus={() => void acaoConexao(() => conexao.atualizarStatus.mutateAsync(), "Status atualizado.")}
+          />
+
+          <SecaoCscNfce
+            habilitado={!motivoCscDesabilitado && !carregandoIdentidade && !carregando}
+            motivoDesabilitado={motivoCscDesabilitado}
           />
         </div>
       </main>

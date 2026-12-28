@@ -1,0 +1,202 @@
+// deno test supabase/functions/fiscal-csc-salvar/
+// Cadastro do CSC com token, banco e chave mestra simulados. O token é FALSO e
+// serve de marcador: não pode aparecer em log, console, resposta nem no banco
+// em texto aberto.
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { decifrar, importarChaveMestra } from "../_shared/fiscal/cifra.ts";
+import { MSG } from "../_shared/fiscal/acesso.ts";
+import {
+  ADMIN,
+  CHAVE_MESTRA_TESTE,
+  CONFIG_ID,
+  configMatriz,
+  type Linha,
+  montarDeps,
+  postJson,
+  provedorFake,
+  segredoCifrado,
+} from "../_shared/testes/fiscalFake.ts";
+import { criarHandler, type Dependencias, MSG_CSC, validarCsc } from "./salvarCsc.ts";
+
+const TOKEN_CSC = "TOKEN-CSC-FALSO-0123456789-abcdef";
+const OUTRO_TOKEN = "OUTRO-CSC-FALSO-9876543210-zyxw";
+
+function montar(tabelas: Record<string, Linha[]>, extra: Partial<Dependencias> = {}) {
+  const p = provedorFake();
+  const { deps, logs } = montarDeps(tabelas, p.provedor);
+  const completo: Dependencias = { ...deps, usuariosLiberados: () => "", agora: () => "2026-12-27T12:00:00Z", ...extra };
+  return { handler: criarHandler(completo), chamadas: p.chamadas, logs };
+}
+
+function espiarConsole() {
+  const linhas: string[] = [];
+  const orig = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const k of Object.keys(orig) as (keyof typeof orig)[]) {
+    console[k] = (...a: unknown[]) => linhas.push(a.map(String).join(" "));
+  }
+  return { linhas, restaurar: () => Object.assign(console, orig) };
+}
+
+function semVazamento(textos: string[], tabelas: Record<string, Linha[]>, tokens = [TOKEN_CSC]) {
+  const tudo = [...textos, JSON.stringify(tabelas)].join("\n");
+  for (const t of tokens) assert(!tudo.includes(t), `vazou: ${t.slice(0, 8)}...`);
+}
+
+const abrir = async (cifrado: unknown) => await decifrar(String(cifrado), await importarChaveMestra(CHAVE_MESTRA_TESTE), CONFIG_ID);
+
+Deno.test("validarCsc: mínimo e tolerante (id 1-6 dígitos; token 16-64 sem espaço, pontas aparadas)", () => {
+  assertEquals(validarCsc({ csc_id: "1", csc_token: "a".repeat(16) }), { ok: true, cscId: "1", token: "a".repeat(16) });
+  assertEquals(validarCsc({ csc_id: " 000001 ", csc_token: `  ${"B".repeat(36)}\n` }), { ok: true, cscId: "000001", token: "B".repeat(36) });
+  assertEquals(validarCsc({ csc_id: 2, csc_token: "x".repeat(64) }), { ok: true, cscId: "2", token: "x".repeat(64) });
+  // Formatos de outros estados: hífen, ponto, sublinhado, minúsculas.
+  assert(validarCsc({ csc_id: "123456", csc_token: "abc-DEF_123.456-789" }).ok);
+  assertEquals(validarCsc({ csc_id: "1234567", csc_token: "a".repeat(16) }), { ok: false, erro: MSG_CSC.idInvalido });
+  assertEquals(validarCsc({ csc_id: "1a", csc_token: "a".repeat(16) }), { ok: false, erro: MSG_CSC.idInvalido });
+  assertEquals(validarCsc({ csc_id: "", csc_token: "a".repeat(16) }), { ok: false, erro: MSG_CSC.idInvalido });
+  assertEquals(validarCsc({ csc_id: "1", csc_token: "a".repeat(15) }), { ok: false, erro: MSG_CSC.tokenInvalido });
+  assertEquals(validarCsc({ csc_id: "1", csc_token: "a".repeat(65) }), { ok: false, erro: MSG_CSC.tokenInvalido });
+  assertEquals(validarCsc({ csc_id: "1", csc_token: "aaaaaaaa bbbbbbbb" }), { ok: false, erro: MSG_CSC.tokenInvalido });
+  assertEquals(validarCsc({ csc_id: "1" }), { ok: false, erro: MSG_CSC.formato });
+  assertEquals(validarCsc(null), { ok: false, erro: MSG_CSC.formato });
+  assertEquals(validarCsc([1, 2]), { ok: false, erro: MSG_CSC.formato });
+  // A mensagem de erro nunca contém o token.
+  const r = validarCsc({ csc_id: "1", csc_token: `${TOKEN_CSC} x` });
+  assert(!r.ok && !r.erro.includes(TOKEN_CSC));
+});
+
+Deno.test("sem token, token inválido e não admin: 401/403, nada gravado", async () => {
+  const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
+  const { handler } = montar(tabelas);
+  const corpo = { csc_id: "1", csc_token: TOKEN_CSC };
+  assertEquals((await handler(postJson(undefined, corpo))).status, 401);
+  assertEquals((await handler(postJson("token-que-nao-vale", corpo))).status, 401);
+  const r = await handler(postJson("token-lojista", corpo));
+  assertEquals(r.status, 403);
+  assert(!(await r.text()).includes(TOKEN_CSC));
+  assertEquals(tabelas.fiscal_segredos.length, 0);
+});
+
+Deno.test("homologação, sem linha em fiscal_segredos: insere csc_id + token cifrado; resposta só csc_configurado", async () => {
+  const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
+  const { handler, chamadas, logs } = montar(tabelas);
+  const espia = espiarConsole();
+  let texto: string;
+  try {
+    const r = await handler(postJson("token-admin", { csc_id: "000001", csc_token: `  ${TOKEN_CSC} ` }));
+    assertEquals(r.status, 200);
+    texto = await r.text();
+  } finally {
+    espia.restaurar();
+  }
+  assertEquals(JSON.parse(texto), { csc_configurado: true });
+  assertEquals(tabelas.fiscal_segredos.length, 1);
+  const s = tabelas.fiscal_segredos[0];
+  assertEquals([s.config_id, s.csc_id, s.updated_at], [CONFIG_ID, "000001", "2026-12-27T12:00:00Z"]);
+  assert(String(s.csc_token_cifrado).startsWith("v1:"));
+  assertEquals(await abrir(s.csc_token_cifrado), TOKEN_CSC);
+  assertEquals(chamadas.length, 0, "não chama o emissor");
+  semVazamento([texto, ...logs, ...espia.linhas], tabelas);
+});
+
+Deno.test("linha existente: troca só o CSC; api_key_cifrada intacta (substituir)", async () => {
+  const apiKey = await segredoCifrado();
+  const tabelas: Record<string, Linha[]> = {
+    fiscal_config: [configMatriz({ spedy_company_id: "emp-1" })],
+    fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: apiKey, csc_id: "1", csc_token_cifrado: "v1:antigo:antigo" }],
+  };
+  const { handler, logs } = montar(tabelas);
+  const r1 = await handler(postJson("token-admin", { csc_id: "2", csc_token: TOKEN_CSC }));
+  assertEquals(r1.status, 200);
+  const r2 = await handler(postJson("token-admin", { csc_id: "3", csc_token: OUTRO_TOKEN }));
+  const texto = await r2.text();
+  assertEquals(JSON.parse(texto), { csc_configurado: true });
+  assertEquals(tabelas.fiscal_segredos.length, 1);
+  const s = tabelas.fiscal_segredos[0];
+  assertEquals([s.id, s.api_key_cifrada, s.csc_id], ["seg-1", apiKey, "3"]);
+  assertEquals(await abrir(s.csc_token_cifrado), OUTRO_TOKEN);
+  semVazamento([texto, ...logs], tabelas, [TOKEN_CSC, OUTRO_TOKEN]);
+});
+
+Deno.test("produção SEM liberação: 403 em português, nada gravado; lista vazia também bloqueia", async () => {
+  for (const lista of ["", "outro-user-id", ` ${ADMIN}x `]) {
+    const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz({ ambiente: "producao" })], fiscal_segredos: [] };
+    const { handler, logs } = montar(tabelas, { usuariosLiberados: () => lista });
+    const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+    const texto = await r.text();
+    const corpo = JSON.parse(texto);
+    assertEquals([r.status, corpo.error, corpo.motivo], [403, MSG_CSC.producaoNaoLiberada, "producao_nao_liberada"]);
+    assertEquals(tabelas.fiscal_segredos.length, 0);
+    semVazamento([texto, ...logs], tabelas);
+  }
+});
+
+Deno.test("produção COM liberação (FISCAL_PRODUCAO_USER_IDS): grava, api_key_cifrada intacta", async () => {
+  const tabelas: Record<string, Linha[]> = {
+    fiscal_config: [configMatriz({ ambiente: "producao", spedy_company_id: "titular-prod" })],
+    fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: "titular:v1" }],
+  };
+  const { handler, chamadas, logs } = montar(tabelas, { usuariosLiberados: () => ` outro , ${ADMIN} ` });
+  const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+  const texto = await r.text();
+  assertEquals([r.status, JSON.parse(texto)], [200, { csc_configurado: true }]);
+  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, "titular:v1");
+  assertEquals(await abrir(tabelas.fiscal_segredos[0].csc_token_cifrado), TOKEN_CSC);
+  assertEquals(chamadas.length, 0);
+  semVazamento([texto, ...logs], tabelas);
+});
+
+Deno.test("sem config, ambiente desconhecido, corpo inválido/grande: recusa sem gravar nem vazar", async () => {
+  const semConfig = montar({ fiscal_config: [], fiscal_segredos: [] });
+  const r0 = await semConfig.handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+  assertEquals([r0.status, (await r0.json()).error], [400, MSG.semConfig]);
+
+  const outro = montar({ fiscal_config: [configMatriz({ ambiente: "teste" })], fiscal_segredos: [] }, { usuariosLiberados: () => ADMIN });
+  assertEquals((await outro.handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }))).status, 403);
+
+  const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
+  const { handler, logs } = montar(tabelas);
+  const textos: string[] = [];
+  const casos: [Request, number][] = [
+    [new Request("http://local", { method: "POST", headers: { Authorization: "Bearer token-admin" }, body: `{"csc_token":"${TOKEN_CSC}"` }), 400],
+    [postJson("token-admin", { csc_id: "1", csc_token: `${TOKEN_CSC} com espaço` }), 400],
+    [postJson("token-admin", { csc_id: "abc", csc_token: TOKEN_CSC }), 400],
+    [postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC, lixo: "x".repeat(3000) }), 413],
+  ];
+  for (const [req, status] of casos) {
+    const r = await handler(req);
+    assertEquals(r.status, status);
+    textos.push(await r.text());
+  }
+  assertEquals(tabelas.fiscal_segredos.length, 0);
+  semVazamento([...textos, ...logs], tabelas);
+});
+
+Deno.test("chave mestra ausente: 500 genérico, nada gravado, token fora da resposta", async () => {
+  const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
+  const { handler, logs } = montar(tabelas, { chaveMestra: () => importarChaveMestra(undefined) });
+  const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+  const texto = await r.text();
+  assertEquals([r.status, JSON.parse(texto).error], [500, MSG.cifraServidor]);
+  assertEquals(tabelas.fiscal_segredos.length, 0);
+  semVazamento([texto, ...logs], tabelas);
+});
+
+Deno.test("erro do banco ao gravar: 500 genérico, sem o token na resposta nem no log", async () => {
+  const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
+  const p = provedorFake();
+  const { deps, logs } = montarDeps(tabelas, p.provedor);
+  const { bancoFake } = await import("../_shared/testes/bancoFake.ts");
+  deps.db = bancoFake(tabelas, (t, op) => (t === "fiscal_segredos" && op === "insert" ? "falha simulada" : null));
+  const handler = criarHandler({ ...deps, usuariosLiberados: () => "" });
+  const espia = espiarConsole();
+  let texto: string;
+  try {
+    const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+    assertEquals(r.status, 500);
+    texto = await r.text();
+  } finally {
+    espia.restaurar();
+  }
+  assertEquals(JSON.parse(texto).error, MSG.interno);
+  semVazamento([texto, ...logs, ...espia.linhas], tabelas);
+});
