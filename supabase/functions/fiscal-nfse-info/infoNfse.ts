@@ -2,7 +2,7 @@
 // município é SÓ informativa (sandbox e produção divergem; não decide nada).
 // Ambiente da config da matriz: homologação lê no sandbox; produção exige a
 // mesma liberação da emissão e lê na produção (nunca mistura os dois).
-import { autenticarAdmin, comTratamento, json } from "../_shared/fiscal/acesso.ts";
+import { autenticarDonoLiberado, comTratamento, json } from "../_shared/fiscal/acesso.ts";
 import type { ConfigNfseEmpresa, MunicipioNfse } from "../_shared/fiscal/nfse.ts";
 import {
   chaveDaEmpresaNoAmbiente,
@@ -20,8 +20,8 @@ export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
 
   return comTratamento("fiscal-nfse-info", deps, async (req) => {
-    const userId = await autenticarAdmin(req, deps);
-    const { config, ambiente, amb } = await matrizParaLeitura(deps, userId, "fiscal-nfse-info");
+    const acesso = await autenticarDonoLiberado(req, deps);
+    const { config, ambiente, amb } = await matrizParaLeitura(deps, acesso, "fiscal-nfse-info");
     const erros: { empresa?: string; municipio?: string } = {};
 
     let empresa: ConfigNfseEmpresa | null = null;

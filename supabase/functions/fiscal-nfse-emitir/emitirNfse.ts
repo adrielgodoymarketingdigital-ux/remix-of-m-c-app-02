@@ -24,7 +24,7 @@
 // CANCELADA, nova tentativa com integrationId novo (a Spedy não altera nota cancelada).
 // Nota que o emissor diz cancelada e o banco ainda tem ativa é gravada 'cancelada' antes.
 import {
-  autenticarAdmin,
+  autenticarDonoLiberado,
   comTratamento,
   hojeBrasilia,
   json,
@@ -112,7 +112,8 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-nfse-emitir", deps, async (req) => {
     // 1
-    const userId = await autenticarAdmin(req, deps);
+    const acesso = await autenticarDonoLiberado(req, deps);
+    const userId = acesso.userId;
     const corpoReq = await req.clone().json().catch(() => null) as Record<string, unknown> | null;
     const osId = await uuidDoCorpo(req, "ordem_servico_id");
     if (!osId) return json({ error: MSG.corpo }, 400);
@@ -121,7 +122,7 @@ export function criarHandler(deps: Dependencias) {
     const { config, ambiente } = await lerMatrizNfse(deps, userId);
     const configId = String(config.id);
     if (ambiente === "producao") {
-      await exigirLiberacaoProducao(deps, userId, { ordem_servico_id: osId });
+      await exigirLiberacaoProducao(deps, acesso, { ordem_servico_id: osId });
       if (corpoReq?.confirmarNotaReal !== true) {
         await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "confirmacao_nota_real", ordem_servico_id: osId });
         return json({ error: MSG.confirmacaoNotaReal, motivo: "confirmacao_nota_real" }, 409);

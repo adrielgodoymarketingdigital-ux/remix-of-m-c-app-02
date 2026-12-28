@@ -28,7 +28,7 @@
 //   - falha ao gravar a chave ou o id: erro explícito de intervenção; o log leva o
 //     id da empresa (não é segredo), NUNCA a chave.
 import {
-  autenticarAdmin,
+  autenticarDonoLiberado,
   comTratamento,
   type DependenciasFiscais,
   estadoDaConfig,
@@ -69,7 +69,7 @@ export function criarHandler(deps: Dependencias) {
   const agora = deps.agora ?? (() => new Date());
 
   return comTratamento("fiscal-empresa-criar", deps, async (req) => {
-    const userId = await autenticarAdmin(req, deps);
+    const { userId } = await autenticarDonoLiberado(req, deps);
     const config = await lerMatrizHomologacao(deps, userId);
     const configId = String(config.id);
 

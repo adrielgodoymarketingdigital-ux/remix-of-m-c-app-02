@@ -1,20 +1,22 @@
 // Fluxo de fiscal-config-salvar, com as dependências injetadas (token -> usuário,
-// has_role, banco) para os testes simularem cada caso sem rede (salvarConfig.test.ts).
+// has_role, liberação, banco) para os testes simularem cada caso sem rede (salvarConfig.test.ts).
 // index.ts só liga isto aos clientes reais do Supabase.
 import { corsHeaders } from "../_shared/cors.ts";
+import { autenticarDonoLiberado, type DependenciasAcesso, RespostaPronta } from "../_shared/fiscal/acesso.ts";
 import { validarCorpo } from "./validarCorpo.ts";
 
-export interface Dependencias {
-  /** user_id dono do JWT, ou null se o token não vale. */
-  usuarioDoToken: (token: string) => Promise<string | null>;
-  /** has_role(user_id, 'admin'), conferido no servidor. */
-  ehAdmin: (userId: string) => Promise<boolean>;
+/** Quem chama: admin do MecApp ou dono liberado (autenticarDonoLiberado). */
+export interface Dependencias extends DependenciasAcesso {
   /** Cliente service role (ou o bancoFake dos testes). */
   // deno-lint-ignore no-explicit-any
   db: { from: (tabela: string) => any };
   novoId?: () => string;
-  log?: (passo: string, detalhes?: unknown) => void;
 }
+
+/** Dono liberado só mexe em config de homologação (produção é do suporte/admin). */
+export const MSG_SALVAR = {
+  soHomologacao: "Em produção, os dados fiscais são ajustados pelo suporte. Fale com o suporte.",
+} as const;
 
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -37,14 +39,8 @@ export function criarHandler(deps: Dependencias) {
     if (req.method !== "POST") return json({ error: "Método não permitido" }, 405);
 
     try {
-      const auth = req.headers.get("Authorization") ?? "";
-      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-      if (!token) return json({ error: "Não autorizado" }, 401);
-
-      // user_id SEMPRE do token, nunca do corpo.
-      const userId = await deps.usuarioDoToken(token);
-      if (!userId) return json({ error: "Não autorizado" }, 401);
-      if (!(await deps.ehAdmin(userId))) return json({ error: "Acesso negado" }, 403);
+      // user_id SEMPRE do token, nunca do corpo. Admin, ou dono liberado (nunca funcionário/gerente).
+      const { userId, papel } = await autenticarDonoLiberado(req, deps);
 
       let corpo: unknown;
       try {
@@ -62,6 +58,10 @@ export function criarHandler(deps: Dependencias) {
 
       let id: string;
       if (existente.data) {
+        // Dono liberado: só homologação. Config em produção (ligada à mão) só o admin altera.
+        if (papel !== "admin" && existente.data.ambiente !== "homologacao") {
+          return json({ error: MSG_SALVAR.soHomologacao, motivo: "producao_manual" }, 403);
+        }
         id = existente.data.id;
         const up = await deps.db.from("fiscal_config").update({ ...validacao.dados }).eq("id", id);
         if (up.error) throw new Error(up.error.message);
@@ -86,6 +86,7 @@ export function criarHandler(deps: Dependencias) {
       log("salvo", { userId, id, campos: Object.keys(validacao.dados) });
       return json({ config: salvo.data });
     } catch (err) {
+      if (err instanceof RespostaPronta) return err.resposta;
       log("erro", { message: err instanceof Error ? err.message : String(err) });
       return json({ error: "Não foi possível salvar a configuração fiscal." }, 500);
     }

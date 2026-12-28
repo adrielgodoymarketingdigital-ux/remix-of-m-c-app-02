@@ -5,7 +5,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { MunicipioNfse, ProvedorMunicipio } from "../_shared/fiscal/nfse.ts";
 import { ErroNfse, MSG_NFSE } from "../_shared/fiscal/spedyNfse.ts";
 import { bancoFake } from "../_shared/testes/bancoFake.ts";
-import { ADMIN, postJson, TOKENS } from "../_shared/testes/fiscalFake.ts";
+import { ADMIN, postJson, STATUS_DONO, TOKENS } from "../_shared/testes/fiscalFake.ts";
 import {
   classificarMunicipio,
   criarHandler,
@@ -37,12 +37,16 @@ function montar(o: {
   config?: Record<string, unknown>[];
   falharBanco?: boolean;
   relogio?: { t: number };
+  desligada?: boolean;
 } = {}) {
   const chamadas: unknown[][] = [];
   const logs: string[] = [];
   const tabelas = { fiscal_config: o.config ?? [{ id: "cfg", user_id: ADMIN, empresa_id: null, regime_tributario: "simples_nacional" }] };
   const deps: Dependencias = {
     usuarioDoToken: (t) => Promise.resolve(TOKENS[t] ?? null),
+    ehAdmin: (id) => Promise.resolve(id === ADMIN),
+    acessoDono: (id) => Promise.resolve(STATUS_DONO[id] ?? "nao_liberado"),
+    ativacaoDesligada: () => o.desligada === true,
     db: bancoFake(tabelas, o.falharBanco ? () => "banco fora" : undefined),
     nfseProducao: {
       lerMunicipio: (ibge, chave) => {
@@ -86,13 +90,34 @@ Deno.test("não autenticado: 401 sem chamar a Spedy; GET: 405", async () => {
   assertEquals(chamadas.length, 0);
 });
 
-Deno.test("qualquer usuário autenticado (não só admin) consulta; produção com a chave de produção", async () => {
-  // token-lojista: usuário sem admin e sem fiscal_config.
+Deno.test("Parte D: dono liberado (sem fiscal_config) consulta; produção com a chave de produção", async () => {
   const { handler, chamadas } = montar({ config: [] });
-  const r = await pedir(handler, { codigo_ibge: IBGE }, "token-lojista");
+  const r = await pedir(handler, { codigo_ibge: IBGE }, "token-dono");
   assertEquals(r.status, 200);
   assertEquals(r.corpo.status, "atendida");
   assertEquals(chamadas, [[IBGE, CHAVE_PROD_FALSA]]);
+});
+
+Deno.test("Parte D: dono sem liberação, funcionário e gerente: 403 sem chamar a Spedy (antes: qualquer autenticado)", async () => {
+  const { handler, chamadas } = montar({ config: [] });
+  const lojista = await pedir(handler, { codigo_ibge: IBGE }, "token-lojista");
+  assertEquals(lojista.status, 403);
+  assertEquals(lojista.corpo, { error: "Acesso negado" });
+  for (const t of ["token-funcionario", "token-gerente"]) {
+    const r = await pedir(handler, { codigo_ibge: IBGE }, t);
+    assertEquals(r.status, 403, t);
+    assert(String(r.corpo.motivo).startsWith("so_dono_"), t);
+  }
+  assertEquals(chamadas.length, 0);
+});
+
+Deno.test("Parte D: FISCAL_ATIVACAO_DESLIGADA recusa o dono liberado; o admin continua", async () => {
+  const { handler, chamadas } = montar({ desligada: true });
+  const dono = await pedir(handler, { codigo_ibge: IBGE }, "token-dono");
+  assertEquals(dono.status, 403);
+  assertEquals(dono.corpo.motivo, "fiscal_desligado");
+  assertEquals(chamadas.length, 0);
+  assertEquals((await pedir(handler, { codigo_ibge: IBGE }, "token-admin")).status, 200);
 });
 
 Deno.test("cidade com annfs para o regime: atendida, com nome e UF e sem a chave", async () => {
@@ -207,7 +232,7 @@ Deno.test("limite por usuário: passou do limite de consultas à Spedy, 429 indi
   assertEquals(chamadas.length, LIMITE_CONSULTAS);
   // O que já está no cache continua respondendo.
   assertEquals((await pedir(handler, { codigo_ibge: ibges[0] })).status, 200);
-  assertEquals((await pedir(handler, { codigo_ibge: ibges.at(-1) }, "token-lojista")).status, 200);
+  assertEquals((await pedir(handler, { codigo_ibge: ibges.at(-1) }, "token-dono")).status, 200);
   relogio.t += JANELA_LIMITE_MS;
   assertEquals((await pedir(handler, { codigo_ibge: "3509999" })).status, 200);
 });

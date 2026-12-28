@@ -1,17 +1,35 @@
-// Partes comuns de fiscal-empresa-criar, fiscal-certificado-enviar e
-// fiscal-status-sincronizar (etapa 3). Mesma autenticação do fiscal-config-salvar:
-// user_id SEMPRE do token, has_role admin conferido no servidor, só a matriz
-// (empresa_id nulo). Criar empresa e enviar certificado: só homologação
-// (lerMatrizHomologacao). Leitura em produção fica em nfseAcesso.ts.
+// Partes comuns das Edge Functions fiscais. Autenticação (Parte D, fase D2):
+// autenticarDonoLiberado — user_id SEMPRE do token; admin do MecApp (has_role)
+// sempre passa; senão só o DONO da loja com o fiscal liberado (chave geral ou
+// loja liberada, decidido no banco por fiscal_acesso_dono), nunca funcionário
+// nem gerente de filial. Matriz sempre derivada do dono (fiscal_config do
+// user_id do token com empresa_id nulo). Criar empresa e enviar certificado: só
+// homologação (lerMatrizHomologacao). Produção: só o admin, pela trava de
+// nfseAcesso.ts (exigirLiberacaoProducao), inalterada para ele.
 import { corsHeaders } from "../cors.ts";
 import { decifrar, ErroCifra, pareceCifrado } from "./cifra.ts";
 import type { ProvedorFiscal } from "./provedor.ts";
 
-export interface DependenciasFiscais {
+/**
+ * Resposta de fiscal_acesso_dono(user_id) (migration 20261228120000). Não olha
+ * admin. Qualquer outro valor, ou erro de leitura, é tratado como recusa.
+ */
+export type StatusDonoFiscal = "liberado" | "nao_liberado" | "funcionario" | "gerente";
+
+/** O mínimo para autenticar quem chama uma função fiscal. */
+export interface DependenciasAcesso {
   /** user_id dono do JWT, ou null se o token não vale. */
   usuarioDoToken: (token: string) => Promise<string | null>;
   /** has_role(user_id, 'admin'), conferido no servidor. */
   ehAdmin: (userId: string) => Promise<boolean>;
+  /** RPC fiscal_acesso_dono(user_id), pela service role. Lança se a leitura falhar. */
+  acessoDono: (userId: string) => Promise<StatusDonoFiscal>;
+  /** Secret FISCAL_ATIVACAO_DESLIGADA=1: recusa todos os donos (o admin continua). */
+  ativacaoDesligada: () => boolean;
+  log?: (passo: string, detalhes?: Record<string, unknown>) => void;
+}
+
+export interface DependenciasFiscais extends DependenciasAcesso {
   /** Cliente service role (ou o bancoFake dos testes). */
   // deno-lint-ignore no-explicit-any
   db: { from: (tabela: string) => any };
@@ -24,7 +42,6 @@ export interface DependenciasFiscais {
   titularId: () => string;
   /** YYYY-MM-DD de Brasília (injetável nos testes). */
   hoje?: () => string;
-  log?: (passo: string, detalhes?: Record<string, unknown>) => void;
 }
 
 export type Linha = Record<string, unknown>;
@@ -67,16 +84,75 @@ export class RespostaPronta extends Error {
   }
 }
 
-/** OPTIONS/método/token/admin. Devolve o userId ou lança RespostaPronta. */
-export async function autenticarAdmin(req: Request, deps: DependenciasFiscais): Promise<string> {
+export const MSG_LIBERACAO = {
+  /** Mesmo texto de antes (dono sem liberação recebia isto como "não admin"). */
+  naoLiberado: "Acesso negado",
+  soDono: "Só o dono da loja pode usar o módulo fiscal.",
+  desligado: "O módulo fiscal está temporariamente indisponível. Tente mais tarde.",
+  indisponivel: "Não foi possível conferir a liberação do módulo fiscal agora. Tente de novo em instantes.",
+} as const;
+
+/** Quem passou pela autenticação: o admin do MecApp ou um dono liberado. */
+export interface AcessoFiscal {
+  userId: string;
+  papel: "admin" | "dono";
+}
+
+/** Valor do secret FISCAL_ATIVACAO_DESLIGADA: só "1" (espaços ignorados) desliga. */
+export const ativacaoDesligadaPorSecret = (valor: string | null | undefined): boolean => String(valor ?? "").trim() === "1";
+
+/**
+ * Regra pura: dado o resultado do admin, do secret de emergência e do banco,
+ * quem passa. Admin sempre (nem o secret o barra). Dono só com 'liberado'.
+ */
+export function decidirAcessoFiscal(e: {
+  ehAdmin: boolean;
+  desligada: boolean;
+  status: StatusDonoFiscal | "erro" | null;
+}): { ok: true; papel: "admin" | "dono" } | { ok: false; status: number; error: string; motivo: string } {
+  if (e.ehAdmin) return { ok: true, papel: "admin" };
+  if (e.desligada) return { ok: false, status: 403, error: MSG_LIBERACAO.desligado, motivo: "fiscal_desligado" };
+  if (e.status === "liberado") return { ok: true, papel: "dono" };
+  if (e.status === "funcionario" || e.status === "gerente") {
+    return { ok: false, status: 403, error: MSG_LIBERACAO.soDono, motivo: `so_dono_${e.status}` };
+  }
+  if (e.status === "erro") return { ok: false, status: 503, error: MSG_LIBERACAO.indisponivel, motivo: "liberacao_indisponivel" };
+  return { ok: false, status: 403, error: MSG_LIBERACAO.naoLiberado, motivo: "fiscal_nao_liberado" };
+}
+
+/**
+ * Método/token/quem é. Devolve o acesso ou lança RespostaPronta (405/401/403/503).
+ * user_id SEMPRE do token. O secret de emergência é lido ANTES de consultar o
+ * banco (desliga mesmo com o banco fora). Falha fechada: erro ou valor estranho
+ * vindo de fiscal_acesso_dono nunca libera.
+ */
+export async function autenticarDonoLiberado(req: Request, deps: DependenciasAcesso): Promise<AcessoFiscal> {
   if (req.method !== "POST") throw new RespostaPronta(json({ error: "Método não permitido" }, 405));
   const auth = req.headers.get("Authorization") ?? "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token) throw new RespostaPronta(json({ error: "Não autorizado" }, 401));
   const userId = await deps.usuarioDoToken(token);
   if (!userId) throw new RespostaPronta(json({ error: "Não autorizado" }, 401));
-  if (!(await deps.ehAdmin(userId))) throw new RespostaPronta(json({ error: "Acesso negado" }, 403));
-  return userId;
+
+  const ehAdmin = await deps.ehAdmin(userId);
+  const desligada = !ehAdmin && deps.ativacaoDesligada();
+  let status: StatusDonoFiscal | "erro" | null = null;
+  if (!ehAdmin && !desligada) {
+    try {
+      const s = await deps.acessoDono(userId);
+      status = s === "liberado" || s === "nao_liberado" || s === "funcionario" || s === "gerente" ? s : "erro";
+    } catch {
+      status = "erro";
+    }
+  }
+  const d = decidirAcessoFiscal({ ehAdmin, desligada, status });
+  if (!d.ok) {
+    if (d.motivo !== "fiscal_nao_liberado") deps.log?.("acesso recusado", { motivo: d.motivo });
+    // Sem liberação: o mesmo corpo de antes ({ error: "Acesso negado" }).
+    const corpo = d.motivo === "fiscal_nao_liberado" ? { error: d.error } : { error: d.error, motivo: d.motivo };
+    throw new RespostaPronta(json(corpo, d.status));
+  }
+  return { userId, papel: d.papel };
 }
 
 /**

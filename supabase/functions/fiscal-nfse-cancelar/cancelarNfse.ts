@@ -18,7 +18,7 @@
 // passa de 24 horas sem confirmar. Nada sensível vai em retorno.
 // O texto do motivo é da loja: vai para notas_fiscais.motivo_cancelamento e para o
 // emissor, NUNCA para log nem para notas_fiscais_eventos (pode ter dado pessoal).
-import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { autenticarDonoLiberado, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
 import { type NotaServicoEmissor, statusDaNota, validarMotivoCancelamento } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
@@ -72,7 +72,8 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-nfse-cancelar", deps, async (req) => {
     // 1
-    const userId = await autenticarAdmin(req, deps);
+    const acesso = await autenticarDonoLiberado(req, deps);
+    const userId = acesso.userId;
     const corpo = lerCorpo(await req.json().catch(() => null));
     if (!corpo.confirmado) return json({ error: MSG_CANCELAR.confirmacao, motivo: "confirmacao_cancelamento" }, 400);
     if (!corpo.notaId) return json({ error: MSG_CANCELAR.corpoNota }, 400);
@@ -92,7 +93,7 @@ export function criarHandler(deps: Dependencias) {
     if (!ambiente) return json({ error: MSG_NFSE_FLUXO.ambienteDesconhecido }, 409);
 
     // 3 (antes de qualquer resposta sobre a nota real)
-    if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { nota_id: notaId, funcao: "cancelar" });
+    if (ambiente === "producao") await exigirLiberacaoProducao(deps, acesso, { nota_id: notaId, funcao: "cancelar" });
 
     // 4
     const status = String(nota.status);

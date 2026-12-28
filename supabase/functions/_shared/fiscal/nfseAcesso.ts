@@ -2,6 +2,7 @@
 // (fase 4), e da leitura em produção de fiscal-status-sincronizar. Estende
 // DependenciasFiscais (acesso.ts) sem alterá-la.
 import {
+  type AcessoFiscal,
   chaveDaEmpresa,
   type DependenciasFiscais,
   json,
@@ -211,12 +212,16 @@ export function usuarioLiberadoProducao(lista: string | null | undefined, userId
 }
 
 /**
- * Trava por usuário da produção. Secret ausente/vazio ou usuário fora da lista:
- * registra o bloqueio e responde 409 "producao_nao_liberada". Nada é chamado no emissor.
+ * Trava da produção. Parte D (D2): SÓ o admin do MecApp chega aqui (um dono
+ * liberado só tem homologação), e para o admin a regra é a de antes: user_id em
+ * FISCAL_PRODUCAO_USER_IDS. Secret ausente/vazio, usuário fora da lista ou quem
+ * não é admin: registra o bloqueio e responde 409 "producao_nao_liberada".
+ * Nada é chamado no emissor.
  */
-export async function exigirLiberacaoProducao(deps: DependenciasComProducao, userId: string, contexto: Record<string, unknown>): Promise<void> {
-  if (deps.producao && usuarioLiberadoProducao(deps.producao.usuariosLiberados(), userId)) return;
-  await registrarEvento(deps, null, "nfse.bloqueio", { motivo: "producao_nao_liberada", ...contexto });
+export async function exigirLiberacaoProducao(deps: DependenciasComProducao, acesso: AcessoFiscal, contexto: Record<string, unknown>): Promise<void> {
+  if (acesso.papel === "admin" && deps.producao && usuarioLiberadoProducao(deps.producao.usuariosLiberados(), acesso.userId)) return;
+  const motivo = acesso.papel === "admin" ? "producao_nao_liberada" : "producao_so_admin";
+  await registrarEvento(deps, null, "nfse.bloqueio", { motivo, ...contexto });
   throw new RespostaPronta(json({ error: MSG_NFSE_FLUXO.producaoNaoLiberada, motivo: "producao_nao_liberada" }, 409));
 }
 
@@ -280,18 +285,18 @@ export async function chaveDaEmpresaNoAmbiente(depsAmb: DependenciasFiscais, con
 /**
  * Para as funções de SÓ LEITURA no emissor (fiscal-nfse-info e
  * fiscal-status-sincronizar): config da matriz em homologação ou produção.
- * Homologação: deps como estão (sandbox). Produção: a mesma liberação por
- * usuário da emissão (FISCAL_PRODUCAO_USER_IDS; senão 409 producao_nao_liberada)
+ * Homologação: deps como estão (sandbox). Produção: só admin, com a mesma
+ * liberação por usuário da emissão (FISCAL_PRODUCAO_USER_IDS; senão 409 producao_nao_liberada)
  * e as dependências de PRODUÇÃO (URL e chave da titular de produção). Os dois
  * ambientes nunca se misturam: em produção nada do sandbox sobra em `amb`.
  */
 export async function matrizParaLeitura<T extends DependenciasComProducao>(
   deps: T,
-  userId: string,
+  acesso: AcessoFiscal,
   funcao: string,
 ): Promise<{ config: Linha; ambiente: AmbienteSpedy; amb: T }> {
-  const { config, ambiente } = await lerMatrizNfse(deps, userId);
-  if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { funcao });
+  const { config, ambiente } = await lerMatrizNfse(deps, acesso.userId);
+  if (ambiente === "producao") await exigirLiberacaoProducao(deps, acesso, { funcao });
   const amb = await depsDoAmbiente(deps, ambiente, { funcao });
   return { config, ambiente, amb };
 }

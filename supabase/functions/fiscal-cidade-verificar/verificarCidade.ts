@@ -4,8 +4,9 @@
 //
 // A consulta é sempre na PRODUÇÃO da Spedy: o sandbox não tem as mesmas cidades
 // (ex.: Araras só tem sistema próprio no sandbox e tem Emissor Nacional em
-// produção). Não emite nada e não grava nada, nem no MecApp nem no emissor, por
-// isso vale para qualquer usuário autenticado (não usa FISCAL_PRODUCAO_USER_IDS).
+// produção). Não emite nada e não grava nada, nem no MecApp nem no emissor. Quem
+// chama: admin ou dono liberado (Parte D; antes, qualquer autenticado). Não usa
+// FISCAL_PRODUCAO_USER_IDS.
 //
 // Status:
 //   atendida      existe provedor annfs que cobre o regime
@@ -14,7 +15,7 @@
 //                 Erro NUNCA vira nao_atendida.
 // A chave (SPEDY_PROD_API_KEY) nunca vai para a resposta nem para o log.
 import { corsHeaders } from "../_shared/cors.ts";
-import { json } from "../_shared/fiscal/acesso.ts";
+import { autenticarDonoLiberado, type DependenciasAcesso, json, RespostaPronta } from "../_shared/fiscal/acesso.ts";
 import { METODO_EMISSOR_NACIONAL, type MunicipioNfse, type ProvedorNfse } from "../_shared/fiscal/nfse.ts";
 import { REGIME_SPEDY } from "../_shared/fiscal/nfseAcesso.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
@@ -60,9 +61,8 @@ interface LeituraConfig {
   };
 }
 
-export interface Dependencias {
-  /** user_id dono do JWT, ou null se o token não vale. */
-  usuarioDoToken: (token: string) => Promise<string | null>;
+/** Quem chama: admin do MecApp ou dono liberado (autenticarDonoLiberado, Parte D). */
+export interface Dependencias extends DependenciasAcesso {
   /** Cliente service role (ou o bancoFake dos testes). Só lê fiscal_config.regime_tributario. */
   db: { from: (tabela: string) => LeituraConfig };
   /** Provedor de NFS-e criado com ambiente "producao" (SPEDY_PRODUCAO_URL). Só lerMunicipio é usado. */
@@ -71,7 +71,6 @@ export interface Dependencias {
   chaveProducao: () => string;
   /** Relógio em ms (injetável nos testes). */
   agoraMs?: () => number;
-  log?: (passo: string, detalhes?: Record<string, unknown>) => void;
 }
 
 export interface RespostaCidade {
@@ -166,10 +165,18 @@ export function criarHandler(deps: Dependencias) {
     if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     if (req.method !== "POST") return json({ error: "Método não permitido" }, 405);
 
-    const auth = req.headers.get("Authorization") ?? "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-    const userId = token ? await deps.usuarioDoToken(token).catch(() => null) : null;
-    if (!userId) return json({ error: "Não autorizado" }, 401);
+    let userId: string;
+    try {
+      // Antes: qualquer usuário autenticado. Agora: admin ou dono liberado (o mesmo das outras fiscais).
+      userId = (await autenticarDonoLiberado(req, {
+        ...deps,
+        usuarioDoToken: (t) => deps.usuarioDoToken(t).catch(() => null),
+      })).userId;
+    } catch (err) {
+      if (err instanceof RespostaPronta) return err.resposta;
+      log("autenticação falhou", { tipo: err instanceof Error ? err.name : typeof err });
+      return json({ error: MSG_CIDADE.indisponivel }, 503);
+    }
 
     let corpo: Record<string, unknown> | null = null;
     try {

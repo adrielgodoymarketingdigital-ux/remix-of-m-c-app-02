@@ -12,7 +12,7 @@
 //   - Cancelada ("canceled"): status 'cancelada' + cancelada_em; motivo_cancelamento,
 //     travas e arquivos ficam como estão. Cancelamento pedido (fiscal-nfse-cancelar)
 //     e nota ainda autorizada no emissor: nada muda, a tela mostra "aguardando o emissor".
-import { autenticarAdmin, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { autenticarDonoLiberado, comTratamento, json, type Linha } from "../_shared/fiscal/acesso.ts";
 import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, integrationIdDaNota, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
@@ -40,7 +40,8 @@ export function criarHandler(deps: Dependencias) {
   const agora = deps.agora ?? (() => new Date().toISOString());
 
   return comTratamento("fiscal-nfse-consultar", deps, async (req) => {
-    const userId = await autenticarAdmin(req, deps);
+    const acesso = await autenticarDonoLiberado(req, deps);
+    const userId = acesso.userId;
     const notaId = await uuidDoCorpo(req, "nota_id");
     if (!notaId) return json({ error: MSG.corpoNota }, 400);
     const { config, ambiente: ambienteConfig } = await lerMatrizNfse(deps, userId);
@@ -55,7 +56,7 @@ export function criarHandler(deps: Dependencias) {
     const ambiente = ambienteDaNota(nota);
     if (!ambiente) return json({ error: MSG.ambienteDesconhecido }, 409);
     // Trava por usuário também na consulta de nota real (antes de qualquer resposta).
-    if (ambiente === "producao") await exigirLiberacaoProducao(deps, userId, { nota_id: notaId });
+    if (ambiente === "producao") await exigirLiberacaoProducao(deps, acesso, { nota_id: notaId });
     if (FINAIS.includes(String(nota.status))) return json({ nota: notaPublica(nota) });
     // Com cancelamento pedido, a nota autorizada continua sendo conferida até o emissor confirmar.
     if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url && !nota.motivo_cancelamento) return json({ nota: notaPublica(nota) });

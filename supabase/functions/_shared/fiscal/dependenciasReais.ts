@@ -5,8 +5,10 @@
 //   SPEDY_SANDBOX_API_KEY  chave da empresa TITULAR no sandbox da Spedy
 //   SPEDY_SANDBOX_TITULAR_ID  id da empresa TITULAR no sandbox (modo titular)
 //   FISCAL_CIPHER_KEY      32 bytes aleatórios em base64 (chave mestra AES-256-GCM)
+//   FISCAL_ATIVACAO_DESLIGADA  opcional; "1" recusa todos os donos (o admin continua)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import type { DependenciasFiscais } from "./acesso.ts";
+import { acessoReal } from "./acessoReal.ts";
 import { importarChaveMestra } from "./cifra.ts";
 import { criarSpedy } from "./spedy.ts";
 
@@ -26,11 +28,8 @@ export function dependenciasReais(nome: string): DependenciasFiscais {
       const { data, error } = await supabase.auth.getUser(token);
       return error || !data.user ? null : data.user.id;
     },
-    ehAdmin: async (userId) => {
-      const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-      if (error) log("has_role falhou", { message: error.message });
-      return data === true;
-    },
+    // has_role, fiscal_acesso_dono e o secret FISCAL_ATIVACAO_DESLIGADA (Parte D).
+    ...acessoReal(supabase, log),
     db: supabase,
     provedor: criarSpedy({ fetch: (...a) => fetch(...a), chaveTitular: chaveTitular() }),
     chaveMestra: () => importarChaveMestra(Deno.env.get("FISCAL_CIPHER_KEY")),

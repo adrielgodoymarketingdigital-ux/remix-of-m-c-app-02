@@ -1,10 +1,11 @@
 // Fluxo de fiscal-status-sincronizar (etapa 3): lê no emissor o certificado da
 // empresa (chave da própria empresa, decifrada só em memória) e atualiza
 // certificado_validade e certificado_status em fiscal_config. Não emite nada.
-// Config em produção: mesma liberação da emissão (FISCAL_PRODUCAO_USER_IDS),
+// Quem chama: admin ou dono liberado (autenticarDonoLiberado). Config em
+// produção: só admin, com a mesma liberação da emissão (FISCAL_PRODUCAO_USER_IDS),
 // leitura na URL de produção com a chave da titular de produção.
 import {
-  autenticarAdmin,
+  autenticarDonoLiberado,
   comTratamento,
   type DependenciasFiscais,
   estadoDaConfig,
@@ -22,8 +23,8 @@ export function criarHandler(deps: Dependencias) {
   const hoje = deps.hoje ?? hojeBrasilia;
 
   return comTratamento("fiscal-status-sincronizar", deps, async (req) => {
-    const userId = await autenticarAdmin(req, deps);
-    const { config, ambiente, amb } = await matrizParaLeitura(deps, userId, "fiscal-status-sincronizar");
+    const acesso = await autenticarDonoLiberado(req, deps);
+    const { config, ambiente, amb } = await matrizParaLeitura(deps, acesso, "fiscal-status-sincronizar");
     const configId = String(config.id);
     const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente);
 

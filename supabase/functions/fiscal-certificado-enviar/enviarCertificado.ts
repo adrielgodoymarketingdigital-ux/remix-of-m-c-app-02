@@ -10,7 +10,7 @@
 // existem só nesta requisição. Depois do envio, lê no emissor a validade/status e
 // grava SÓ certificado_validade e certificado_status em fiscal_config.
 import {
-  autenticarAdmin,
+  autenticarDonoLiberado,
   chaveDaEmpresa,
   comTratamento,
   type DependenciasFiscais,
@@ -71,7 +71,7 @@ export function criarHandler(deps: Dependencias) {
   const hoje = deps.hoje ?? hojeBrasilia;
 
   return comTratamento("fiscal-certificado-enviar", deps, async (req) => {
-    const userId = await autenticarAdmin(req, deps);
+    const { userId } = await autenticarDonoLiberado(req, deps);
     const config = await lerMatrizHomologacao(deps, userId);
     const configId = String(config.id);
     const chave = await chaveDaEmpresa(deps, config);

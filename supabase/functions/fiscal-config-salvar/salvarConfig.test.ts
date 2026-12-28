@@ -5,12 +5,10 @@
 // tem ambiente/ativo/spedy_company_id alterados.
 import { assertEquals } from "jsr:@std/assert@1";
 import { bancoFake } from "../_shared/testes/bancoFake.ts";
+import { ADMIN, LOJISTA, STATUS_DONO, TOKENS } from "../_shared/testes/fiscalFake.ts";
 import { criarHandler, type Dependencias } from "./salvarConfig.ts";
 
-const ADMIN = "11111111-1111-1111-1111-111111111111";
-const LOJISTA = "22222222-2222-2222-2222-222222222222";
 const OUTRO = "33333333-3333-3333-3333-333333333333";
-const TOKENS: Record<string, string> = { "token-admin": ADMIN, "token-lojista": LOJISTA };
 
 type Linha = Record<string, unknown>;
 
@@ -19,6 +17,8 @@ function montar(tabelas: Record<string, Linha[]> = { fiscal_config: [] }, extra:
   const handler = criarHandler({
     usuarioDoToken: (t) => Promise.resolve(TOKENS[t] ?? null),
     ehAdmin: (id) => Promise.resolve(id === ADMIN),
+    acessoDono: (id) => Promise.resolve(STATUS_DONO[id] ?? "nao_liberado"),
+    ativacaoDesligada: () => false,
     db: bancoFake(tabelas),
     novoId: () => `cfg-${++n}`,
     ...extra,

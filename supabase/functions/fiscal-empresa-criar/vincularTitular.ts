@@ -3,8 +3,10 @@
 //
 // SEGURANÇA (crítico): o modo titular dá à loja a chave da conta titular do
 // emissor, que gerencia TODAS as empresas. Ele só pode valer quando:
-//   1. quem chama é admin da plataforma (has_role admin, conferido no servidor —
-//      aqui de novo, além de autenticarAdmin, para não depender de quem chama);
+//   1. quem chama é admin da plataforma (has_role admin, conferido no servidor
+//      AQUI: autenticarDonoLiberado também deixa passar dono liberado, então
+//      esta é a trava que impede um dono que copiou o CNPJ da titular de
+//      receber a chave da titular — teste em acessoDono.test.ts);
 //   2. o ambiente é homologação (lerMatrizHomologacao; ativo continua false);
 //   3. o CNPJ da matriz, lido do BANCO, é igual ao CNPJ que o PRÓPRIO emissor
 //      devolve para o id da titular (secret SPEDY_SANDBOX_TITULAR_ID).

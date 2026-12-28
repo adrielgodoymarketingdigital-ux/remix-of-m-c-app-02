@@ -1,13 +1,32 @@
 // Fakes comuns aos testes das Edge Functions fiscais da etapa 3: tokens, admin,
 // provedor (emissor) roteirizado e chave mestra de teste. Valores FALSOS.
-import type { DependenciasFiscais } from "../fiscal/acesso.ts";
+import type { DependenciasFiscais, StatusDonoFiscal } from "../fiscal/acesso.ts";
 import { cifrar, importarChaveMestra } from "../fiscal/cifra.ts";
 import type { ArquivoCertificado, DadosEmpresa, EmpresaCriada, EmpresaTitular, EstadoEmpresa, ProvedorFiscal } from "../fiscal/provedor.ts";
 import { bancoFake } from "./bancoFake.ts";
 
 export const ADMIN = "11111111-1111-1111-1111-111111111111";
+/** Dono de loja SEM liberação fiscal (o "lojista" de sempre: recusado como antes). */
 export const LOJISTA = "22222222-2222-2222-2222-222222222222";
-export const TOKENS: Record<string, string> = { "token-admin": ADMIN, "token-lojista": LOJISTA };
+/** Parte D: dono de OUTRA loja, com o fiscal liberado (fiscal_acesso_dono = 'liberado'). */
+export const DONO_LIBERADO = "44444444-4444-4444-4444-444444444444";
+/** Parte D: funcionário (login vinculado) e gerente de filial da loja liberada. */
+export const FUNCIONARIO = "55555555-5555-5555-5555-555555555555";
+export const GERENTE = "66666666-6666-6666-6666-666666666666";
+export const TOKENS: Record<string, string> = {
+  "token-admin": ADMIN,
+  "token-lojista": LOJISTA,
+  "token-dono": DONO_LIBERADO,
+  "token-funcionario": FUNCIONARIO,
+  "token-gerente": GERENTE,
+};
+/** O que fiscal_acesso_dono devolveria para cada usuário (o admin nunca chega a perguntar). */
+export const STATUS_DONO: Record<string, StatusDonoFiscal> = {
+  [LOJISTA]: "nao_liberado",
+  [DONO_LIBERADO]: "liberado",
+  [FUNCIONARIO]: "funcionario",
+  [GERENTE]: "gerente",
+};
 export const CONFIG_ID = "cfg-matriz";
 export const CHAVE_EMPRESA_FALSA = "chave-empresa-falsa-0000";
 /** Chave da titular (secret SPEDY_SANDBOX_API_KEY) e id da titular (SPEDY_SANDBOX_TITULAR_ID): FALSOS. */
@@ -101,6 +120,8 @@ export function montarDeps(
   const deps: DependenciasFiscais = {
     usuarioDoToken: (t) => Promise.resolve(TOKENS[t] ?? null),
     ehAdmin: (id) => Promise.resolve(id === ADMIN),
+    acessoDono: (id) => Promise.resolve(STATUS_DONO[id] ?? "nao_liberado"),
+    ativacaoDesligada: () => false,
     db: bancoFake(tabelas),
     provedor,
     chaveMestra: () => importarChaveMestra(CHAVE_MESTRA_TESTE),

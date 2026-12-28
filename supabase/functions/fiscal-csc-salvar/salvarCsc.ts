@@ -8,11 +8,13 @@
 // O token NUNCA volta ao navegador, NUNCA vai para log, evento, mensagem de erro
 // nem corpo de resposta. A resposta de sucesso é só { csc_configurado: true }.
 //
-// Acesso: autenticarAdmin (user_id do token + has_role admin), só a matriz.
-// Homologação: grava. Produção: só usuário em FISCAL_PRODUCAO_USER_IDS (a mesma
-// lista da emissão/cancelamento); fora dela, 403 com mensagem em português.
+// Acesso: autenticarDonoLiberado (user_id do token; admin do MecApp, ou dono
+// com o fiscal liberado — Parte D), só a matriz. Homologação: grava. Produção:
+// só o ADMIN e só se estiver em FISCAL_PRODUCAO_USER_IDS (a mesma lista da
+// emissão/cancelamento); dono liberado ou fora da lista: 403 em português.
 import {
-  autenticarAdmin,
+  type AcessoFiscal,
+  autenticarDonoLiberado,
   comTratamento,
   type DependenciasFiscais,
   json,
@@ -88,16 +90,17 @@ async function lerTextoLimitado(req: Request, limite: number): Promise<string> {
   return new TextDecoder().decode(tudo);
 }
 
-/** fiscal_config da matriz; homologação passa, produção só com liberação por usuário. */
-async function lerMatrizParaCsc(deps: Dependencias, userId: string): Promise<Linha> {
+/** fiscal_config da matriz; homologação passa, produção só admin com liberação por usuário. */
+async function lerMatrizParaCsc(deps: Dependencias, acesso: AcessoFiscal): Promise<Linha> {
+  const userId = acesso.userId;
   const r = await deps.db.from("fiscal_config").select("*").eq("user_id", userId).is("empresa_id", null).maybeSingle();
   if (r.error) throw new Error(r.error.message);
   if (!r.data) throw new RespostaPronta(json({ error: MSG.semConfig }, 400));
   const config = r.data as Linha;
   if (config.ambiente === "homologacao") return config;
   if (config.ambiente === "producao") {
-    if (usuarioLiberadoProducao(deps.usuariosLiberados(), userId)) return config;
-    deps.log?.("bloqueio: produção não liberada para o CSC", { configId: config.id });
+    if (acesso.papel === "admin" && usuarioLiberadoProducao(deps.usuariosLiberados(), userId)) return config;
+    deps.log?.("bloqueio: produção não liberada para o CSC", { configId: config.id, papel: acesso.papel });
     throw new RespostaPronta(json({ error: MSG_CSC.producaoNaoLiberada, motivo: "producao_nao_liberada" }, 403));
   }
   throw new RespostaPronta(json({ error: MSG.soHomologacao }, 403));
@@ -108,8 +111,8 @@ export function criarHandler(deps: Dependencias) {
   const agora = deps.agora ?? (() => new Date().toISOString());
 
   return comTratamento("fiscal-csc-salvar", deps, async (req) => {
-    const userId = await autenticarAdmin(req, deps);
-    const config = await lerMatrizParaCsc(deps, userId);
+    const acesso = await autenticarDonoLiberado(req, deps);
+    const config = await lerMatrizParaCsc(deps, acesso);
     const configId = String(config.id);
 
     let corpo: unknown;
