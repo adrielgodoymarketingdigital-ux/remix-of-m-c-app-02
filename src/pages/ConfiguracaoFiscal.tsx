@@ -27,9 +27,11 @@ import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { ambienteConfigFiscal, erroCodigosNfse } from "@/lib/fiscal/nfse";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
-import { CartaoAtivacaoFiscal } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
+import { CartaoAtivacaoFiscal, ROTA_ATIVACAO_FISCAL } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useInfoNfse } from "@/hooks/useNfse";
+import { useProducaoLoja } from "@/hooks/useProducaoLoja";
+import { comCertificadoReal, envioEmProducao } from "@/lib/fiscal/producaoLoja";
 import { useIdentidade } from "@/hooks/useResolvedUserId";
 import { toast } from "sonner";
 
@@ -115,7 +117,12 @@ export default function ConfiguracaoFiscal() {
   const { t } = useTranslation("configuracoes");
   const { visivel, carregando: carregandoVisibilidade } = useFiscalVisivelStatus();
   const { isFilial, carregando: carregandoIdentidade } = useIdentidade();
-  const { config, carregando, erro, salvar } = useConfigFiscal(visivel);
+  const { config: configSalva, carregando, erro, salvar } = useConfigFiscal(visivel);
+  // Dono em produção: o certificado que vale é o da empresa real, e só alíquota e
+  // atividade do Simples são editáveis. Para o admin (titular) nada disto se aplica.
+  const producaoLoja = useProducaoLoja(visivel);
+  const config = comCertificadoReal(configSalva, producaoLoja.dados);
+  const donoEmProducao = producaoLoja.dono && ambienteConfigFiscal(configSalva?.ambiente) === "producao";
   const [form, setForm] = useState<CamposForm>(FORM_VAZIO);
   const conexao = useConexaoEmissor();
   const infoNfse = useInfoNfse();
@@ -124,18 +131,19 @@ export default function ConfiguracaoFiscal() {
   const { config: loja, loading: carregandoLoja, atualizarConfiguracao } = useConfiguracaoLoja();
 
   useEffect(() => {
-    setForm(formDaConfig(config));
-  }, [config]);
+    setForm(formDaConfig(configSalva));
+  }, [configSalva]);
 
   // Filial: não lê nem grava aqui (evita a matriz gravar e a filial ler outra linha).
   const bloqueadoFilial = !carregandoIdentidade && isFilial;
   const desabilitado = bloqueadoFilial || carregandoIdentidade || carregando || salvar.isPending;
+  const camposTravados = desabilitado || donoEmProducao;
   const { perfilCpf, propsEmpresa, propsPrevia } = useDadosEmpresaFiscal({
     loja,
     carregandoLoja,
     atualizarLoja: atualizarConfiguracao,
-    bloqueado: bloqueadoFilial,
-    desabilitado,
+    bloqueado: bloqueadoFilial || donoEmProducao,
+    desabilitado: camposTravados,
     valoresFiscais: form,
     salvarFiscal: async (escolhidos) => {
       const salva = await salvar.mutateAsync(paraEnvio({ ...form, ...escolhidos }));
@@ -193,13 +201,14 @@ export default function ConfiguracaoFiscal() {
     e.preventDefault();
     if (bloqueadoFilial) return;
     // O servidor confere de novo (e grava só os dígitos); aqui só evita a ida à toa.
-    const erroCodigo = erroCodigosNfse(form);
+    const erroCodigo = donoEmProducao ? null : erroCodigosNfse(form);
     if (erroCodigo) {
       toast.error(erroCodigo);
       return;
     }
     try {
-      const salva = await salvar.mutateAsync(paraEnvio(form));
+      const completo = paraEnvio(form);
+      const salva = await salvar.mutateAsync(donoEmProducao ? envioEmProducao(completo) : completo);
       setForm(formDaConfig(salva));
       toast.success("Configuração fiscal salva.");
     } catch (err) {
@@ -269,7 +278,7 @@ export default function ConfiguracaoFiscal() {
                   <Select
                     value={form.regime_tributario || SEM_REGIME}
                     onValueChange={(v) => alterar("regime_tributario", v === SEM_REGIME ? "" : v)}
-                    disabled={desabilitado}
+                    disabled={camposTravados}
                   >
                     <SelectTrigger id="fiscal-regime"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -284,13 +293,13 @@ export default function ConfiguracaoFiscal() {
                   <div className="space-y-1.5">
                     <Label htmlFor="fiscal-cnae">CNAE</Label>
                     <Input id="fiscal-cnae" inputMode="numeric" placeholder="9511-8/00" maxLength={12}
-                      value={form.cnae} disabled={desabilitado} onChange={(e) => alterar("cnae", e.target.value)} />
+                      value={form.cnae} disabled={camposTravados} onChange={(e) => alterar("cnae", e.target.value)} />
                     <p className="text-xs text-muted-foreground">7 dígitos, com ou sem pontuação.</p>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="fiscal-ibge">Código IBGE do município</Label>
                     <Input id="fiscal-ibge" inputMode="numeric" placeholder="3550308" maxLength={7}
-                      value={form.codigo_ibge_municipio} disabled={desabilitado}
+                      value={form.codigo_ibge_municipio} disabled={camposTravados}
                       onChange={(e) => alterar("codigo_ibge_municipio", e.target.value)} />
                     <p className="text-xs text-muted-foreground">7 dígitos (ex.: São Paulo = 3550308).</p>
                   </div>
@@ -298,18 +307,18 @@ export default function ConfiguracaoFiscal() {
                 <div className="grid gap-4 grid-cols-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="fiscal-serie-nfse">Série NFS-e</Label>
-                    <Input id="fiscal-serie-nfse" maxLength={5} value={form.serie_nfse} disabled={desabilitado}
+                    <Input id="fiscal-serie-nfse" maxLength={5} value={form.serie_nfse} disabled={camposTravados}
                       onChange={(e) => alterar("serie_nfse", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="fiscal-serie-nfe">Série NF-e</Label>
                     <Input id="fiscal-serie-nfe" inputMode="numeric" maxLength={3} value={form.serie_nfe}
-                      disabled={desabilitado} onChange={(e) => alterar("serie_nfe", e.target.value)} />
+                      disabled={camposTravados} onChange={(e) => alterar("serie_nfe", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="fiscal-serie-nfce">Série NFC-e</Label>
                     <Input id="fiscal-serie-nfce" inputMode="numeric" maxLength={3} value={form.serie_nfce}
-                      disabled={desabilitado} onChange={(e) => alterar("serie_nfce", e.target.value)} />
+                      disabled={camposTravados} onChange={(e) => alterar("serie_nfce", e.target.value)} />
                   </div>
                 </div>
               </CardContent>
@@ -320,6 +329,7 @@ export default function ConfiguracaoFiscal() {
               onAlterar={alterarNfse}
               regime={form.regime_tributario}
               desabilitado={desabilitado}
+              soSimples={donoEmProducao}
               salva={config}
               hoje={dataBrasiliaISO()}
               info={{
@@ -363,6 +373,7 @@ export default function ConfiguracaoFiscal() {
             erro={erroConexao}
             vinculadaTitular={conexao.conectar.data?.modoTitular === true}
             ambiente={config?.ambiente}
+            rotaTrocarCertificado={producaoLoja.etapa === "ativa" ? ROTA_ATIVACAO_FISCAL : undefined}
             hoje={dataBrasiliaISO()}
             onConectar={() => void acaoConexao(() => conexao.conectar.mutateAsync(), "Loja conectada ao emissor.")}
             onEnviarCertificado={(arquivo, senha) =>

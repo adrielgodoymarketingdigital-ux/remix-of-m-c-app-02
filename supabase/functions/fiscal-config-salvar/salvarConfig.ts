@@ -13,9 +13,11 @@ export interface Dependencias extends DependenciasAcesso {
   novoId?: () => string;
 }
 
-/** Dono liberado só mexe em config de homologação (produção é do suporte/admin). */
+/** Em produção o dono só muda estes dois; o resto é do suporte/admin (D3, decisão 3). */
+export const CAMPOS_DONO_EM_PRODUCAO: readonly string[] = ["nfse_aliquota_simples", "nfse_atividade_simples"];
+
 export const MSG_SALVAR = {
-  soHomologacao: "Em produção, os dados fiscais são ajustados pelo suporte. Fale com o suporte.",
+  soSimples: "Em produção, você pode mudar só a alíquota e a atividade do Simples Nacional. Para o resto, fale com o suporte.",
 } as const;
 
 const json = (corpo: unknown, status = 200) =>
@@ -58,9 +60,11 @@ export function criarHandler(deps: Dependencias) {
 
       let id: string;
       if (existente.data) {
-        // Dono liberado: só homologação. Config em produção (ligada à mão) só o admin altera.
-        if (papel !== "admin" && existente.data.ambiente !== "homologacao") {
-          return json({ error: MSG_SALVAR.soHomologacao, motivo: "producao_manual" }, 403);
+        // Um campo a mais recusa a chamada INTEIRA (nada é gravado pela metade).
+        const campos = Object.keys(validacao.dados);
+        if (papel !== "admin" && existente.data.ambiente !== "homologacao" &&
+          (campos.length === 0 || campos.some((c) => !CAMPOS_DONO_EM_PRODUCAO.includes(c)))) {
+          return json({ error: MSG_SALVAR.soSimples, motivo: "producao_manual" }, 403);
         }
         id = existente.data.id;
         const up = await deps.db.from("fiscal_config").update({ ...validacao.dados }).eq("id", id);

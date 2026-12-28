@@ -5,6 +5,7 @@ import { PassoCertificado } from "@/components/fiscal/ativacao/PassoCertificado"
 import { PassoConclusao } from "@/components/fiscal/ativacao/PassoConclusao";
 import { PassoCsc } from "@/components/fiscal/ativacao/PassoCsc";
 import { PassoEmpresa } from "@/components/fiscal/ativacao/PassoEmpresa";
+import { PassoProducao } from "@/components/fiscal/ativacao/PassoProducao";
 import { PassoTermos } from "@/components/fiscal/ativacao/PassoTermos";
 import { PassoVerificacao } from "@/components/fiscal/ativacao/PassoVerificacao";
 import { ProgressoAtivacao } from "@/components/fiscal/ativacao/ProgressoAtivacao";
@@ -15,13 +16,14 @@ import { type PassoAtivacao, passoAtual, passoVizinho } from "@/lib/fiscal/ativa
 
 /**
  * Assistente de ativação do fiscal (Parte D, D5). Abre no passo que o estado do
- * servidor indicar. Só homologação: em produção mostra a situação, sem ações.
+ * servidor indicar. No fim, o dono liberado pode ativar a nota REAL (PassoProducao).
  */
 export function AssistenteAtivacao() {
   const { t } = useTranslation("configuracoes");
   const ativacao = useAtivacaoFiscal();
   // Depois da primeira leitura completa, uma releitura não derruba o passo aberto.
   const [pronto, setPronto] = useState(false);
+  const [abriuProducao, setAbriuProducao] = useState(false);
   const leu = !ativacao.carregando && !ativacao.erro;
   useEffect(() => {
     if (leu) setPronto(true);
@@ -46,11 +48,13 @@ export function AssistenteAtivacao() {
       </Alert>
     );
   }
-  if (ativacao.producao) return <PassoConclusao ativacao={ativacao} />;
-  return <Passos ativacao={ativacao} />;
+  if (abriuProducao) return <PassoProducao ativacao={ativacao} onVoltar={() => setAbriuProducao(false)} />;
+  const onProducao = () => setAbriuProducao(true);
+  if (ativacao.producao) return <PassoConclusao ativacao={ativacao} onProducao={onProducao} />;
+  return <Passos ativacao={ativacao} onProducao={onProducao} />;
 }
 
-function Passos({ ativacao }: { ativacao: AtivacaoFiscal }) {
+function Passos({ ativacao, onProducao }: { ativacao: AtivacaoFiscal; onProducao: () => void }) {
   const { t } = useTranslation("configuracoes");
   const [passo, setPasso] = useState<PassoAtivacao>(() => passoAtual(ativacao.estado));
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -83,7 +87,7 @@ function Passos({ ativacao }: { ativacao: AtivacaoFiscal }) {
       {passo === "certificado" && <PassoCertificado {...comuns} />}
       {passo === "verificacao" && <PassoVerificacao {...comuns} />}
       {passo === "csc" && <PassoCsc {...comuns} />}
-      {passo === "conclusao" && <PassoConclusao ativacao={ativacao} onCadastrarCsc={() => ir("csc")} />}
+      {passo === "conclusao" && <PassoConclusao ativacao={ativacao} onCadastrarCsc={() => ir("csc")} onProducao={onProducao} />}
     </div>
   );
 }

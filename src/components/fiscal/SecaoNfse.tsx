@@ -36,6 +36,8 @@ export interface SecaoNfseProps {
   /** Regime escolhido no formulário (a alíquota só é obrigatória no Simples Nacional). */
   regime: string;
   desabilitado: boolean;
+  /** Dono em produção: só alíquota e atividade do Simples continuam editáveis. */
+  soSimples?: boolean;
   /** Configuração JÁ SALVA (é ela que a emissão lê). */
   salva: CamposChecklistNfse | null;
   hoje: string;
@@ -78,6 +80,12 @@ export function SecaoNfse(p: SecaoNfseProps) {
         <CardDescription>{producao ? t("nfse.descricaoProducao") : t("nfse.descricao")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {p.soSimples && (
+          <Alert data-testid="aviso-so-simples">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{t("nfse.soSimples")}</AlertDescription>
+          </Alert>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {CAMPOS_TEXTO.map(({ campo, rotulo, ajuda }) => {
             const erro = campo === "nfse_codigo_tributacao_nacional" || campo === "nfse_codigo_servico_municipal"
@@ -91,7 +99,7 @@ export function SecaoNfse(p: SecaoNfseProps) {
                   maxLength={30}
                   autoComplete="off"
                   value={p.form[campo]}
-                  disabled={p.desabilitado}
+                  disabled={p.desabilitado || p.soSimples}
                   aria-invalid={!!erro}
                   onChange={(e) => p.onAlterar(campo, e.target.value)}
                 />
@@ -145,7 +153,7 @@ export function SecaoNfse(p: SecaoNfseProps) {
           <Checkbox
             id="fiscal-nfse-revisado"
             checked={p.form.nfse_revisado_contador}
-            disabled={p.desabilitado}
+            disabled={p.desabilitado || p.soSimples}
             onCheckedChange={(v) => p.onAlterar("nfse_revisado_contador", v === true)}
           />
           <Label htmlFor="fiscal-nfse-revisado" className="font-normal leading-snug">{t("nfse.revisado")}</Label>

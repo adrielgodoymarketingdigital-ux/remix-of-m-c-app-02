@@ -5,7 +5,7 @@
 // tem ambiente/ativo/spedy_company_id alterados.
 import { assertEquals } from "jsr:@std/assert@1";
 import { bancoFake } from "../_shared/testes/bancoFake.ts";
-import { ADMIN, LOJISTA, STATUS_DONO, TOKENS } from "../_shared/testes/fiscalFake.ts";
+import { ADMIN, DONO_LIBERADO, LOJISTA, STATUS_DONO, TOKENS } from "../_shared/testes/fiscalFake.ts";
 import { criarHandler, type Dependencias } from "./salvarConfig.ts";
 
 const OUTRO = "33333333-3333-3333-3333-333333333333";
@@ -170,4 +170,21 @@ Deno.test("OPTIONS responde CORS; GET é 405", async () => {
   const opt = await handler(new Request("http://local/x", { method: "OPTIONS" }));
   assertEquals([opt.status, opt.headers.get("Access-Control-Allow-Origin")], [200, "*"]);
   assertEquals((await handler(new Request("http://local/x", { method: "GET" }))).status, 405);
+});
+
+Deno.test("dono em PRODUÇÃO: só alíquota e atividade do Simples; um campo a mais recusa tudo; os outros dados ficam intactos", async () => {
+  const linha = () => ({
+    id: "cfg-dono", user_id: DONO_LIBERADO, empresa_id: null, ambiente: "producao", ativo: true, spedy_company_id: "emp-1", regime_tributario: "simples_nacional",
+    cnae: "9511800", codigo_ibge_municipio: "3503307", nfse_codigo_tributacao_nacional: "140201", nfse_aliquota_simples: 6, nfse_revisado_contador: true, nfse_atividade_simples: null,
+  });
+  const tabelas: Record<string, Linha[]> = { fiscal_config: [linha()] };
+  const { handler } = montar(tabelas);
+  for (const corpo of [{}, { cnae: "1111111" }, { nfse_aliquota_simples: "7", cnae: "1111111" }, { nfse_revisado_contador: false }, { nfse_codigo_tributacao_nacional: "010701" }, { serie_nfse: "2" }, CORPO]) {
+    const r = await handler(post(corpo, "token-dono"));
+    assertEquals([r.status, (await r.json()).motivo], [403, "producao_manual"], JSON.stringify(corpo));
+    assertEquals(tabelas.fiscal_config, [linha()]);
+  }
+  const r = await handler(post({ nfse_aliquota_simples: "7,5", nfse_atividade_simples: null }, "token-dono"));
+  assertEquals(r.status, 200);
+  assertEquals(tabelas.fiscal_config, [{ ...linha(), nfse_aliquota_simples: "7.5" }] as Linha[]);
 });

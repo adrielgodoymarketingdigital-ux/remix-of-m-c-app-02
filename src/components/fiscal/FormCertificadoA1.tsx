@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Loader2, Upload } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,8 @@ export interface FormCertificadoA1Props {
   onErroLocal: (mensagem: string | null) => void;
   /** Classes a mais no botão Enviar. */
   classeBotao?: string;
+  /** Texto do botão (padrão: Enviar). */
+  rotuloBotao?: string;
   /** Texto acima dos campos. */
   children?: ReactNode;
 }
@@ -23,7 +26,8 @@ export interface FormCertificadoA1Props {
  * Arquivo .pfx + senha do certificado A1. A senha fica só neste estado: sai no
  * envio (dê certo ou não) e some quando o formulário deixa a tela.
  */
-export function FormCertificadoA1({ desabilitado, enviando, onEnviar, onErroLocal, classeBotao, children }: FormCertificadoA1Props) {
+export function FormCertificadoA1({ desabilitado, enviando, onEnviar, onErroLocal, classeBotao, rotuloBotao, children }: FormCertificadoA1Props) {
+  const { t } = useTranslation("configuracoes");
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [senha, setSenha] = useState("");
 
@@ -42,7 +46,7 @@ export function FormCertificadoA1({ desabilitado, enviando, onEnviar, onErroLoca
       {children}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="fiscal-certificado-arquivo">Arquivo do certificado (.pfx)</Label>
+          <Label htmlFor="fiscal-certificado-arquivo">{t("formCertificado.arquivo")}</Label>
           <Input
             id="fiscal-certificado-arquivo"
             type="file"
@@ -55,7 +59,7 @@ export function FormCertificadoA1({ desabilitado, enviando, onEnviar, onErroLoca
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="fiscal-certificado-senha">Senha do certificado</Label>
+          <Label htmlFor="fiscal-certificado-senha">{t("formCertificado.senha")}</Label>
           <Input
             id="fiscal-certificado-senha"
             type="password"
@@ -67,11 +71,11 @@ export function FormCertificadoA1({ desabilitado, enviando, onEnviar, onErroLoca
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        O arquivo e a senha vão direto para o emissor e não ficam guardados no MecApp.
+        {t("formCertificado.naoGuardamos")}
       </p>
       <Button type="submit" disabled={desabilitado} className={cn("w-full sm:w-auto", classeBotao)}>
         {enviando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-        {enviando ? "Enviando..." : "Enviar"}
+        {enviando ? t("formCertificado.enviando") : rotuloBotao ?? t("formCertificado.enviar")}
       </Button>
     </form>
   );

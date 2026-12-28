@@ -47,6 +47,8 @@ export function useConexaoEmissor() {
     );
     // Confirma com o banco (RLS) em segundo plano.
     void queryClient.invalidateQueries({ queryKey: ["fiscal-config-matriz"] });
+    // Dono em produção: o certificado que vale é o da empresa real.
+    void queryClient.invalidateQueries({ queryKey: ["fiscal-minha-producao"] });
   };
 
   const conectar = useMutation({

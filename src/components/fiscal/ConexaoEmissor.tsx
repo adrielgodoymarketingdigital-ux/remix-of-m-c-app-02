@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, Info, KeyRound, Loader2, PlugZap, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -36,6 +37,8 @@ export interface ConexaoEmissorProps {
   hoje: string;
   /** fiscal_config.ambiente. Em produção: texto de produção e sem Conectar/Enviar (configurados à mão). */
   ambiente?: string | null;
+  /** Dono com a produção ativa: onde trocar o certificado da empresa real. */
+  rotaTrocarCertificado?: string;
   onConectar: () => void;
   /** Devolve true se deu certo (limpa o arquivo). A senha é limpa sempre. */
   onEnviarCertificado: (arquivo: File, senha: string) => Promise<boolean>;
@@ -79,8 +82,14 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
         {producao && estado !== "pronto" && (
           <Alert data-testid="conexao-emissor-producao-manual">
             <Info className="h-4 w-4" />
-            <AlertDescription>{t("conexaoEmissor.producaoManual")}</AlertDescription>
+            <AlertDescription>{p.rotaTrocarCertificado ? t("conexaoEmissor.producaoTrocar") : t("conexaoEmissor.producaoManual")}</AlertDescription>
           </Alert>
+        )}
+
+        {producao && p.rotaTrocarCertificado && (
+          <Button asChild variant="outline" className="h-12 w-full text-base sm:w-auto" data-testid="trocar-certificado">
+            <Link to={p.rotaTrocarCertificado}><KeyRound className="mr-2 h-4 w-4" /> {t("conexaoEmissor.trocarCertificado")}</Link>
+          </Button>
         )}
 
         {/* Produção sem certificado válido: depois que o suporte configurar, a loja só confere (leitura). */}

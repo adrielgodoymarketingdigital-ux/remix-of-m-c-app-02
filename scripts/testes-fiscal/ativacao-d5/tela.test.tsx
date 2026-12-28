@@ -19,8 +19,11 @@ import type { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import AtivacaoFiscal from "@/pages/AtivacaoFiscal";
 import { CartaoAtivacaoFiscal } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
 import { PassoConclusao } from "@/components/fiscal/ativacao/PassoConclusao";
+import { PassoProducao } from "@/components/fiscal/ativacao/PassoProducao";
+import { useProducaoLoja } from "@/hooks/useProducaoLoja";
 import type { AtivacaoFiscal as Ativacao } from "@/hooks/useAtivacaoFiscal";
 import configuracoesPtBR from "@/locales/pt-BR/configuracoes";
+import configuracoesEs from "@/locales/es/configuracoes";
 import { chamadas, limparFalso, respostas } from "./supabaseFalso";
 
 await i18n.use(initReactI18next).init({
@@ -184,8 +187,9 @@ test("filial: só o aviso, sem passos", () => {
   assert.doesNotMatch(h, /ativacao-carregando|progresso-ativacao/);
 });
 
-const situacao = (producao: boolean) => ({
+const situacao = (producao: boolean, etapa = "nenhuma", extra: object = {}) => ({
   producao,
+  producaoLoja: { etapa, enviando: false, enviar: () => Promise.resolve() },
   uso: { usadas: 0, limite: 50 },
   cscConfigurado: false,
   config: { regime_tributario: "simples_nacional", spedy_company_id: "e1", certificado_status: "valido", certificado_validade: "2027-11-20" },
@@ -193,6 +197,7 @@ const situacao = (producao: boolean) => ({
     termosAceitos: true, dadosCompletos: true, conectada: true,
     certificadoStatus: "valido", certificadoValidade: "2027-11-20", hoje: "2026-12-28",
   },
+  ...extra,
 }) as unknown as Ativacao;
 
 test("conclusão em teste: lista o que falta da NFS-e com link e avisa que teste não conta", () => {
@@ -211,6 +216,77 @@ test("loja em produção: só leitura, sem nenhum botão e sem texto de teste", 
   assert.doesNotMatch(h, /ambiente de teste|Notas de teste/);
 });
 
+// ── D3: nota REAL na loja do dono ──
+const completa = {
+  config: {
+    regime_tributario: "simples_nacional", spedy_company_id: "e1", certificado_status: "valido", certificado_validade: "2027-11-20",
+    nfse_codigo_tributacao_nacional: "140201", nfse_aliquota_simples: 6, nfse_atividade_simples: "servicesAnnexIII", nfse_revisado_contador: true,
+  },
+};
+const conclusao = (etapa: string, producao = false) => html(<PassoConclusao ativacao={situacao(producao, etapa)} onProducao={() => {}} />);
+
+test("nota real: o cartão só aparece para dono liberado; incerta não tem botão; ativa troca o certificado", () => {
+  assert.doesNotMatch(conclusao("nenhuma"), /cartao-producao/);
+  assert.match(conclusao("ativar"), /Ativar nota real<\/button>/);
+  const incerta = conclusao("suporte");
+  assert.match(incerta, /Não tente de novo/);
+  assert.doesNotMatch(/data-testid="cartao-producao"[\s\S]*?(?=data-testid|$)/.exec(incerta)![0], /<button/);
+  const ativa = conclusao("ativa", true);
+  assert.match(ativa, /Trocar certificado<\/button>/);
+  assert.match(ativa, /emite nota REAL/);
+  assert.doesNotMatch(ativa, /ambiente de teste/);
+});
+
+test("nota real: termos, dados que faltam e os avisos vêm antes; envio travado até responder", () => {
+  const passo = (etapa: string, extra: object = {}) => html(<PassoProducao ativacao={situacao(false, etapa, extra)} onVoltar={() => {}} />);
+  const semTermos = passo("ativar", { ...completa, estado: { ...situacao(false).estado, termosAceitos: false } });
+  assert.match(semTermos, /data-etapa="termos"/);
+  assert.doesNotMatch(semTermos, /type="file"/);
+  assert.match(passo("ativar"), /data-etapa="dados"/);
+  const h = passo("ativar", completa);
+  assert.match(h, /data-etapa="ativar"/);
+  for (const k of ["avisoValor", "avisoOsTeste", "avisoSemTeste", "pergunta", "contador", "entendi", "certificadoDeNovo"] as const) {
+    assert.ok(h.includes(configuracoesPtBR.ativacaoFiscal.producao[k]), k);
+  }
+  assert.match(/<button[^>]*type="submit"[^>]*>/.exec(h)![0], /disabled/);
+  assert.match(passo("suporte", completa), /precisa ser conferida pelo suporte/);
+  assert.doesNotMatch(passo("suporte", completa), /type="file"/);
+  const renovar = passo("ativa", completa);
+  assert.match(renovar, /data-etapa="renovar"/);
+  assert.doesNotMatch(renovar, /Último número emitido|já emitiu/);
+  assert.doesNotMatch(/<button[^>]*type="submit"[^>]*>/.exec(renovar)![0], /disabled=/);
+});
+
+for (const [caso, admin] of [["dono", false], ["admin", true]] as const) {
+  test(`nota real: envio do ${caso}: só os campos certos, sem CNPJ nem id de empresa; nada fica no cache`, async () => {
+    const qc = novoCliente();
+    qc.setQueryData(["is-admin-mecapp"], admin);
+    respostas["function:fiscal-producao-ativar"] = () => ({ data: null, error: erroHttp(409, { error: "Recusado.", faltando: ["x"] }) });
+    const { enviar, dono } = usarHook(qc, () => useProducaoLoja(true));
+    assert.equal(dono, !admin);
+    const arquivo = new File(["conteudo-falso"], "loja.pfx");
+    await assert.rejects(enviar({ arquivo, senha: SENHA, numeracao: { serie: "1", proximoNumero: 43 } }), /Recusado/);
+    await assert.rejects(enviar({ arquivo, senha: SENHA }), /Recusado/);
+    const corpos = chamadas.filter((c) => c.nome === "fiscal-producao-ativar").map((c) => c.corpo as FormData);
+    assert.deepEqual([...corpos[0].keys()], ["certificado", "senha", "serie", "proximo_numero", "confirmar_nota_real"]);
+    assert.equal(corpos[0].get("proximo_numero"), "43");
+    assert.deepEqual([...corpos[1].keys()], ["certificado", "senha"], "renovação não manda número");
+    await espera();
+    assert.equal(qc.getMutationCache().getAll().length, 0);
+    assert.ok(!cacheInteiro(qc).includes(SENHA));
+    assert.equal(chamadas.filter((c) => c.nome === "fiscal_minha_producao").length, 0, "render estático não consulta");
+  });
+}
+
+test("textos novos existem em pt-BR e es, com as mesmas chaves e variáveis", () => {
+  const achatar = (o: object, p = ""): [string, string][] =>
+    Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? achatar(v, `${p}${k}.`) : [[p + k, (String(v).match(/{{\w+}}/g) ?? []).sort().join()]] as [string, string][]));
+  for (const s of ["ativacaoFiscal", "formCertificado", "conexaoEmissor"] as const) {
+    assert.deepEqual(achatar(configuracoesEs[s]).sort(), achatar(configuracoesPtBR[s]).sort(), s);
+  }
+  assert.ok("soSimples" in configuracoesEs.nfse);
+});
+
 test("cartão da tela Fiscal: rótulo conforme a situação e link para o assistente", () => {
   const cfg = { spedy_company_id: null, certificado_status: null, certificado_validade: null };
   const comeco = html(<CartaoAtivacaoFiscal config={null} />);
@@ -227,6 +303,8 @@ test("arquivos do assistente não usam console nem storage do navegador", () => 
     "src/components/fiscal/FormCertificadoA1.tsx",
     "src/components/fiscal/SecaoCscNfce.tsx",
     "src/hooks/useAtivacaoFiscal.ts",
+    "src/hooks/useProducaoLoja.ts",
+    "src/lib/fiscal/producaoLoja.ts",
     "src/hooks/useConexaoEmissor.ts",
     "src/hooks/useCscNfce.ts",
     "src/hooks/useDadosEmpresaFiscal.ts",

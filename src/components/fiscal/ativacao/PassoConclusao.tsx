@@ -14,22 +14,40 @@ interface Props {
   ativacao: AtivacaoFiscal;
   /** Ausente = só leitura (loja em produção). */
   onCadastrarCsc?: () => void;
+  /** Abre a ativação da nota REAL ou a troca do certificado (só dono liberado ou ativo). */
+  onProducao?: () => void;
 }
 
 /** Passo 6: resumo do que está pronto, o que falta para a NFS-e e o uso do mês. */
-export function PassoConclusao({ ativacao: a, onCadastrarCsc }: Props) {
+export function PassoConclusao({ ativacao: a, onCadastrarCsc, onProducao }: Props) {
   const { t } = useTranslation("configuracoes");
   const { config, estado, producao, uso, cscConfigurado } = a;
   // Conexão e certificado já estão na lista de cima.
   const faltaNfse = checklistNfse(config, estado.hoje).filter((i) => !i.ok && i.item !== "conexao" && i.item !== "certificado");
+  const { etapa } = a.producaoLoja;
+  const donoAtivo = producao && etapa === "ativa";
   const textoCsc = cscConfigurado === null ? "cscNaoConferido" : cscConfigurado ? "cscOk" : "cscFalta";
 
   return (
     <div className="space-y-4" data-testid="ativacao-conclusao" data-ambiente={producao ? "producao" : "homologacao"}>
       <Alert>
         {producao ? <Info className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-        <AlertDescription>{producao ? t("ativacaoFiscal.conclusao.producao") : t("ativacaoFiscal.conclusao.prontaTeste")}</AlertDescription>
+        <AlertDescription>{donoAtivo ? t("ativacaoFiscal.producao.lojaAtiva") : producao ? t("ativacaoFiscal.conclusao.producao") : t("ativacaoFiscal.conclusao.prontaTeste")}</AlertDescription>
       </Alert>
+
+      {onProducao && etapa !== "nenhuma" && (
+        <Card className="rounded-2xl border-primary" data-testid="cartao-producao" data-etapa={etapa}>
+          <CardContent className="space-y-3 p-4">
+            <p className="text-lg font-semibold">{t(`ativacaoFiscal.producao.cartao.${etapa}.titulo`)}</p>
+            <p className="text-sm text-muted-foreground">{t(`ativacaoFiscal.producao.cartao.${etapa}.descricao`)}</p>
+            {etapa !== "suporte" && (
+              <Button type="button" variant={etapa === "ativa" ? "outline" : "default"} className="h-12 w-full text-base" onClick={onProducao}>
+                {t(`ativacaoFiscal.producao.cartao.${etapa}.botao`)}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <AvisoUsoNotas />
 
