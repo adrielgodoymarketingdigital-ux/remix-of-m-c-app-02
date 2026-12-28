@@ -1,8 +1,8 @@
 /**
  * Contador de notas do mês (Parte D, D6): regras puras dos avisos.
  *
- * Quem conta é o banco (fiscal_uso_mes / fiscal_nota_conta_franquia, regra
- * conservadora: toda nota de produção enviada ao emissor). Quem bloqueia é o
+ * Quem conta é o banco (fiscal_uso_mes / fiscal_nota_conta_franquia: notas de
+ * produção; a rejeitada não conta depois da migration 20261231130000). Quem bloqueia é o
  * servidor (fiscal-nfse-emitir, 429 a 100% para o dono liberado; o admin nunca).
  * Aqui só se decide a cor e o texto do aviso.
  */
