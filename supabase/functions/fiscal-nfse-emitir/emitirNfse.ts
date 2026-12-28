@@ -9,7 +9,8 @@
 //      liberação, termos, empresa real ativa, certificado, CNPJ; depois a confirmação e o
 //      limite (2b). A chave é a da empresa REAL da loja, nunca a da titular.
 //   2b. Parte D (D6): dono liberado com o limite de notas do mês atingido -> 429
-//      limite_notas (uso ilegível -> 503), sem chamar o emissor. Admin nunca é bloqueado.
+//      limite_notas (uso ilegível -> 503), sem chamar o emissor. Admin e loja "sem
+//      limite" nunca são bloqueados.
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal; ME/EPP sem atividade do
 //      Simples Nacional a partir de 25/12/2026 (Brasília) -> 422 atividade_simples
 //   4. OS do próprio usuário, não apagada, da matriz (empresa_id null ou = id da matriz ativa do dono)
@@ -71,7 +72,7 @@ import {
   traduzirMotivo,
 } from "../_shared/fiscal/nfseRegras.ts";
 import { configComEmpresaProducao, type EmpresaProducao } from "../_shared/fiscal/producaoLoja.ts";
-import { decidirLimiteNotas } from "../_shared/fiscal/limiteNotas.ts";
+import { conferirLimiteNotas } from "../_shared/fiscal/limiteNotas.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 import { decidirAtividadeSimples, MSG_REFORMA, tomadorFaltando } from "../_shared/fiscal/reformaTributaria.ts";
 import { ErroNfse } from "../_shared/fiscal/spedyNfse.ts";
@@ -141,13 +142,7 @@ export function criarHandler(deps: Dependencias) {
     // Parte D (D6): limite de notas do mês. Dono liberado a 100%: 429 antes de
     // qualquer chamada ao emissor. Admin do MecApp: nem consulta (emite como antes).
     if (acesso.papel !== "admin") {
-      let uso: { usadas: number; limite: number } | null = null;
-      try {
-        uso = await deps.usoNotasMes(userId);
-      } catch {
-        uso = null;
-      }
-      const limite = decidirLimiteNotas(acesso.papel, uso);
+      const limite = await conferirLimiteNotas(acesso.papel, userId, deps);
       if (!limite.ok) {
         await registrarEvento(deps, null, "nfse.bloqueio", { motivo: limite.motivo, ordem_servico_id: osId });
         return json({ error: limite.error, motivo: limite.motivo }, limite.status);

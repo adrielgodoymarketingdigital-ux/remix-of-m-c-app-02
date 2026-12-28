@@ -21,6 +21,7 @@ import {
   MSG_LIBERACAO,
   RespostaPronta,
 } from "./acesso.ts";
+import type { UsoNotas } from "./limiteNotas.ts";
 import { AMBIENTE_PRODUCAO } from "./nfse.ts";
 import type { AcessoProducaoNfse } from "./nfseAcesso.ts";
 import { bancoComIndice, clienteCpf, configNfse, montarDepsNfse, notaEmissor, OS_ID, osBase, provedorNfseFake } from "../testes/nfseFake.ts";
@@ -189,7 +190,9 @@ interface OpLojas {
   /** Lista FISCAL_PRODUCAO_USER_IDS (padrão: admin E dono, para provar que o dono continua barrado). */
   liberadosProducao?: string;
   /** Uso/limite do mês devolvido por fiscal_uso_e_limite (padrão: 0 de 50); Error = leitura falhou. */
-  uso?: { usadas: number; limite: number } | Error;
+  uso?: UsoNotas | Error;
+  /** Resposta da consulta leve fiscal_loja_sem_limite (padrão: false); Error = falhou. */
+  semLimite?: boolean | Error;
 }
 
 async function lojas(op: OpLojas = {}) {
@@ -255,11 +258,16 @@ async function lojas(op: OpLojas = {}) {
     consultasUso.push(id);
     return op.uso instanceof Error ? Promise.reject(op.uso) : Promise.resolve(op.uso ?? { usadas: 0, limite: 50 });
   };
+  const consultasSemLimite: string[] = [];
+  deps.lojaSemLimite = (id) => {
+    consultasSemLimite.push(id);
+    return op.semLimite instanceof Error ? Promise.reject(op.semLimite) : Promise.resolve(op.semLimite ?? false);
+  };
   let n = 0;
   const depsSalvar = { ...deps, novoId: () => `cfg-novo-${++n}` };
   const foto = () => JSON.stringify(tabelas);
   const chamadasEmissor = () => empresa.chamadas.length + sandbox.chamadas.length + prod.chamadas.length + leituraProd.chamadas.length;
-  return { tabelas, deps, depsSalvar, logs, empresa, sandbox, prod, leituraProd, foto, chamadasEmissor, consultasUso };
+  return { tabelas, deps, depsSalvar, logs, empresa, sandbox, prod, leituraProd, foto, chamadasEmissor, consultasUso, consultasSemLimite };
 }
 
 type L = Awaited<ReturnType<typeof lojas>>;
@@ -448,6 +456,34 @@ Deno.test("LIMITE: uso ilegível (RPC fora ou valor estranho) -> 503 para o dono
     assertEquals([r.status, (await r.json()).motivo], [503, "limite_indisponivel"]);
     assertEquals(l.chamadasEmissor(), 0);
   }
+});
+
+Deno.test("SEM LIMITE: dono emite com qualquer uso, sem 429 e sem a consulta leve", async () => {
+  for (const usadas of [0, 50, 5000]) {
+    const l = await lojas({ uso: { usadas, limite: null, semLimite: true } });
+    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
+    assertEquals(r.status, 200, await r.clone().text());
+    assertEquals([l.consultasUso, l.consultasSemLimite], [[DONO_LIBERADO], []]);
+  }
+});
+
+Deno.test("SEM LIMITE com o uso ilegível: emite SÓ se a consulta leve confirmar; senão 503 e nada chamado", async () => {
+  const uso = new Error("rpc fora");
+  const ok = await lojas({ uso, semLimite: true });
+  assertEquals((await FUNCOES["fiscal-nfse-emitir"](ok, "token-dono", "dono")).status, 200);
+  assertEquals(ok.consultasSemLimite, [DONO_LIBERADO]);
+  assert(ok.tabelas.notas_fiscais.some((n) => n.origem_id === OS_DONO), "a nota fica gravada e entra na contagem");
+  for (const semLimite of [false, new Error("fora"), "true" as unknown as boolean, null as unknown as boolean]) {
+    const l = await lojas({ uso, semLimite });
+    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
+    assertEquals([r.status, (await r.json()).motivo, l.chamadasEmissor()], [503, "limite_indisponivel", 0]);
+  }
+});
+
+Deno.test("LIMITE atingido: a consulta leve não é usada para furar o 429", async () => {
+  const l = await lojas({ uso: { usadas: 50, limite: 50, semLimite: false }, semLimite: true });
+  assertEquals((await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono")).status, 429);
+  assertEquals(l.consultasSemLimite, []);
 });
 
 Deno.test("LIMITE (regressão da loja titular): admin ACIMA do limite emite como antes e nem consulta o uso — homologação e produção", async () => {

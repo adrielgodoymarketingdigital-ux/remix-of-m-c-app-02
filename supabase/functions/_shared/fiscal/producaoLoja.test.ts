@@ -112,6 +112,14 @@ Deno.test("QUALQUER erro de leitura ou resposta estranha recusa (503), nada cham
   }
 });
 
+Deno.test("sem limite em PRODUÇÃO: emite com uso alto; com o uso fora do ar, só se a consulta leve confirmar; as outras travas continuam", async () => {
+  assertEquals((await emitir(await lojaEmProducao({ uso: { usadas: 5000, limite: null, semLimite: true } }))).status, 200);
+  assertEquals((await emitir(await lojaEmProducao({ uso: new Error("rpc"), semLimite: true }))).status, 200);
+  assertEquals((await emitir(await lojaEmProducao({ uso: new Error("rpc"), semLimite: new Error("rpc") }))).status, 503);
+  const l = await lojaEmProducao({ uso: { usadas: 0, limite: null, semLimite: true }, freio: true });
+  assertEquals([(await (await emitir(l)).json()).motivo, l.chamadas()], ["producao_desligada", 0]);
+});
+
 Deno.test("certificado: vencido hoje-1, sem validade ou status diferente recusam; vence hoje ainda vale", async () => {
   for (const [validade, status, ok] of [["2026-12-15", "valido", false], [null, "valido", false], ["2027-01-01", "inativo", false], ["2026-12-16", "valido", true]] as const) {
     const l = await lojaEmProducao();

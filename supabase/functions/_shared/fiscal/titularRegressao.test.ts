@@ -106,6 +106,7 @@ function montar(amb: Amb, notas: Linha[], o: { lista?: string; semEmpresa?: bool
     provedor: criarSpedy({ fetch: r.fn, chaveTitular: CHAVE_TITULAR_FALSA }),
     acessoDono: armadilha("acessoDono"),
     usoNotasMes: armadilha("limite"),
+    lojaSemLimite: armadilha("semLimite"),
   });
   Object.assign(deps, {
     tentativasSenha: { registrar: armadilha("tentativas"), concluir: armadilha("tentativas") },

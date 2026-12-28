@@ -180,6 +180,7 @@ export function montarDepsNfse(tabelas: Record<string, Linha[]>, nfse: ProvedorN
     agora: () => "2026-12-16T15:00:00.000Z",
     // Parte D (D6): dono longe do limite; os testes de limite trocam.
     usoNotasMes: () => Promise.resolve({ usadas: 0, limite: 50 }),
+    lojaSemLimite: () => Promise.resolve(false),
     ...extra,
   };
   return { deps, logs, arquivos };

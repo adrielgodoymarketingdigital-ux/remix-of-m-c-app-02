@@ -3,6 +3,7 @@
 import { cifrarProducao, importarChaveMestra } from "../fiscal/cifra.ts";
 import { type Linha, MARCADOR_TITULAR } from "../fiscal/acesso.ts";
 import { AMBIENTE_PRODUCAO } from "../fiscal/nfse.ts";
+import type { UsoNotas } from "../fiscal/limiteNotas.ts";
 import type { AcessoProducaoNfse } from "../fiscal/nfseAcesso.ts";
 import { hashTermos, VERSAO_TERMOS_FISCAIS } from "../fiscal/termosFiscais.ts";
 import { ADMIN, CHAVE_MESTRA_TESTE, CONFIG_ID, DONO_LIBERADO, lojaMatriz, provedorFake, segredoCifrado } from "./fiscalFake.ts";
@@ -37,7 +38,8 @@ export interface OpLoja {
   notas?: Linha[];
   freio?: boolean | Error;
   situacao?: string | Error;
-  uso?: { usadas: number; limite: number } | Error;
+  uso?: UsoNotas | Error;
+  semLimite?: boolean | Error;
   desligada?: boolean;
   statusDono?: string | Error;
   ambienteConfig?: string;
@@ -101,6 +103,7 @@ export async function lojaEmProducao(op: OpLoja = {}) {
     producao,
     ativacaoDesligada: () => op.desligada === true,
     usoNotasMes: () => Promise.resolve().then(() => passo("limite", op.uso ?? { usadas: 0, limite: 50 })),
+    lojaSemLimite: () => Promise.resolve().then(() => passo("semLimite", op.semLimite ?? false)),
   });
   if (op.statusDono !== undefined) {
     deps.acessoDono = () => (op.statusDono instanceof Error ? Promise.reject(op.statusDono) : Promise.resolve(op.statusDono as "liberado"));

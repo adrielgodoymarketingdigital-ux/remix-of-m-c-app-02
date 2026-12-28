@@ -51,10 +51,16 @@ export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean
       : undefined,
     // Parte D (D6): uso/limite do mês (só para dono liberado, em fiscal-nfse-emitir).
     usoNotasMes: async (userId) => {
-      const { data, error } = await supabase.rpc("fiscal_uso_e_limite", { p_user_id: userId });
-      if (error) throw new Error("fiscal_uso_e_limite indisponível");
+      const { data, error } = await supabase.rpc("fiscal_uso_e_limite_v2", { p_user_id: userId });
+      if (error) throw new Error("fiscal_uso_e_limite_v2 indisponível");
       const linha = Array.isArray(data) ? data[0] : data;
-      return { usadas: Number(linha?.usadas), limite: Number(linha?.limite) };
+      // limite null só vale com sem_limite = true: Number(null) daria 0 e bloquearia a loja.
+      return { usadas: Number(linha?.usadas), limite: linha?.limite ?? null, semLimite: linha?.sem_limite === true };
+    },
+    lojaSemLimite: async (userId) => {
+      const { data, error } = await supabase.rpc("fiscal_loja_sem_limite", { p_user_id: userId });
+      if (error) throw new Error("fiscal_loja_sem_limite indisponível");
+      return data === true;
     },
     armazenamento: {
       gravar: async (caminho, bytes, tipo) => {

@@ -13,6 +13,7 @@ import {
   MSG as MSG_ACESSO,
   RespostaPronta,
 } from "./acesso.ts";
+import type { UsoNotas } from "./limiteNotas.ts";
 import type { ProvedorNfse } from "./nfse.ts";
 import {
   type AcessoProducaoLoja,
@@ -64,10 +65,12 @@ export type DependenciasNfse = DependenciasFiscais & {
   producao?: AcessoProducaoNfse;
   armazenamento: Armazenamento;
   /**
-   * Uso e limite de notas do mês do dono (RPC fiscal_uso_e_limite; Parte D, D6).
+   * Uso e limite de notas do mês do dono (RPC fiscal_uso_e_limite_v2; Parte D, D6).
    * Só consultado para dono liberado (o admin nunca). Lança se a leitura falhar.
    */
-  usoNotasMes: (userId: string) => Promise<{ usadas: number; limite: number }>;
+  usoNotasMes: (userId: string) => Promise<UsoNotas>;
+  /** Consulta leve (RPC fiscal_loja_sem_limite), só quando usoNotasMes falhou. */
+  lojaSemLimite: (userId: string) => Promise<boolean>;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
   /** Descrição padrão da NFS-e (só os testes trocam; o normal é DESCRICAO_PADRAO_SERVICO). */
