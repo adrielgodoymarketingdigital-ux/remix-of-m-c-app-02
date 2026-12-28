@@ -41,6 +41,8 @@ export interface ColunasFiscaisItem {
   cest: string | null;
   unidade: string | null;
   perfil_tributario_id: string | null;
+  /** Só produtos/peças (5B) e só quando o valor mudou; ausente = coluna não é tocada. */
+  tem_nota_entrada?: boolean | null;
 }
 
 export const CAMPOS_FISCAIS_ITEM_VAZIOS: CamposFiscaisItem = {

@@ -669,6 +669,47 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
         avisoNotaEntrada: "Sin factura de compra informada: {{itens}}. Confirme con su contador si estos ítems pueden salir con factura.",
         emitirEmBreve: "Emisión de factura de productos próximamente",
         erroCarregar: "No se pudieron cargar los datos de la factura de productos.",
+        informarDadosFiscais: "Informar datos fiscales",
+        dadosFiscais: {
+          titulo: "Datos fiscales del repuesto",
+          descricao: "{{item}}. Elija el repuesto del catálogo (los datos fiscales vienen de él) o complete solo en esta línea de la OS.",
+          modoVincular: "Elegir repuesto del catálogo",
+          modoLinha: "Completar en esta línea",
+          buscar: "Buscar repuesto por nombre",
+          buscarPlaceholder: "Ej.: Pantalla iPhone 11",
+          digiteParaBuscar: "Escriba al menos 2 letras.",
+          buscando: "Buscando...",
+          nenhumaPeca: "No se encontró ningún repuesto.",
+          erroBusca: "No se pudieron buscar los repuestos.",
+          semDadosFiscais: "sin NCM en el catálogo",
+          ncm: "NCM",
+          unidade: "Unidad",
+          notaEntrada: "¿Tiene factura de entrada?",
+          notaNaoInformado: "No informado",
+          notaSim: "Tiene",
+          notaNao: "No tiene",
+          cancelar: "Cancelar",
+          salvar: "Guardar",
+          salvando: "Guardando...",
+          salvo: "Datos fiscales guardados.",
+          erroCampo: {
+            ncm: "El NCM tiene 8 números (ej.: 8517.13.00).",
+            unidade: "Use de 1 a 6 letras o números (ej.: UN).",
+          },
+          erros: {
+            nao_autenticado: "Su sesión expiró. Inicie sesión de nuevo.",
+            os_nao_encontrada: "Solo el dueño de la tienda puede modificar esta OS.",
+            nota_existente: "Esta OS ya tiene factura de productos emitida o en proceso.",
+            item_nao_encontrado: "Este ítem ya no está en la OS. Cierre y abra la OS de nuevo.",
+            item_nao_avulso: "Este ítem es del catálogo: modifique los datos fiscales en el catálogo.",
+            dados_invalidos: "Datos inválidos. Revise los campos.",
+            peca_invalida: "Elija un repuesto del catálogo de esta tienda.",
+            ncm_invalido: "El NCM tiene 8 números (ej.: 8517.13.00).",
+            unidade_invalida: "Use de 1 a 6 letras o números en la unidad (ej.: UN).",
+            perfil_invalido: "Elija un perfil tributario validado.",
+            desconhecido: "No se pudo guardar ahora. Intente de nuevo en unos instantes.",
+          },
+        },
         pendencias: {
           sem_itens: {
             motivo: "Esta OS no tiene repuestos ni productos para la factura.",
@@ -676,7 +717,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           },
           peca_separada_sem_dados: {
             motivo: "Repuesto separado del servicio todavía sin datos fiscales (NCM, unidad y perfil tributario).",
-            acao: "Pronto podrá informar estos datos aquí. Por ahora este repuesto no puede salir en la factura.",
+            acao: "Toque \"Informar datos fiscales\" en el ítem: elija el repuesto del catálogo o complete NCM, unidad y perfil en la propia línea.",
           },
           item_sem_cadastro: {
             motivo: "Ítem que ya no está en el catastro.",
@@ -704,7 +745,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           },
           loja_sem_ie: {
             motivo: "Tienda sin inscripción estatal.",
-            acao: "Complete la inscripción estatal en el perfil de la tienda (Configuración). Su contador le informa el número.",
+            acao: "Complete la Inscripción Estatal en Configuración, pestaña Perfil. Su contador le informa el número.",
           },
           loja_sem_serie: {
             motivo: "Serie de la factura no configurada.",
@@ -712,7 +753,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           },
           loja_sem_csc: {
             motivo: "Tienda sin CSC (código de seguridad de la NFC-e).",
-            acao: "El CSC se genera en el sitio de la Secretaría de Hacienda de su estado. Su registro en MecApp llega pronto.",
+            acao: "Genere el CSC en el sitio de la Secretaría de Hacienda de su estado y regístrelo en la pantalla Fiscal, en \"CSC de la NFC-e\".",
           },
           cliente_cnpj_sem_endereco: {
             motivo: "Cliente con CNPJ sin dirección completa (la NF-e la exige).",

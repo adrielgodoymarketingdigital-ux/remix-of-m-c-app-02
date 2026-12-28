@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CircleAlert, Clock, Loader2, ShoppingBag } from "lucide-react";
+import { AlertTriangle, CircleAlert, Clock, FilePen, Loader2, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
+import type { ItemNotaProdutosOS, SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
 import { formatCurrency } from "@/lib/formatters";
 
 export interface PainelNotaProdutosOSProps {
@@ -9,13 +9,16 @@ export interface PainelNotaProdutosOSProps {
   situacao: SituacaoNotaProdutos | null;
   carregando: boolean;
   erroCarregar: boolean;
+  /** 5B: abre "Informar dados fiscais" de um item avulso pendente. Ausente = sem botão. */
+  onInformarDadosFiscais?: (item: ItemNotaProdutosOS) => void;
 }
 
 /**
- * Aba "Venda de produtos" da OS (fase 5A): valor, itens e "O que falta". Parte
- * visual, sem banco. O botão fica SEMPRE desabilitado: nesta fase nada é emitido.
+ * Aba "Venda de produtos" da OS (fases 5A/5B): valor, itens e "O que falta". Parte
+ * visual, sem banco. 5B: item avulso pendente ganha "Informar dados fiscais".
+ * O botão Emitir fica SEMPRE desabilitado: nesta fase nada é emitido.
  */
-export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar }: PainelNotaProdutosOSProps) {
+export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar, onInformarDadosFiscais }: PainelNotaProdutosOSProps) {
   const { t } = useTranslation("configuracoes");
   const s = situacao;
   const modeloNome = s?.modelo === "nfe" ? "NF-e" : "NFC-e";
@@ -52,6 +55,19 @@ export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar }: Pai
                         {t("nfse.os.produtos.quantidade", { n: item.quantidade })}
                         {item.origem === "peca_separada" && ` · ${t("nfse.os.produtos.pecaSeparada")}`}
                       </span>
+                      {onInformarDadosFiscais && s.avulsosPendentes.includes(item.id) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="mt-1.5 h-8"
+                          onClick={() => onInformarDadosFiscais(item)}
+                          data-testid="nota-produtos-informar-dados"
+                        >
+                          <FilePen className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                          {t("nfse.os.produtos.informarDadosFiscais")}
+                        </Button>
+                      )}
                     </span>
                     <span className="shrink-0 font-medium">{formatCurrency(item.valor)}</span>
                   </li>

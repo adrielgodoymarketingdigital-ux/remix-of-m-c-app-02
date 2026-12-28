@@ -44,6 +44,7 @@ import { toast } from 'sonner';
 import { SecaoVariacoesGrupo } from './SecaoVariacoesGrupo';
 import { useFiscalVisivel } from '@/hooks/useFiscalVisivel';
 import { CamposFiscaisItem } from '@/components/fiscal/CamposFiscais';
+import { notaEntradaDeBanco, notaEntradaParaEnviar, type NotaEntradaTriestado } from '@/lib/fiscal/itemAvulsoFiscal';
 import { useTranslation } from 'react-i18next';
 import { useColunaEstoqueMinimo } from '@/hooks/useColunaEstoqueMinimo';
 import { campoInicialEstoqueMinimo, estoqueMinimoParaEnviar } from '@/lib/estoque/estoqueMinimoItem';
@@ -121,6 +122,7 @@ export const DialogCadastroProduto = ({
   const [enviando, setEnviando] = useState(false);
   const fiscalVisivel = useFiscalVisivel();
   const [fiscal, setFiscal] = useState<ValoresFiscaisItem>(CAMPOS_FISCAIS_ITEM_VAZIOS);
+  const [notaEntrada, setNotaEntrada] = useState<NotaEntradaTriestado>('nao_informado');
   // Estoque mínimo do item (fase 3): o campo só aparece se a coluna existe no banco.
   // Textos: namespace "configuracoes" (estoque.minimoItem.*).
   const { t: tEstoque, i18n: i18nEstoque } = useTranslation('configuracoes');
@@ -190,6 +192,7 @@ export const DialogCadastroProduto = ({
       });
       setFotos(itemParaEditar.fotos || []);
       setFiscal(camposFiscaisItemDaLinha(itemParaEditar));
+      setNotaEntrada(notaEntradaDeBanco(itemParaEditar.tem_nota_entrada));
       const minimoInicial = campoInicialEstoqueMinimo(itemParaEditar.estoque_minimo);
       setEstoqueMinimoTexto(minimoInicial.texto);
       setNaoAvisarMinimo(minimoInicial.naoAvisar);
@@ -210,6 +213,7 @@ export const DialogCadastroProduto = ({
       });
       setFotos([]);
       setFiscal(CAMPOS_FISCAIS_ITEM_VAZIOS);
+      setNotaEntrada('nao_informado');
       setEstoqueMinimoTexto('');
       setNaoAvisarMinimo(false);
       setTemVariacoes(false);
@@ -259,7 +263,12 @@ export const DialogCadastroProduto = ({
     }
 
     // Sem o bloco fiscal na tela, a chave nem vai: nada existente é sobrescrito.
-    const sucesso = await onSubmit({ ...dados, fotos, ...(fiscalVisivel ? { fiscal: colunasFiscaisItem(fiscal) } : {}), ...envioMinimo.campos });
+    // "Tem nota de entrada" (5B): só vai quando mudou, dentro do bloco fiscal.
+    const notaEnvio = notaEntradaParaEnviar(
+      itemParaEditar ? itemParaEditar.tem_nota_entrada : undefined,
+      notaEntrada,
+    );
+    const sucesso = await onSubmit({ ...dados, fotos, ...(fiscalVisivel ? { fiscal: { ...colunasFiscaisItem(fiscal), ...notaEnvio } } : {}), ...envioMinimo.campos });
     if (sucesso) {
       onOpenChange(false);
     }
@@ -771,7 +780,8 @@ export const DialogCadastroProduto = ({
               </div>
 
               {fiscalVisivel && !temVariacoes && (
-                <CamposFiscaisItem valores={fiscal} onChange={setFiscal} tiposPerfil={['produto']} />
+                <CamposFiscaisItem valores={fiscal} onChange={setFiscal} tiposPerfil={['produto']}
+                  notaEntrada={notaEntrada} onNotaEntrada={setNotaEntrada} />
               )}
 
               {podeVerLucros && !temVariacoes && (

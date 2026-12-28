@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
 import { PainelNotaProdutosOS } from "@/components/fiscal/PainelNotaProdutosOS";
+import { DialogDadosFiscaisItemAvulso } from "@/components/fiscal/DialogDadosFiscaisItemAvulso";
+import type { ItemNotaProdutosOS } from "@/lib/fiscal/notaProdutosOS";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DialogSepararPecaOS } from "@/components/fiscal/DialogSepararPecaOS";
 import { DialogCancelarNfse } from "@/components/fiscal/DialogCancelarNfse";
@@ -59,6 +61,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const [baixando, setBaixando] = useState<"xml" | "pdf" | null>(null);
   const [separando, setSeparando] = useState(false);
   const [cancelandoAberto, setCancelandoAberto] = useState(false);
+  const [itemDadosFiscais, setItemDadosFiscais] = useState<ItemNotaProdutosOS | null>(null);
   const separar = useSepararPecaOS(ordemId);
   const salvarDocumento = useSalvarDocumentoTomador(ordemId);
 
@@ -292,7 +295,9 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               situacao={situacaoProdutos}
               carregando={notaProdutos.isLoading}
               erroCarregar={notaProdutos.isError}
+              onInformarDadosFiscais={setItemDadosFiscais}
             />
+            <DialogDadosFiscaisItemAvulso ordemId={ordemId} item={itemDadosFiscais} onFechar={() => setItemDadosFiscais(null)} />
           </TabsContent>
         </Tabs>
       )

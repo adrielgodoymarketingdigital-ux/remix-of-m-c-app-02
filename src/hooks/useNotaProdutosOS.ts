@@ -4,12 +4,14 @@ import {
   type CadastroFiscalItem,
   chaveCadastro,
   type ClienteNotaProdutos,
-  itensNotaProdutosOS,
+  idsCadastroNotaProdutos,
+  perfisLinhaNotaProdutos,
 } from "@/lib/fiscal/notaProdutosOS";
 
 /**
- * Dados da aba "Venda de produtos" da OS (fase 5A): SÓ LEITURA. Nada é
- * emitido, nada é gravado. Só roda com `habilitado` (fiscal visível + emissor
+ * Dados da aba "Venda de produtos" da OS (fases 5A/5B): SÓ LEITURA. Nada é
+ * emitido, nada é gravado. 5B: lê também as peças de origem dos itens avulsos
+ * (peca_origem_id) e confere os perfis informados na linha do avulso. Só roda com `habilitado` (fiscal visível + emissor
  * conectado + OS com peça separada ou produto/peça de estoque).
  */
 export interface DadosNotaProdutosOS {
@@ -59,12 +61,11 @@ async function lerXmlEntrada(coluna: "produto_id" | "peca_id", ids: string[]): P
 }
 
 export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado: boolean) {
-  const itens = itensNotaProdutosOS(avarias).filter((i) => i.origem === "estoque");
-  const idsProduto = [...new Set(itens.filter((i) => i.tipo === "produto").map((i) => i.id))].sort();
-  const idsPeca = [...new Set(itens.filter((i) => i.tipo === "peca").map((i) => i.id))].sort();
+  const { produtos: idsProduto, pecas: idsPeca } = idsCadastroNotaProdutos(avarias);
+  const idsPerfilLinha = perfisLinhaNotaProdutos(avarias);
 
   return useQuery({
-    queryKey: ["nota-produtos-os", ordemId, idsProduto, idsPeca],
+    queryKey: ["nota-produtos-os", ordemId, idsProduto, idsPeca, idsPerfilLinha],
     enabled: habilitado,
     queryFn: async (): Promise<DadosNotaProdutosOS> => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -102,7 +103,10 @@ export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado:
       guardar("peca", pecas);
 
       // Perfis ativos e validados pelo contador (perfil sem validado_em não vale).
-      const idsPerfil = [...new Set(Object.values(cadastros).map((c) => c.perfil_tributario_id).filter((v): v is string => !!v))];
+      const idsPerfil = [...new Set([
+        ...Object.values(cadastros).map((c) => c.perfil_tributario_id).filter((v): v is string => !!v),
+        ...idsPerfilLinha,
+      ])];
       const perfisValidados = new Set<string>();
       if (idsPerfil.length) {
         const perfis = await supabase.from("fiscal_perfis_tributarios").select("id, ativo, validado_em").in("id", idsPerfil);

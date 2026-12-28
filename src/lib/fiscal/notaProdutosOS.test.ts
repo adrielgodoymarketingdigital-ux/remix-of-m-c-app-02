@@ -1,14 +1,16 @@
 // node --test src/lib/fiscal/notaProdutosOS.test.ts
-// Nota de produtos da OS (fase 5A): itens, NFC-e × NF-e, valor fora da NFS-e e "O que falta".
+// Nota de produtos da OS (fases 5A/5B): itens, NFC-e × NF-e, valor fora da NFS-e e "O que falta".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   type CadastroFiscalItem,
   chaveCadastro,
   type EntradaPendenciasProdutos,
+  idsCadastroNotaProdutos,
   itensNotaProdutosOS,
   modeloNotaProdutos,
   osTemItensNotaProdutos,
+  perfisLinhaNotaProdutos,
   situacaoNotaProdutosOS,
   valorForaDaNfse,
 } from "./notaProdutosOS.ts";
@@ -117,7 +119,7 @@ test("cadastro apagado/não encontrado; mapa usa tipo + id (peça com id de prod
   assert.deepEqual(codigos(base({ cadastros: { [chaveCadastro("peca", "prod-1")]: cadOk } })), ["item_sem_cadastro"]);
 });
 
-test("peça separada: sempre 'sem dados fiscais' (não tem cadastro)", () => {
+test("peça separada sem origem e sem dados na linha: 'sem dados fiscais'", () => {
   const s = situacaoNotaProdutosOS(base({ avarias: { produtos_utilizados: [pecaSeparada] } }));
   assert.deepEqual(s.pendencias, [{ codigo: "peca_separada_sem_dados", itens: ["Bateria iPhone 13"] }]);
   assert.deepEqual(s.avisoSemNotaEntrada, ["Bateria iPhone 13"]);
@@ -166,4 +168,107 @@ test("NF-e (cliente CNPJ): série da NF-e, CSC não importa, endereço completo 
 test("OS com desconto", () => {
   assert.deepEqual(codigos(base({ avarias: { produtos_utilizados: [pelicula], dados_pagamento: { desconto: 5 } } })), ["os_com_desconto"]);
   assert.deepEqual(codigos(base({ avarias: { produtos_utilizados: [pelicula], dados_pagamento: { desconto: 0 } } })), []);
+});
+
+// ---------------------------------------------------------------- 5B
+const ORIGEM = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const PERFIL_LINHA = "perfil-linha";
+const separadaCom = (extra: Record<string, unknown>) => ({ ...pecaSeparada, ...extra });
+const so = (item: Record<string, unknown>) => ({ produtos_utilizados: [item] });
+
+test("5B itens: lê peca_origem_id (só uuid) e 'fiscal' só em item avulso", () => {
+  const [a] = itensNotaProdutosOS(so(separadaCom({ peca_origem_id: ORIGEM, fiscal: { ncm: "85171300", unidade: "UN", tem_nota_entrada: false } })));
+  assert.equal(a.pecaOrigemId, ORIGEM);
+  assert.deepEqual(a.fiscalLinha, { ncm: "85171300", unidade: "UN", perfil_tributario_id: null, tem_nota_entrada: false });
+  const [b] = itensNotaProdutosOS(so(separadaCom({ peca_origem_id: "peca-1", fiscal: {} })));
+  assert.deepEqual([b.pecaOrigemId, b.fiscalLinha], [null, null]);
+  const [c] = itensNotaProdutosOS(so({ ...pelicula, peca_origem_id: ORIGEM, fiscal: { ncm: "1" } }));
+  assert.deepEqual([c.pecaOrigemId, c.fiscalLinha], [null, null]);
+  const [d] = itensNotaProdutosOS(so(pecaSeparada));
+  assert.deepEqual([d.pecaOrigemId, d.fiscalLinha], [null, null]);
+});
+
+test("5B ids a ler: estoque + peças de origem; perfis da linha", () => {
+  const av = { produtos_utilizados: [pelicula, conector, separadaCom({ peca_origem_id: ORIGEM, fiscal: { perfil_tributario_id: PERFIL_LINHA } })] };
+  assert.deepEqual(idsCadastroNotaProdutos(av), { produtos: ["prod-1"], pecas: [ORIGEM, "peca-1"].sort() });
+  assert.deepEqual(perfisLinhaNotaProdutos(av), [PERFIL_LINHA]);
+  assert.deepEqual(idsCadastroNotaProdutos(null), { produtos: [], pecas: [] });
+});
+
+test("5B peça separada com origem e cadastro completo: não aparece como pendente", () => {
+  const e = base({
+    avarias: so(separadaCom({ peca_origem_id: ORIGEM })),
+    cadastros: { [chaveCadastro("peca", ORIGEM)]: cadOk },
+  });
+  const s = situacaoNotaProdutosOS(e);
+  assert.deepEqual(s.pendencias, []);
+  assert.deepEqual(s.avulsosPendentes, []);
+  assert.deepEqual(s.avisoSemNotaEntrada, []);
+});
+
+test("5B origem com cadastro incompleto: pendências de campo com o nome; linha completa os buracos", () => {
+  const incompleto: CadastroFiscalItem = { ncm: null, unidade: "UN", perfil_tributario_id: "perfil-nao-validado", tem_nota_entrada: null };
+  const e = base({ avarias: so(separadaCom({ peca_origem_id: ORIGEM })), cadastros: { [chaveCadastro("peca", ORIGEM)]: incompleto } });
+  const s = situacaoNotaProdutosOS(e);
+  assert.deepEqual(s.pendencias, [
+    { codigo: "item_sem_ncm", itens: ["Bateria iPhone 13"] },
+    { codigo: "item_sem_perfil", itens: ["Bateria iPhone 13"] },
+  ]);
+  assert.deepEqual(s.avulsosPendentes, ["avulso-1"]);
+  assert.deepEqual(s.avisoSemNotaEntrada, ["Bateria iPhone 13"]);
+  // A linha completa NCM e perfil validado: zera.
+  const e2 = base({
+    avarias: so(separadaCom({ peca_origem_id: ORIGEM, fiscal: { ncm: "85171300", perfil_tributario_id: PERFIL_LINHA, tem_nota_entrada: true } })),
+    cadastros: { [chaveCadastro("peca", ORIGEM)]: incompleto },
+    perfisValidados: new Set(["perfil-ok", PERFIL_LINHA]),
+  });
+  const s2 = situacaoNotaProdutosOS(e2);
+  assert.deepEqual([s2.pendencias, s2.avulsosPendentes, s2.avisoSemNotaEntrada], [[], [], []]);
+});
+
+test("5B cadastro de origem vem PRIMEIRO; linha só completa", () => {
+  const e = base({
+    avarias: so(separadaCom({ peca_origem_id: ORIGEM, fiscal: { ncm: "11111111", unidade: "CX", perfil_tributario_id: PERFIL_LINHA } })),
+    cadastros: { [chaveCadastro("peca", ORIGEM)]: { ...cadOk, unidade: null } },
+    perfisValidados: new Set(["perfil-ok", PERFIL_LINHA]),
+  });
+  // Nada falta: ncm do cadastro, unidade da linha, perfil do cadastro.
+  assert.deepEqual(situacaoNotaProdutosOS(e).pendencias, []);
+});
+
+test("5B OS antiga (sem origem), dados só na linha: completa = não pendente; incompleta = campos", () => {
+  const completa = base({
+    avarias: so(separadaCom({ fiscal: { ncm: "85171300", unidade: "UN", perfil_tributario_id: PERFIL_LINHA, tem_nota_entrada: false } })),
+    perfisValidados: new Set([PERFIL_LINHA]),
+  });
+  const s = situacaoNotaProdutosOS(completa);
+  assert.deepEqual([s.pendencias, s.avulsosPendentes, s.avisoSemNotaEntrada], [[], [], ["Bateria iPhone 13"]]);
+  const semPerfil = base({ avarias: so(separadaCom({ fiscal: { ncm: "85171300", unidade: "UN", perfil_tributario_id: null } })) });
+  assert.deepEqual(codigos(semPerfil), ["item_sem_perfil"]);
+  assert.deepEqual(situacaoNotaProdutosOS(semPerfil).avulsosPendentes, ["avulso-1"]);
+});
+
+test("5B origem apagada (cadastro não encontrado) e sem linha: 'sem dados fiscais' + botão", () => {
+  const e = base({ avarias: so(separadaCom({ peca_origem_id: ORIGEM })), cadastros: {} });
+  const s = situacaoNotaProdutosOS(e);
+  assert.deepEqual(s.pendencias, [{ codigo: "peca_separada_sem_dados", itens: ["Bateria iPhone 13"] }]);
+  assert.deepEqual(s.avulsosPendentes, ["avulso-1"]);
+});
+
+test("5B nota de entrada do avulso: cadastro, XML da peça de origem ou linha; regra ligada = pendente", () => {
+  const cadSemNota: CadastroFiscalItem = { ...cadOk, tem_nota_entrada: null };
+  const comum = { avarias: so(separadaCom({ peca_origem_id: ORIGEM })), cadastros: { [chaveCadastro("peca", ORIGEM)]: cadSemNota } };
+  const ligada = { regime_tributario: "simples_nacional", serie_nfce: "1", serie_nfe: "1", exigir_nota_entrada: true };
+  const s = situacaoNotaProdutosOS(base({ ...comum, config: ligada }));
+  assert.deepEqual(s.pendencias, [{ codigo: "item_sem_nota_entrada", itens: ["Bateria iPhone 13"] }]);
+  assert.deepEqual(s.avulsosPendentes, ["avulso-1"]);
+  const xml = situacaoNotaProdutosOS(base({ ...comum, config: ligada, comXmlEntrada: new Set([chaveCadastro("peca", ORIGEM)]) }));
+  assert.deepEqual([xml.pendencias, xml.avulsosPendentes], [[], []]);
+  const linha = situacaoNotaProdutosOS(base({
+    ...comum, config: ligada, avarias: so(separadaCom({ peca_origem_id: ORIGEM, fiscal: { tem_nota_entrada: true } })),
+  }));
+  assert.deepEqual(linha.pendencias, []);
+  // Regra desligada: só aviso, e o item não fica pendente por causa disso.
+  const desligada = situacaoNotaProdutosOS(base(comum));
+  assert.deepEqual([desligada.pendencias, desligada.avulsosPendentes, desligada.avisoSemNotaEntrada], [[], [], ["Bateria iPhone 13"]]);
 });

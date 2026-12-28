@@ -1,5 +1,5 @@
 /**
- * Nota de PRODUTOS da OS (fase 5A: só mostra; nada é emitido).
+ * Nota de PRODUTOS da OS (fases 5A/5B: só mostra; nada é emitido).
  *
  * Reúne numa nota só (a) a peça separada do serviço ("Separar a peça": item
  * avulso com separado_da_linha) e (b) os produtos/peças de estoque lançados na
@@ -10,11 +10,24 @@
  * entrada, não emite" só vale com fiscal_config.exigir_nota_entrada = true
  * (ainda não confirmada pelo contador); desligada vira só aviso.
  *
+ * 5B: o item avulso pode ter peca_origem_id (peça do cadastro de onde a peça
+ * separada veio) e/ou "fiscal" (dados informados na própria linha). A lista
+ * herda primeiro do cadastro de origem e completa com a linha, campo a campo.
+ *
  * Sem imports "@/": testado com node --test (notaProdutosOS.test.ts).
  */
 import { cnpjValido } from "./reformaTributaria.ts";
 
 export type ModeloNotaProdutos = "nfce" | "nfe";
+
+/** Dados fiscais gravados no próprio item avulso (os_item_avulso_dados_fiscais, modo "linha"). */
+export interface FiscalLinhaAvulso {
+  ncm: string | null;
+  unidade: string | null;
+  perfil_tributario_id: string | null;
+  /** null = não informado. */
+  tem_nota_entrada: boolean | null;
+}
 
 export interface ItemNotaProdutosOS {
   /** id do item na OS (cadastro ou "avulso-..."). */
@@ -26,6 +39,10 @@ export interface ItemNotaProdutosOS {
   quantidade: number;
   /** Valor total da linha (centavos arredondados). */
   valor: number;
+  /** Só item avulso: peça do cadastro de origem (5B). null = sem vínculo. */
+  pecaOrigemId: string | null;
+  /** Só item avulso: dados fiscais informados na linha (5B). null = nada informado. */
+  fiscalLinha: FiscalLinhaAvulso | null;
 }
 
 const num = (v: unknown): number => {
@@ -34,6 +51,19 @@ const num = (v: unknown): number => {
 };
 const centavos = (v: number): number => Math.round(v * 100) / 100;
 const texto = (v: unknown): string => (v === null || v === undefined ? "" : String(v)).trim();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function lerFiscalLinha(v: unknown): FiscalLinhaAvulso | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const f = v as Record<string, unknown>;
+  const r: FiscalLinhaAvulso = {
+    ncm: texto(f.ncm) || null,
+    unidade: texto(f.unidade) || null,
+    perfil_tributario_id: texto(f.perfil_tributario_id) || null,
+    tem_nota_entrada: typeof f.tem_nota_entrada === "boolean" ? f.tem_nota_entrada : null,
+  };
+  return r.ncm || r.unidade || r.perfil_tributario_id || r.tem_nota_entrada !== null ? r : null;
+}
 
 /** Itens da OS que iriam na nota de produtos, na ordem da OS. */
 export function itensNotaProdutosOS(avarias: unknown): ItemNotaProdutosOS[] {
@@ -58,6 +88,8 @@ export function itensNotaProdutosOS(avarias: unknown): ItemNotaProdutosOS[] {
       origem: separada ? "peca_separada" : avulso ? "avulso" : "estoque",
       quantidade,
       valor: centavos(total),
+      pecaOrigemId: (separada || avulso) && UUID.test(texto(p.peca_origem_id)) ? texto(p.peca_origem_id) : null,
+      fiscalLinha: separada || avulso ? lerFiscalLinha(p.fiscal) : null,
     });
   }
   return itens;
@@ -101,6 +133,24 @@ export interface CadastroFiscalItem {
 
 /** Chave do mapa de cadastros: tipo + id (produto e peça podem ter o mesmo uuid em tese). */
 export const chaveCadastro = (tipo: "produto" | "peca", id: string): string => `${tipo}:${id}`;
+
+/** Cadastros que a lista precisa ler: itens de estoque + peças de origem dos avulsos. */
+export function idsCadastroNotaProdutos(avarias: unknown): { produtos: string[]; pecas: string[] } {
+  const produtos = new Set<string>();
+  const pecas = new Set<string>();
+  for (const i of itensNotaProdutosOS(avarias)) {
+    if (i.origem === "estoque") (i.tipo === "produto" ? produtos : pecas).add(i.id);
+    else if (i.pecaOrigemId) pecas.add(i.pecaOrigemId);
+  }
+  return { produtos: [...produtos].sort(), pecas: [...pecas].sort() };
+}
+
+/** Perfis citados nos dados da linha dos avulsos (para conferir validado_em). */
+export function perfisLinhaNotaProdutos(avarias: unknown): string[] {
+  const ids = new Set<string>();
+  for (const i of itensNotaProdutosOS(avarias)) if (i.fiscalLinha?.perfil_tributario_id) ids.add(i.fiscalLinha.perfil_tributario_id);
+  return [...ids].sort();
+}
 
 export interface EntradaPendenciasProdutos {
   avarias: unknown;
@@ -150,6 +200,8 @@ export interface SituacaoNotaProdutos {
   pendencias: PendenciaProdutos[];
   /** Itens sem nota de entrada com a regra DESLIGADA: só aviso. */
   avisoSemNotaEntrada: string[];
+  /** ids dos itens avulsos que ainda pedem dados fiscais (botão "Informar dados fiscais"). */
+  avulsosPendentes: string[];
 }
 
 /** Ordem fixa das pendências na tela (item primeiro, depois loja, cliente e OS). */
@@ -184,14 +236,38 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
   };
   const exigirNota = e.config?.exigir_nota_entrada === true;
   const semNota: string[] = [];
+  const avulsosPendentes: string[] = [];
+  const perfilValido = (id: string | null | undefined): id is string => !!id && e.perfisValidados.has(id);
 
   if (itens.length === 0) marcar("sem_itens");
 
   for (const item of itens) {
     if (item.origem !== "estoque") {
-      // Sem cadastro: não há de onde tirar NCM, unidade, perfil nem nota de entrada.
-      marcar("peca_separada_sem_dados", item.nome);
-      semNota.push(item.nome);
+      // 5B: herda do cadastro da peça de origem e completa com a linha, campo a campo.
+      const chaveOrigem = item.pecaOrigemId ? chaveCadastro("peca", item.pecaOrigemId) : null;
+      const cad = chaveOrigem ? e.cadastros[chaveOrigem] : undefined;
+      const linha = item.fiscalLinha;
+      if (!cad && !linha) {
+        // Sem origem (ou origem apagada) e nada na linha: não há de onde tirar os dados.
+        marcar("peca_separada_sem_dados", item.nome);
+        semNota.push(item.nome);
+        avulsosPendentes.push(item.id);
+        continue;
+      }
+      const ncm = texto(cad?.ncm) || texto(linha?.ncm);
+      const unidade = texto(cad?.unidade) || texto(linha?.unidade);
+      const perfil = [cad?.perfil_tributario_id, linha?.perfil_tributario_id].find(perfilValido);
+      let pendente = false;
+      if (!ncm) { marcar("item_sem_ncm", item.nome); pendente = true; }
+      if (!unidade) { marcar("item_sem_unidade", item.nome); pendente = true; }
+      if (!perfil) { marcar("item_sem_perfil", item.nome); pendente = true; }
+      const temNota = cad?.tem_nota_entrada === true || (chaveOrigem !== null && e.comXmlEntrada.has(chaveOrigem))
+        || linha?.tem_nota_entrada === true;
+      if (!temNota) {
+        semNota.push(item.nome);
+        if (exigirNota) pendente = true;
+      }
+      if (pendente) avulsosPendentes.push(item.id);
       continue;
     }
     const chave = chaveCadastro(item.tipo, item.id);
@@ -224,5 +300,5 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
     return nomes.length > 0 ? { codigo, itens: nomes } : { codigo };
   });
 
-  return { modelo, itens, valor, pendencias, avisoSemNotaEntrada: exigirNota ? [] : semNota };
+  return { modelo, itens, valor, pendencias, avisoSemNotaEntrada: exigirNota ? [] : semNota, avulsosPendentes };
 }

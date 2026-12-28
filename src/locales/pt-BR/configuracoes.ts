@@ -680,6 +680,47 @@ const configuracoes = {
         avisoNotaEntrada: "Sem nota fiscal de entrada informada: {{itens}}. Confirme com seu contador se esses itens podem sair com nota.",
         emitirEmBreve: "Emissão de nota de produtos em breve",
         erroCarregar: "Não foi possível carregar os dados da nota de produtos.",
+        informarDadosFiscais: "Informar dados fiscais",
+        dadosFiscais: {
+          titulo: "Dados fiscais da peça",
+          descricao: "{{item}}. Escolha a peça do cadastro (os dados fiscais vêm dela) ou preencha só nesta linha da OS.",
+          modoVincular: "Escolher peça do cadastro",
+          modoLinha: "Preencher nesta linha",
+          buscar: "Buscar peça pelo nome",
+          buscarPlaceholder: "Ex.: Tela iPhone 11",
+          digiteParaBuscar: "Digite ao menos 2 letras.",
+          buscando: "Buscando...",
+          nenhumaPeca: "Nenhuma peça encontrada.",
+          erroBusca: "Não foi possível buscar as peças.",
+          semDadosFiscais: "sem NCM no cadastro",
+          ncm: "NCM",
+          unidade: "Unidade",
+          notaEntrada: "Tem nota fiscal de entrada?",
+          notaNaoInformado: "Não informado",
+          notaSim: "Tem",
+          notaNao: "Não tem",
+          cancelar: "Cancelar",
+          salvar: "Salvar",
+          salvando: "Salvando...",
+          salvo: "Dados fiscais salvos.",
+          erroCampo: {
+            ncm: "O NCM tem 8 números (ex.: 8517.13.00).",
+            unidade: "Use de 1 a 6 letras ou números (ex.: UN).",
+          },
+          erros: {
+            nao_autenticado: "Sua sessão expirou. Entre de novo.",
+            os_nao_encontrada: "Só o dono da loja pode alterar esta OS.",
+            nota_existente: "Esta OS já tem nota de produtos emitida ou em processamento.",
+            item_nao_encontrado: "Este item não está mais na OS. Feche e abra a OS de novo.",
+            item_nao_avulso: "Este item é do cadastro: altere os dados fiscais no cadastro da peça ou do produto.",
+            dados_invalidos: "Dados inválidos. Confira os campos.",
+            peca_invalida: "Escolha uma peça do cadastro desta loja.",
+            ncm_invalido: "O NCM tem 8 números (ex.: 8517.13.00).",
+            unidade_invalida: "Use de 1 a 6 letras ou números na unidade (ex.: UN).",
+            perfil_invalido: "Escolha um perfil tributário validado.",
+            desconhecido: "Não foi possível salvar agora. Tente de novo em instantes.",
+          },
+        },
         pendencias: {
           sem_itens: {
             motivo: "Esta OS não tem peças nem produtos para a nota.",
@@ -687,7 +728,7 @@ const configuracoes = {
           },
           peca_separada_sem_dados: {
             motivo: "Peça separada do serviço ainda sem dados fiscais (NCM, unidade e perfil tributário).",
-            acao: "Em breve você poderá informar esses dados aqui. Por enquanto essa peça não pode sair na nota.",
+            acao: "Toque em \"Informar dados fiscais\" no item: escolha a peça do cadastro ou preencha NCM, unidade e perfil na própria linha.",
           },
           item_sem_cadastro: {
             motivo: "Item que não está mais no cadastro.",
@@ -695,19 +736,19 @@ const configuracoes = {
           },
           item_sem_ncm: {
             motivo: "Item sem NCM (o código fiscal do produto).",
-            acao: "Abra o produto ou a peça no cadastro e preencha o NCM em Dados fiscais. Seu contador informa o código.",
+            acao: "Abra o produto ou a peça no cadastro e preencha o NCM em Dados fiscais (na peça separada, use \"Informar dados fiscais\"). Seu contador informa o código.",
           },
           item_sem_unidade: {
             motivo: "Item sem unidade (ex.: UN).",
-            acao: "Abra o produto ou a peça no cadastro e preencha a unidade em Dados fiscais.",
+            acao: "Abra o produto ou a peça no cadastro e preencha a unidade em Dados fiscais (na peça separada, use \"Informar dados fiscais\").",
           },
           item_sem_perfil: {
             motivo: "Item sem perfil tributário validado (CFOP e CSOSN/CST).",
-            acao: "Abra o produto ou a peça no cadastro e escolha um perfil tributário em Dados fiscais.",
+            acao: "Abra o produto ou a peça no cadastro e escolha um perfil tributário em Dados fiscais (na peça separada, use \"Informar dados fiscais\").",
           },
           item_sem_nota_entrada: {
             motivo: "Item sem nota fiscal de entrada (sua loja exige nota de entrada para vender com nota).",
-            acao: "Importe o XML da nota de compra desse item.",
+            acao: "Importe o XML da nota de compra desse item ou marque \"Tem nota fiscal de entrada\" no cadastro dele.",
           },
           loja_sem_regime: {
             motivo: "Regime tributário da loja não configurado.",
@@ -715,7 +756,7 @@ const configuracoes = {
           },
           loja_sem_ie: {
             motivo: "Loja sem inscrição estadual.",
-            acao: "Preencha a inscrição estadual no perfil da loja (Configurações). Seu contador informa o número.",
+            acao: "Preencha a Inscrição Estadual em Configurações, aba Perfil. Seu contador informa o número.",
           },
           loja_sem_serie: {
             motivo: "Série da nota não configurada.",
@@ -723,7 +764,7 @@ const configuracoes = {
           },
           loja_sem_csc: {
             motivo: "Loja sem CSC (código de segurança da NFC-e).",
-            acao: "O CSC é gerado no site da Secretaria da Fazenda do seu estado. O cadastro dele no MecApp chega em breve.",
+            acao: "Gere o CSC no site da Secretaria da Fazenda do seu estado e cadastre na tela Fiscal, em \"CSC da NFC-e\".",
           },
           cliente_cnpj_sem_endereco: {
             motivo: "Cliente com CNPJ sem endereço completo (a NF-e exige).",

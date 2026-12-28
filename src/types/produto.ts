@@ -27,6 +27,8 @@ export interface Produto {
   cest?: string | null;
   unidade?: string | null;
   perfil_tributario_id?: string | null;
+  /** Tem nota fiscal de entrada (5A/5B). Nulo/ausente = não informado. */
+  tem_nota_entrada?: boolean | null;
   /** Estoque mínimo do item (fase 3). Nulo/ausente = limite da loja; 0 = não avisar. */
   estoque_minimo?: number | null;
 }
@@ -54,6 +56,8 @@ export interface Peca {
   cest?: string | null;
   unidade?: string | null;
   perfil_tributario_id?: string | null;
+  /** Tem nota fiscal de entrada (5A/5B). Nulo/ausente = não informado. */
+  tem_nota_entrada?: boolean | null;
   /** Estoque mínimo do item (fase 3). Nulo/ausente = limite da loja; 0 = não avisar. */
   estoque_minimo?: number | null;
 }

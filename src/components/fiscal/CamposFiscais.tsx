@@ -13,23 +13,33 @@ import {
 } from "@/lib/fiscal/dadosFiscais";
 import { AvisoCampoFiscal, SecaoDadosFiscais } from "./SecaoDadosFiscais";
 import { SeletorPerfilTributario } from "./SeletorPerfilTributario";
+import type { NotaEntradaTriestado } from "@/lib/fiscal/itemAvulsoFiscal";
 
 const algumPreenchido = (valores: object) => Object.values(valores).some((v) => String(v).trim() !== "");
 
-/** Produtos, peças e dispositivos: NCM, CEST, unidade e perfil tributário. */
+/**
+ * Produtos, peças e dispositivos: NCM, CEST, unidade e perfil tributário.
+ * notaEntrada/onNotaEntrada (5B): só produtos e peças ("tem nota fiscal de
+ * entrada", 3 estados); dispositivos não passam e o campo não aparece.
+ */
 export function CamposFiscaisItem({
   valores,
   onChange,
   tiposPerfil,
+  notaEntrada,
+  onNotaEntrada,
 }: {
   valores: ValoresItem;
   onChange: (valores: ValoresItem) => void;
   tiposPerfil: TipoItemFiscal[];
+  notaEntrada?: NotaEntradaTriestado;
+  onNotaEntrada?: (v: NotaEntradaTriestado) => void;
 }) {
   const avisos = avisosFiscaisItem(valores);
   const alterar = (parcial: Partial<ValoresItem>) => onChange({ ...valores, ...parcial });
+  const notaInformada = notaEntrada !== undefined && notaEntrada !== "nao_informado";
   return (
-    <SecaoDadosFiscais preenchido={algumPreenchido(valores)}>
+    <SecaoDadosFiscais preenchido={algumPreenchido(valores) || notaInformada}>
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="fiscal-ncm">NCM</Label>
@@ -52,6 +62,20 @@ export function CamposFiscaisItem({
       </div>
       <SeletorPerfilTributario id="fiscal-perfil" tipos={tiposPerfil} valor={valores.perfil_tributario_id}
         onChange={(perfil_tributario_id) => alterar({ perfil_tributario_id })} />
+      {notaEntrada !== undefined && onNotaEntrada && (
+        <div className="space-y-1.5">
+          <Label htmlFor="fiscal-nota-entrada">Tem nota fiscal de entrada?</Label>
+          <Select value={notaEntrada} onValueChange={(v) => onNotaEntrada(v as NotaEntradaTriestado)}>
+            <SelectTrigger id="fiscal-nota-entrada" className="sm:max-w-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="nao_informado">Não informado</SelectItem>
+              <SelectItem value="sim">Tem nota de entrada</SelectItem>
+              <SelectItem value="nao">Não tem nota de entrada</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">A nota de compra deste item (confirme com seu contador).</p>
+        </div>
+      )}
     </SecaoDadosFiscais>
   );
 }
