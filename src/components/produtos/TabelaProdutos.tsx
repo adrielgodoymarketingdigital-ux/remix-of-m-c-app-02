@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CategoriaProduto } from '@/types/categoria-produto';
 import {
   TableBody,
@@ -22,7 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Pencil, Trash2, Package, Wrench, ImageOff, ImagePlus, Truck, Calendar, Lock, Tag, Tags, X, PackagePlus, ArrowRightLeft, DollarSign, Eye, EyeOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Pencil, Trash2, Package, Wrench, ImageOff, ImagePlus, Truck, Calendar, Lock, Tag, Tags, X, PackagePlus, ArrowRightLeft, DollarSign, Eye, EyeOff, History, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ItemEstoque } from '@/types/produto';
 import { formatCurrency, formatDate } from '@/lib/formatters';
 import { LIMITE_PADRAO_LISTA_PRODUTOS, situacaoEstoque } from '@/lib/estoque/situacaoEstoque';
@@ -49,6 +50,8 @@ interface TabelaProdutosProps {
   onAlterarPrecoEmMassa?: (itens: { id: string; tipo: 'produto' | 'peca' }[], novoPreco: number, novoPrecoAtacado: number | null) => Promise<boolean>;
   onAdicionarFotoEmMassa?: (itens: { id: string; tipo: 'produto' | 'peca' }[], urlFoto: string) => Promise<{ atualizados: number; pulados: number }>;
   onReporEstoque?: (item: ItemEstoque) => void;
+  /** Abre o histórico de vendas do item. Sem a prop, o botão não aparece. */
+  onVerVendas?: (item: ItemEstoque) => void;
   onAtualizado?: () => void;
   colunasVisiveis?: Set<string>;
   /** Nome da loja, opcional na etiqueta de produto. */
@@ -80,7 +83,8 @@ const FotoProduto = ({ fotos, tamanho = 'sm' }: { fotos?: string[]; tamanho?: 's
   );
 };
 
-export const TabelaProdutos = ({ items, todosItems, categorias, onEdit, onDelete, onDeleteBulk, onCategorizarEmMassa, onAlterarTipoEmMassa, onAlterarPrecoEmMassa, onAdicionarFotoEmMassa, onReporEstoque, onAtualizado, colunasVisiveis, nomeLoja, onGerenciarPadroesEtiqueta }: TabelaProdutosProps) => {
+export const TabelaProdutos = ({ items, todosItems, categorias, onEdit, onDelete, onDeleteBulk, onCategorizarEmMassa, onAlterarTipoEmMassa, onAlterarPrecoEmMassa, onAdicionarFotoEmMassa, onReporEstoque, onVerVendas, onAtualizado, colunasVisiveis, nomeLoja, onGerenciarPadroesEtiqueta }: TabelaProdutosProps) => {
+  const { t } = useTranslation('comum');
   const [itemParaExcluir, setItemParaExcluir] = useState<ItemEstoque | null>(null);
   const [atualizandoCatalogo, setAtualizandoCatalogo] = useState<Set<string>>(new Set());
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -578,6 +582,18 @@ export const TabelaProdutos = ({ items, todosItems, categorias, onEdit, onDelete
                         <TooltipContent>Exibir no catálogo</TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
+                    {onVerVendas && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onVerVendas(item)}
+                        className="h-9"
+                        title={t('historicoVendas.verVendas')}
+                        aria-label={t('historicoVendas.verVendas')}
+                      >
+                        <History className="w-4 h-4" />
+                      </Button>
+                    )}
                     {onReporEstoque && (
                       <Button
                         variant="ghost"
@@ -898,6 +914,18 @@ export const TabelaProdutos = ({ items, todosItems, categorias, onEdit, onDelete
                           <TooltipContent>Exibir no catálogo</TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
+                      {onVerVendas && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+                          onClick={() => onVerVendas(item)}
+                          title={t('historicoVendas.verVendas')}
+                          aria-label={t('historicoVendas.verVendas')}
+                        >
+                          <History className="w-4 h-4" />
+                        </Button>
+                      )}
                       {onReporEstoque && (
                         <Button
                           variant="ghost"

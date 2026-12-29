@@ -27,6 +27,7 @@ import { exportarProdutosPDF, exportarMenosEstoquePDF, exportarMaisVendidosPDF }
 import { useConfiguracaoLoja } from '@/hooks/useConfiguracaoLoja';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
+import { DialogHistoricoVendas } from '@/components/produtos/DialogHistoricoVendas';
 import { DialogReporEstoque } from '@/components/produtos/DialogReporEstoque';
 import { DialogExportarPorCategoria } from '@/components/produtos/DialogExportarPorCategoria';
 import { CardInventario } from '@/components/produtos/CardInventario';
@@ -40,7 +41,7 @@ import { useConfiguracaoEstoque } from '@/hooks/useConfiguracaoEstoque';
 const Produtos = () => {
   const { items, loading, carregarTodos, criar, atualizar, excluir, excluirEmMassa, categorizarEmMassa, alterarTipoEmMassa, alterarPrecoEmMassa, adicionarFotoEmMassa, importarEmLote, criarProdutoComVariacoes, criarPecaComVariacoes, reporEstoque, renomearVariacao, adicionarVariacaoAoGrupo, removerDoGrupo } = useProdutos();
   const { categorias, categoriasArvore, carregarCategorias, criarCategoria, atualizarCategoria, excluirCategoria } = useCategoriasProdutos();
-  const { isFuncionario, permissoes } = useFuncionarioPermissoes();
+  const { isFuncionario, permissoes, temAcessoModulo } = useFuncionarioPermissoes();
   const { obterContagemProdutosMes, assinatura, carregando: assinaturaCarregando, planoVencido, planoAnterior } = useAssinatura();
   const { config: configLoja } = useConfiguracaoLoja();
   const { limiteBaixo } = useConfiguracaoEstoque();
@@ -64,6 +65,7 @@ const Produtos = () => {
   const [contadorProdutos, setContadorProdutos] = useState({ usados: 0, limite: -1, ilimitado: true });
   const [itemParaEditar, setItemParaEditar] = useState<ItemEstoque | null>(null);
   const [itemParaRepor, setItemParaRepor] = useState<ItemEstoque | null>(null);
+  const [itemHistorico, setItemHistorico] = useState<ItemEstoque | null>(null);
   type OrdemFiltro = 'padrao' | 'menos_estoque' | 'mais_vendido';
   const [ordemFiltro, setOrdemFiltro] = useState<OrdemFiltro>('padrao');
   const [contagemVendas, setContagemVendas] = useState<Record<string, number>>({});
@@ -540,6 +542,7 @@ const Produtos = () => {
                   onAlterarPrecoEmMassa={alterarPrecoEmMassa}
                   onAdicionarFotoEmMassa={adicionarFotoEmMassa}
                   onReporEstoque={(item) => setItemParaRepor(item)}
+                  onVerVendas={temAcessoModulo('vendas') ? setItemHistorico : undefined}
                   onAtualizado={carregarTodos}
                   nomeLoja={configLoja?.nome_loja}
                   onGerenciarPadroesEtiqueta={() => abrirConfiguracoes('etiquetas')}
@@ -611,6 +614,8 @@ const Produtos = () => {
         onResetarColunas={resetarColunas}
         abaInicial={abaConfiguracoes}
       />
+
+      <DialogHistoricoVendas item={itemHistorico} onFechar={() => setItemHistorico(null)} />
 
       {/* Dialog de Reposição de Estoque */}
       <DialogReporEstoque

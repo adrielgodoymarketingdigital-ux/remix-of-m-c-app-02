@@ -300,6 +300,33 @@ const comum = {
       termo_nao_atualizado: "O recibo foi salvo, mas não foi possível vinculá-lo à compra. O recibo anterior continua valendo.",
     },
   },
+  // DialogHistoricoVendas (lista de Produtos e "Mais vendidos" do Dashboard).
+  historicoVendas: {
+    verVendas: "Ver vendas",
+    titulo: "Histórico de vendas — {{nome}}",
+    descricao: "Pela data da venda, no horário de Brasília. Vendas canceladas não entram.",
+    unidades: "Unidades vendidas",
+    valorTotal: "Valor total vendido",
+    lucro: "Lucro",
+    primeira: "Primeira venda",
+    ultima: "Última venda",
+    semCusto_zero: "{{count}} vendas sem custo registrado ficaram fora do lucro.",
+    semCusto_one: "{{count}} venda sem custo registrado ficou fora do lucro.",
+    semCusto_other: "{{count}} vendas sem custo registrado ficaram fora do lucro.",
+    semPermissao: "Sem permissão para ver este valor",
+    lista: "Vendas do item",
+    vazio: "Nenhuma venda deste item ainda.",
+    semCliente: "Sem cliente",
+    clienteIndisponivel: "Cliente não disponível",
+    un: "{{quantidade}} un.",
+    os: "OS {{numero}}",
+    carregarMais: "Carregar mais ({{restantes}} restantes)",
+    usadoEmOS: "Usado em OS: {{quantidade}} un.",
+    usadoEmOSAjuda: "Estes itens não entram nos totais acima, porque o valor já faz parte da ordem de serviço.",
+    listaOS: "Usos em ordens de serviço",
+    erro: "Não foi possível carregar o histórico de vendas.",
+    tentarDeNovo: "Tentar de novo",
+  },
 } as const;
 
 export default comum;
