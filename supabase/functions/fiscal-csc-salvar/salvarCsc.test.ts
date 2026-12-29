@@ -16,16 +16,18 @@ import {
   provedorFake,
   segredoCifrado,
 } from "../_shared/testes/fiscalFake.ts";
+import { CSC_FALSO, spedyFalsa } from "../_shared/testes/produtosFake.ts";
+import { criarSpedyProdutos } from "../_shared/fiscal/spedyProdutos.ts";
 import { criarHandler, type Dependencias, MSG_CSC, validarCsc } from "./salvarCsc.ts";
 
 const TOKEN_CSC = "TOKEN-CSC-FALSO-0123456789-abcdef";
 const OUTRO_TOKEN = "OUTRO-CSC-FALSO-9876543210-zyxw";
 
-function montar(tabelas: Record<string, Linha[]>, extra: Partial<Dependencias> = {}) {
+function montar(tabelas: Record<string, Linha[]>, extra: Partial<Dependencias> = {}, spedy = spedyFalsa()) {
   const p = provedorFake();
   const { deps, logs } = montarDeps(tabelas, p.provedor);
-  const completo: Dependencias = { ...deps, usuariosLiberados: () => "", agora: () => "2026-12-27T12:00:00Z", ...extra };
-  return { handler: criarHandler(completo), chamadas: p.chamadas, logs };
+  const completo: Dependencias = { ...deps, usuariosLiberados: () => "", produtos: criarSpedyProdutos({ fetch: spedy.fetch }), agora: () => "2026-12-27T12:00:00Z", ...extra };
+  return { handler: criarHandler(completo), chamadas: p.chamadas, logs, spedy };
 }
 
 function espiarConsole() {
@@ -76,9 +78,9 @@ Deno.test("sem token, token inválido e não admin: 401/403, nada gravado", asyn
   assertEquals(tabelas.fiscal_segredos.length, 0);
 });
 
-Deno.test("homologação, sem linha em fiscal_segredos: insere csc_id + token cifrado; resposta só csc_configurado", async () => {
+Deno.test("homologação, sem linha em fiscal_segredos: insere csc_id + token cifrado; resposta sem o token; loja não conectada: nada vai ao emissor", async () => {
   const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
-  const { handler, chamadas, logs } = montar(tabelas);
+  const { handler, chamadas, logs, spedy } = montar(tabelas);
   const espia = espiarConsole();
   let texto: string;
   try {
@@ -88,7 +90,8 @@ Deno.test("homologação, sem linha em fiscal_segredos: insere csc_id + token ci
   } finally {
     espia.restaurar();
   }
-  assertEquals(JSON.parse(texto), { csc_configurado: true });
+  assertEquals(JSON.parse(texto), { csc_configurado: true, emissor: "depois" });
+  assertEquals(spedy.pedidos.length, 0);
   assertEquals(tabelas.fiscal_segredos.length, 1);
   const s = tabelas.fiscal_segredos[0];
   assertEquals([s.config_id, s.csc_id, s.updated_at], [CONFIG_ID, "000001", "2026-12-27T12:00:00Z"]);
@@ -109,7 +112,7 @@ Deno.test("linha existente: troca só o CSC; api_key_cifrada intacta (substituir
   assertEquals(r1.status, 200);
   const r2 = await handler(postJson("token-admin", { csc_id: "3", csc_token: OUTRO_TOKEN }));
   const texto = await r2.text();
-  assertEquals(JSON.parse(texto), { csc_configurado: true });
+  assertEquals(JSON.parse(texto), { csc_configurado: true, emissor: "enviado" });
   assertEquals(tabelas.fiscal_segredos.length, 1);
   const s = tabelas.fiscal_segredos[0];
   assertEquals([s.id, s.api_key_cifrada, s.csc_id], ["seg-1", apiKey, "3"]);
@@ -135,10 +138,11 @@ Deno.test("produção COM liberação (FISCAL_PRODUCAO_USER_IDS): grava, api_key
     fiscal_config: [configMatriz({ ambiente: "producao", spedy_company_id: "titular-prod" })],
     fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: "titular:v1" }],
   };
-  const { handler, chamadas, logs } = montar(tabelas, { usuariosLiberados: () => ` outro , ${ADMIN} ` });
+  const { handler, chamadas, logs, spedy } = montar(tabelas, { usuariosLiberados: () => ` outro , ${ADMIN} ` });
   const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
   const texto = await r.text();
-  assertEquals([r.status, JSON.parse(texto)], [200, { csc_configurado: true }]);
+  assertEquals([r.status, JSON.parse(texto)], [200, { csc_configurado: true, emissor: "depois" }]);
+  assertEquals(spedy.pedidos.length, 0, "produção: não envia ao emissor (5D)");
   assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, "titular:v1");
   assertEquals(await abrir(tabelas.fiscal_segredos[0].csc_token_cifrado), TOKEN_CSC);
   assertEquals(chamadas.length, 0);
@@ -187,7 +191,7 @@ Deno.test("erro do banco ao gravar: 500 genérico, sem o token na resposta nem n
   const { deps, logs } = montarDeps(tabelas, p.provedor);
   const { bancoFake } = await import("../_shared/testes/bancoFake.ts");
   deps.db = bancoFake(tabelas, (t, op) => (t === "fiscal_segredos" && op === "insert" ? "falha simulada" : null));
-  const handler = criarHandler({ ...deps, usuariosLiberados: () => "" });
+  const handler = criarHandler({ ...deps, usuariosLiberados: () => "", produtos: criarSpedyProdutos({ fetch: spedyFalsa().fetch }) });
   const espia = espiarConsole();
   let texto: string;
   try {
@@ -199,4 +203,64 @@ Deno.test("erro do banco ao gravar: 500 genérico, sem o token na resposta nem n
   }
   assertEquals(JSON.parse(texto).error, MSG.interno);
   semVazamento([texto, ...logs, ...espia.linhas], tabelas);
+});
+
+// ---------------------------------------------------------------------------
+// 5C: envio do CSC às configurações da empresa no sandbox
+// ---------------------------------------------------------------------------
+
+const conectada = async (): Promise<Record<string, Linha[]>> => ({
+  fiscal_config: [configMatriz({ spedy_company_id: "emp-1", serie_nfce: "3" })],
+  fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: await segredoCifrado() }],
+});
+const corpoCsc = { csc_id: "000001", csc_token: CSC_FALSO };
+
+Deno.test("5C envia só o bloco consumerInvoice, em homologação, mantendo o resto do bloco; marca csc_enviado_em", async () => {
+  const tabelas = await conectada();
+  const spedy = spedyFalsa({ settings: { consumerInvoice: { environmentType: "simulation", nextNumber: 7, allowOfflineContingency: true } } });
+  const { handler, logs } = montar(tabelas, {}, spedy);
+  const texto = await (await handler(postJson("token-admin", corpoCsc))).text();
+  assertEquals(JSON.parse(texto), { csc_configurado: true, emissor: "enviado" });
+  assertEquals(spedy.pedidos.map((p) => `${p.metodo} ${p.caminho}`), ["GET /companies/emp-1/settings", "PUT /companies/emp-1/settings"]);
+  assertEquals(spedy.pedidos[1].corpo, {
+    consumerInvoice: { environmentType: "development", series: "3", nextNumber: 7, allowOfflineContingency: true, tokenId: "000001", csc: CSC_FALSO },
+  });
+  assertEquals(tabelas.fiscal_segredos[0].csc_enviado_em, "2026-12-27T12:00:00Z");
+  semVazamento([texto, ...logs], tabelas, [CSC_FALSO]);
+});
+
+Deno.test("5C falha do emissor (inclusive repetindo o CSC no erro): CSC salvo, 'pendente', nada vaza", async () => {
+  const eco = () => new Response(JSON.stringify({ errors: [{ message: `csc inválido: ${CSC_FALSO}` }] }), { status: 400 });
+  const falhas: ((m: string) => Response | null)[] = [
+    (m) => (m === "PUT" ? eco() : null),
+    () => eco(),
+    () => new Response(CSC_FALSO, { status: 500 }),
+    () => { throw new TypeError(`rede ${CSC_FALSO}`); },
+  ];
+  for (const f of falhas) {
+    const tabelas = await conectada();
+    const { handler, logs } = montar(tabelas, {}, spedyFalsa({ falhar: (p) => f(p.metodo) }));
+    const espia = espiarConsole();
+    let texto: string;
+    try {
+      const r = await handler(postJson("token-admin", corpoCsc));
+      assertEquals(r.status, 200);
+      texto = await r.text();
+    } finally {
+      espia.restaurar();
+    }
+    assertEquals(JSON.parse(texto), { csc_configurado: true, emissor: "pendente" });
+    assertEquals(tabelas.fiscal_segredos[0].csc_enviado_em, null);
+    assertEquals(await abrir(tabelas.fiscal_segredos[0].csc_token_cifrado), CSC_FALSO);
+    semVazamento([texto, ...logs, ...espia.linhas], tabelas, [CSC_FALSO]);
+  }
+});
+
+Deno.test("5C empresa em PRODUÇÃO no emissor: não altera nada lá; 'pendente'", async () => {
+  const tabelas = await conectada();
+  const spedy = spedyFalsa({ settings: { consumerInvoice: { environmentType: "production", series: "1", nextNumber: 50 } } });
+  const { handler } = montar(tabelas, {}, spedy);
+  assertEquals(await (await handler(postJson("token-admin", corpoCsc))).json(), { csc_configurado: true, emissor: "pendente" });
+  assertEquals(spedy.pedidos.map((p) => p.metodo), ["GET"]);
+  assertEquals(tabelas.fiscal_segredos[0].csc_enviado_em, null);
 });

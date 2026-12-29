@@ -3,10 +3,15 @@
 //
 // Recebe JSON { csc_id, csc_token } e grava em fiscal_segredos da MATRIZ de quem
 // chama: csc_id em texto e o token cifrado (cifra.ts, AES-256-GCM, contexto = id
-// da fiscal_config). NÃO chama o emissor (Spedy).
+// da fiscal_config).
+//
+// 5C: em HOMOLOGAÇÃO, com a loja conectada, envia o CSC às configurações da empresa no
+// emissor (cscEmissor.ts, só sandbox) logo depois de gravar. O envio falhar não desfaz
+// o que foi salvo: a resposta diz "pendente" e a emissão da NFC-e envia de novo.
+// Produção: só grava (o envio é a etapa 5D).
 //
 // O token NUNCA volta ao navegador, NUNCA vai para log, evento, mensagem de erro
-// nem corpo de resposta. A resposta de sucesso é só { csc_configurado: true }.
+// nem corpo de resposta. A resposta de sucesso é só { csc_configurado: true, emissor }.
 //
 // Acesso: autenticarDonoLiberado (user_id do token; admin do MecApp, ou dono
 // com o fiscal liberado — Parte D), só a matriz. Homologação: grava. Produção:
@@ -23,11 +28,16 @@ import {
   RespostaPronta,
 } from "../_shared/fiscal/acesso.ts";
 import { cifrar, ErroCifra } from "../_shared/fiscal/cifra.ts";
+import { enviarCscAoEmissor } from "../_shared/fiscal/cscEmissor.ts";
+import type { ProvedorProdutos } from "../_shared/fiscal/produtos.ts";
+import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
 import { usuarioLiberadoProducao } from "../_shared/fiscal/nfseAcesso.ts";
 
 export type Dependencias = DependenciasFiscais & {
   /** Secret FISCAL_PRODUCAO_USER_IDS (user_ids separados por vírgula); "" se ausente. Nunca logar. */
   usuariosLiberados: () => string;
+  /** Emissor de NFC-e (só sandbox). */
+  produtos: ProvedorProdutos;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
 };
@@ -110,6 +120,18 @@ export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
   const agora = deps.agora ?? (() => new Date().toISOString());
 
+  /** Nunca lança: o CSC já está salvo. "depois" = loja não conectada ou em produção (nada a enviar agora). */
+  const enviar = async (config: Linha, segredo: Linha): Promise<"enviado" | "pendente" | "depois"> => {
+    if (config.ambiente !== "homologacao" || !config.spedy_company_id) return "depois";
+    try {
+      if ((await enviarCscAoEmissor(deps, config, segredo)) === "configurada") return "enviado";
+      log("CSC não enviado: empresa em produção no emissor", { configId: config.id });
+    } catch (err) {
+      log("CSC não enviado ao emissor", { configId: config.id, motivo: err instanceof ErroProvedor ? err.motivo : "interno" });
+    }
+    return "pendente";
+  };
+
   return comTratamento("fiscal-csc-salvar", deps, async (req) => {
     const acesso = await autenticarDonoLiberado(req, deps);
     const config = await lerMatrizParaCsc(deps, acesso);
@@ -135,7 +157,8 @@ export function criarHandler(deps: Dependencias) {
     }
 
     // Só csc_id, csc_token_cifrado e updated_at: api_key_cifrada nunca é tocada.
-    const campos = { csc_id: v.cscId, csc_token_cifrado: cifrado, updated_at: agora() };
+    // csc_enviado_em NULL: este CSC ainda não foi ao emissor.
+    const campos = { csc_id: v.cscId, csc_token_cifrado: cifrado, csc_enviado_em: null, updated_at: agora() };
     const existente = await deps.db.from("fiscal_segredos").select("id").eq("config_id", configId).maybeSingle();
     if (existente.error) throw new Error("fiscal_segredos: leitura falhou");
     if (existente.data) {
@@ -152,6 +175,6 @@ export function criarHandler(deps: Dependencias) {
     }
 
     log("CSC salvo", { configId, ambiente: config.ambiente });
-    return json({ csc_configurado: true });
+    return json({ csc_configurado: true, emissor: await enviar(config, { csc_id: v.cscId, csc_token_cifrado: cifrado }) });
   });
 }

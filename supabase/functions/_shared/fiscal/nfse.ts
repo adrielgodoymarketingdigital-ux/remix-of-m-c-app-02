@@ -218,7 +218,12 @@ export async function integrationIdNfse(osId: string, tentativa: number): Promis
   if (!osId) throw new Error("integrationIdNfse: osId vazio");
   if (!Number.isInteger(tentativa) || tentativa < 1) throw new Error("integrationIdNfse: tentativa inválida");
   if (tentativa === 1) return osId;
-  const dig = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${osId.toLowerCase()}:${tentativa}`));
+  return await uuidDeterministico(`${osId.toLowerCase()}:${tentativa}`);
+}
+
+/** UUID determinístico de um texto (SHA-256, versão 5 e variante RFC 4122): 36 caracteres. */
+export async function uuidDeterministico(texto: string): Promise<string> {
+  const dig = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
   const b = new Uint8Array(dig).slice(0, 16);
   b[6] = (b[6] & 0x0f) | 0x50;
   b[8] = (b[8] & 0x3f) | 0x80;

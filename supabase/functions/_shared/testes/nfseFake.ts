@@ -70,15 +70,17 @@ export function provedorNfseFake(roteiro: {
 const ATIVOS = ["processando", "autorizada"];
 
 /**
- * bancoFake + o índice único parcial uq_notas_fiscais_nfse_os_ativa: insert ou
- * update que deixaria duas NFS-e ativas para a mesma OS volta erro 23505.
+ * bancoFake + os índices únicos parciais de nota ativa por OS: insert ou
+ * update que deixaria duas NFS-e (ou duas notas de produtos) ativas para a mesma OS volta erro 23505.
  */
 export function bancoComIndice(tabelas: Record<string, Linha[]>) {
   const base = bancoFake(tabelas);
+  // Dois índices: NFS-e, e nota de produtos (NFC-e e NF-e juntas, uq_notas_fiscais_produtos_os_ativa, 5C).
+  const grupo = (tipo: unknown) => (tipo === "nfse" ? "servico" : tipo === "nfce" || tipo === "nfe" ? "produtos" : null);
   const conflito = (linha: Linha, ignorar?: unknown) =>
-    linha.tipo === "nfse" && linha.origem === "os" && ATIVOS.includes(String(linha.status)) &&
+    grupo(linha.tipo) !== null && linha.origem === "os" && ATIVOS.includes(String(linha.status)) &&
     (tabelas.notas_fiscais ?? []).some((n) =>
-      n.id !== ignorar && n.origem_id === linha.origem_id && n.tipo === "nfse" && n.origem === "os" && ATIVOS.includes(String(n.status))
+      n.id !== ignorar && n.origem_id === linha.origem_id && grupo(n.tipo) === grupo(linha.tipo) && n.origem === "os" && ATIVOS.includes(String(n.status))
     );
   const erro = { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint" } };
   const falha = () => {
