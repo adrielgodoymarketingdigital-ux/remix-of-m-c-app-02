@@ -14,14 +14,17 @@ export type NotaProdutosOS = NotaNfseOS & {
 // `string` (não literal): mesmo motivo de useNfse.ts (o "->>" estoura os tipos do supabase-js).
 const COLUNAS: string = "id,tipo,ambiente,status,tentativa,numero,motivo_erro,incerto,xml_url,pdf_url,created_at,motivo_cancelamento,cancelada_em,cancelamento_solicitado_em:retorno->>cancelamento_solicitado_em";
 
+/** Notas das vendas na lista de Vendas (useNotasVendas). */
+export const CHAVE_NOTAS_VENDAS = "notas-das-vendas";
+
 /**
- * Nota de PRODUTOS da OS (5C; produção e cancelamento no Fiscal 8): a mais recente (NFC-e
- * ou NF-e), emitir, consultar e cancelar pelas Edge Functions. O navegador manda só o id da OS: modelo,
+ * Nota de PRODUTOS da OS ou, com origem "venda", da venda do PDV (id = grupo_venda) (5C; produção e cancelamento no Fiscal 8): a mais recente (NFC-e
+ * ou NF-e), emitir, consultar e cancelar pelas Edge Functions. O navegador manda só o id da OS ou da venda: modelo,
  * itens, valores e ambiente são decididos no servidor.
  */
-export function useNotaProdutosEmissao(ordemId: string, habilitado: boolean) {
+export function useNotaProdutosEmissao(origemId: string, habilitado: boolean, origem: "os" | "venda" = "os") {
   const queryClient = useQueryClient();
-  const chave = ["nota-produtos-emitida", ordemId];
+  const chave = ["nota-produtos-emitida", origemId];
 
   const nota = useQuery({
     queryKey: chave,
@@ -31,8 +34,8 @@ export function useNotaProdutosEmissao(ordemId: string, habilitado: boolean) {
         .from("notas_fiscais")
         .select(COLUNAS)
         .in("tipo", ["nfce", "nfe"])
-        .eq("origem", "os")
-        .eq("origem_id", ordemId)
+        .eq("origem", origem)
+        .eq("origem_id", origemId)
         .order("tentativa", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -42,7 +45,7 @@ export function useNotaProdutosEmissao(ordemId: string, habilitado: boolean) {
   });
 
   const recarregar = () =>
-    Promise.all([chave, [CHAVE_COPIAS_NOTA]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    Promise.all([chave, [CHAVE_COPIAS_NOTA], [CHAVE_NOTAS_VENDAS]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const emitir = useMutation({
     /** corpo: corpoEmissaoNfse (src/lib/fiscal/nfse.ts). */

@@ -1,20 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Ban, CircleAlert, Clock, Download, FilePen, FileText, FlaskConical, Loader2, RefreshCw, RotateCcw, ShoppingBag } from "lucide-react";
+import { AlertTriangle, Ban, Clock, Download, FilePen, FileText, FlaskConical, Loader2, RefreshCw, RotateCcw, ShoppingBag } from "lucide-react";
 import { CopiaNotaFiscal } from "@/components/fiscal/CopiaNotaFiscal";
 import { COR_STATUS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DialogNotaRealProdutos } from "@/components/fiscal/DialogNotaRealProdutos";
+import { PendenciasNotaProdutos } from "@/components/fiscal/PendenciasNotaProdutos";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { acoesNfse, type AmbienteNfse, dataCancelamentoNfse, podePedirCancelamentoProdutos } from "@/lib/fiscal/nfse";
 import type { NotaProdutosOS } from "@/hooks/useNotaProdutosEmissao";
 import type { ItemNotaProdutosOS, SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
@@ -23,6 +14,8 @@ import { textoAliquota } from "@/lib/fiscal/perfilFiscalLoja";
 import { formatCurrency } from "@/lib/formatters";
 
 export interface PainelNotaProdutosOSProps {
+  /** De onde é a nota; na venda do PDV (Fiscal 9) mudam só os textos. */
+  origem?: "os" | "venda";
   /** null enquanto carrega ou com erro. */
   situacao: SituacaoNotaProdutos | null;
   carregando: boolean;
@@ -76,6 +69,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
   const { t } = useTranslation("configuracoes");
   const s = situacao;
   const nota = p.nota ?? null;
+  const textos = p.origem === "venda" ? "nfse.venda" : "nfse.os.produtos";
   const acoes = acoesNfse(nota);
   const podeEmitir = acoes.emitir || acoes.tentarDeNovo;
   const teste = p.ambiente === "homologacao";
@@ -158,7 +152,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
       {s && (
         <>
           <p className="text-sm text-muted-foreground">
-            {s.modelo === "nfe" ? t("nfse.os.produtos.explicacaoNfe") : t("nfse.os.produtos.explicacaoNfce")}
+            {s.modelo === "nfe" ? t(`${textos}.explicacaoNfe`) : t(`${textos}.explicacaoNfce`)}
           </p>
 
           <div className="flex items-baseline justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
@@ -171,13 +165,18 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("nfse.os.produtos.itens")}</p>
               <ul className="divide-y rounded-lg border text-sm" data-testid="nota-produtos-itens">
                 {s.itens.map((item, i) => (
-                  <li key={item.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                  <li key={`${item.id}-${i}`} className="flex items-start justify-between gap-3 px-3 py-2">
                     <span className="min-w-0 break-words">
                       {item.nome}
                       <span className="block text-xs text-muted-foreground">
                         {t("nfse.os.produtos.quantidade", { n: item.quantidade })}
                         {item.origem === "peca_separada" && ` · ${t("nfse.os.produtos.pecaSeparada")}`}
                       </span>
+                      {!!item.desconto && (
+                        <span className="block text-xs text-muted-foreground" data-testid="nota-produtos-desconto">
+                          {t("nfse.venda.desconto", { valor: formatCurrency(item.desconto) })}
+                        </span>
+                      )}
                       {s.creditos[i] && (
                         <span className="block text-xs text-muted-foreground" data-testid="nota-produtos-credito">
                           {t("nfse.os.produtos.creditoIcms", {
@@ -228,27 +227,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
             {s.pendencias.length === 0
               ? <p className="text-sm text-muted-foreground" data-testid="nota-produtos-nada-falta">{t("nfse.os.produtos.nadaFalta")}</p>
               : (
-                <ul className="space-y-2" data-testid="nota-produtos-pendencias">
-                  {s.pendencias.map((p) => (
-                    <li
-                      key={p.codigo}
-                      className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
-                      data-codigo={p.codigo}
-                    >
-                      <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 break-words">
-                        <span className="block font-medium">{t(`nfse.os.produtos.pendencias.${p.codigo}.motivo`)}</span>
-                        {p.itens && p.itens.length > 0 && !p.faltas && <span className="block">{p.itens.join(", ")}</span>}
-                        {p.faltas && p.itens?.map((nome, i) => (
-                          <span key={nome} className="block" data-testid="nota-produtos-perfil-falta">
-                            {nome}{p.faltas![i].length > 0 && `: ${p.faltas![i].map((f) => t(`perfisFiscais.faltas.${f}`)).join(", ")}`}
-                          </span>
-                        ))}
-                        <span className="block">{t(`nfse.os.produtos.pendencias.${p.codigo}.acao`, { modelo: modeloNome })}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <PendenciasNotaProdutos situacao={s} origem={p.origem} />
               )}
           </div>}
 
@@ -315,42 +294,19 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
       )}
 
       {real && (
-        <AlertDialog open={p.confirmando === true} onOpenChange={p.onConfirmando}>
-          <AlertDialogContent className="max-h-[90dvh] overflow-y-auto border-2 border-red-500" data-testid="nota-produtos-dialog-real">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="flex items-center gap-2 text-red-700 dark:text-red-400">
-                <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                {t("nfse.os.produtos.real.titulo", { modelo: modeloNome })}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="font-medium text-red-700 dark:text-red-300">{t("nfse.os.produtos.real.texto")}</AlertDialogDescription>
-            </AlertDialogHeader>
-            {p.carregandoResumo
-              ? <p className="text-sm text-muted-foreground">{t("nfse.os.resumoCarregando")}</p>
-              : (
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm" data-testid="nota-produtos-resumo-real">
-                  <dt className="text-muted-foreground">{t("nfse.os.resumoOs")}</dt>
-                  <dd className="font-medium">{p.resumoReal?.numeroOs || "—"}</dd>
-                  <dt className="text-muted-foreground">{t("nfse.os.resumoCliente")}</dt>
-                  <dd className="min-w-0 break-words font-medium">{p.resumoReal?.cliente || t("nfse.os.resumoSemCliente")}</dd>
-                  <dt className="text-muted-foreground">{t("nfse.os.resumoDocumento")}</dt>
-                  <dd className="font-medium">{p.resumoReal?.documentoMascarado || t("nfse.os.resumoSemDocumento")}</dd>
-                  <dt className="text-muted-foreground">{t("nfse.os.produtos.real.valor")}</dt>
-                  <dd className="font-semibold">{s ? formatCurrency(s.valor) : "—"}</dd>
-                </dl>
-              )}
-            <label className="flex items-start gap-2 rounded-lg border border-red-300 p-3 text-sm font-medium">
-              <Checkbox checked={p.entendeNotaReal === true} onCheckedChange={(v) => p.onEntendeNotaReal?.(v === true)} data-testid="nota-produtos-checkbox-real" />
-              <span>{t("nfse.os.checkboxReal")}</span>
-            </label>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t("nfse.os.cancelar")}</AlertDialogCancel>
-              <AlertDialogAction className="bg-red-600 text-white hover:bg-red-700" disabled={bloqueado || p.entendeNotaReal !== true}
-                onClick={p.onEmitir} data-testid="nota-produtos-confirmar-real">
-                {t("nfse.os.confirmarReal")}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <DialogNotaRealProdutos
+          aberto={p.confirmando === true}
+          onAberto={(aberto) => p.onConfirmando?.(aberto)}
+          origem={p.origem}
+          modelo={modeloNome}
+          valor={s?.valor ?? null}
+          resumo={p.resumoReal ?? null}
+          carregandoResumo={p.carregandoResumo}
+          entende={p.entendeNotaReal === true}
+          onEntende={(v) => p.onEntendeNotaReal?.(v)}
+          bloqueado={bloqueado}
+          onConfirmar={() => p.onEmitir?.()}
+        />
       )}
     </div>
   );

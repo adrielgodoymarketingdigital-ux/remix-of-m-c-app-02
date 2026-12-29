@@ -667,6 +667,123 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     avisoSemSerieNumero: "La empresa en el emisor aún no tiene serie y número. Configúrelos antes de la primera emisión.",
     municipioTitulo: "Municipio (informativo)",
     loginPrefeitura: "exige inicio de sesión de la alcaldía",
+    venda: {
+      explicacaoNfce: "Factura de la venta para el consumidor (cliente con CPF o sin documento).",
+      explicacaoNfe: "Factura de la venta para empresa (cliente con CNPJ).",
+      resumoVenda: "Venta",
+      consumidorFinal: "Consumidor Final",
+      desconto: "Descuento: {{valor}}",
+      pendencias: {
+        sem_itens: {
+          motivo: "Esta venta no tiene productos ni piezas para la factura.",
+          acao: "La factura sale solo con productos y piezas del catálogo.",
+        },
+        item_sem_cadastro: {
+          motivo: "Ítem que ya no está registrado.",
+          acao: "Revise en Productos o Piezas si fue eliminado.",
+        },
+        item_sem_ncm: {
+          motivo: "Ítem sin NCM (el código fiscal del producto).",
+          acao: "Abra el producto o la pieza y complete el NCM en Datos fiscales. Su contador le informa el código.",
+        },
+        item_sem_unidade: {
+          motivo: "Ítem sin unidad (ej.: UN).",
+          acao: "Abra el producto o la pieza y complete la unidad en Datos fiscales.",
+        },
+        item_sem_perfil: {
+          motivo: "Ítem sin perfil fiscal listo.",
+          acao: "Cree el perfil en Fiscal > Perfiles fiscales, con su contador, y elíjalo en el registro del ítem.",
+        },
+        item_sem_nota_entrada: {
+          motivo: "Ítem sin factura de compra (su tienda la exige).",
+          acao: "Importe el XML de la factura de compra o marque que el ítem tiene factura de compra en su registro.",
+        },
+        ncm_invalido: {
+          motivo: "NCM fuera de formato (son 8 números).",
+          acao: "Corrija el NCM del ítem en Datos fiscales.",
+        },
+        unidade_invalida: {
+          motivo: "Unidad fuera de formato.",
+          acao: "Use de 1 a 6 letras o números en la unidad del ítem (ej.: UN).",
+        },
+        perfil_incompleto: {
+          motivo: "Falta completar el perfil fiscal del ítem:",
+          acao: "Abra Fiscal > Perfiles fiscales, edite el perfil con su contador y marque la confirmación.",
+        },
+        perfil_incompativel: {
+          motivo: "El perfil fiscal del ítem no sirve para esta tienda.",
+          acao: "Elija en el registro del ítem un perfil del régimen y del estado de la tienda.",
+        },
+        cfop_destino: {
+          motivo: "El CFOP del perfil no coincide con el destino de la venta.",
+          acao: "La venta en el mismo estado usa CFOP que empieza con 5; para empresa de otro estado, con 6. Cambie el perfil del ítem.",
+        },
+        st_sem_valores: {
+          motivo: "El perfil del ítem exige valores de ICMS-ST, que el PDV todavía no pide.",
+          acao: "Por ahora ese ítem no sale con factura desde la venta. Hable con su contador.",
+        },
+        st_divergente: {
+          motivo: "El valor del ICMS-ST no coincide.",
+          acao: "Hable con su contador.",
+        },
+        item_sem_valor: {
+          motivo: "Ítem sin valor después del descuento.",
+          acao: "Un ítem de valor cero no entra en la factura.",
+        },
+        loja_sem_regime: {
+          motivo: "Régimen tributario de la tienda sin configurar.",
+          acao: "Complete el régimen tributario en la pantalla Fiscal.",
+        },
+        loja_regime_nao_suportado: {
+          motivo: "Por ahora la factura de productos sale solo para tiendas del Simples Nacional o MEI.",
+          acao: "Revise el régimen tributario en la pantalla Fiscal.",
+        },
+        loja_sem_uf: {
+          motivo: "Estado de la tienda sin completar.",
+          acao: "Complete el estado en la dirección de la tienda en Configuración, pestaña Perfil.",
+        },
+        loja_sem_ie: {
+          motivo: "Tienda sin Inscripción Estadual.",
+          acao: "Complete la Inscripción Estadual en Configuración, pestaña Perfil.",
+        },
+        loja_sem_serie: {
+          motivo: "Serie de la factura sin configurar.",
+          acao: "Complete la serie de la {{modelo}} en la pantalla Fiscal.",
+        },
+        loja_sem_csc: {
+          motivo: "Tienda sin CSC (código de seguridad de la NFC-e).",
+          acao: "Genere el CSC en el sitio de la Secretaría de Hacienda de su estado y regístrelo en la pantalla Fiscal.",
+        },
+        cliente_cnpj_sem_endereco: {
+          motivo: "Cliente con CNPJ sin dirección completa (la NF-e la exige).",
+          acao: "Edite el cliente y complete calle, número, barrio, ciudad, estado y CEP.",
+        },
+        pagamento_indefinido: {
+          motivo: "La forma de pago no puede ir en la factura.",
+          acao: "La factura acepta efectivo, Pix, débito y crédito, en una o dos formas.",
+        },
+        venda_cancelada: {
+          motivo: "Esta venta tiene un ítem cancelado.",
+          acao: "Una venta cancelada, total o parcialmente, no sale con factura.",
+        },
+        venda_a_receber: {
+          motivo: "Venta por cobrar o en cuotas de la tienda.",
+          acao: "Por ahora la factura sale solo para ventas pagadas en el momento.",
+        },
+        venda_com_troca: {
+          motivo: "Venta con equipo recibido como parte de pago.",
+          acao: "El canje tiene regla fiscal propia y todavía no sale con factura desde el PDV.",
+        },
+        aparelho: {
+          motivo: "El equipo tiene regla fiscal propia y todavía no sale en esta factura.",
+          acao: "Hable con su contador sobre la factura del equipo.",
+        },
+        cliente_documento_invalido: {
+          motivo: "El CPF o CNPJ del cliente está mal.",
+          acao: "Corrija el documento en el registro del cliente o deje el campo vacío.",
+        },
+      },
+    },
     os: {
       abas: {
         servicos: "Servicios (NFS-e)",

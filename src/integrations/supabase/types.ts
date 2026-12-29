@@ -2298,6 +2298,7 @@ export type Database = {
           nfse_codigo_tributacao_nacional: string | null
           nfse_item_lista_servico: string | null
           nfse_revisado_contador: boolean
+          pdv_ao_fechar: string
           regime_tributario: string | null
           serie_nfce: string | null
           serie_nfe: string | null
@@ -2323,6 +2324,7 @@ export type Database = {
           nfse_codigo_tributacao_nacional?: string | null
           nfse_item_lista_servico?: string | null
           nfse_revisado_contador?: boolean
+          pdv_ao_fechar?: string
           regime_tributario?: string | null
           serie_nfce?: string | null
           serie_nfe?: string | null
@@ -2348,6 +2350,7 @@ export type Database = {
           nfse_codigo_tributacao_nacional?: string | null
           nfse_item_lista_servico?: string | null
           nfse_revisado_contador?: boolean
+          pdv_ao_fechar?: string
           regime_tributario?: string | null
           serie_nfce?: string | null
           serie_nfe?: string | null

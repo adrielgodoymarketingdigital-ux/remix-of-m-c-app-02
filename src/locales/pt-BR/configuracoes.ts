@@ -678,6 +678,123 @@ const configuracoes = {
     avisoSemSerieNumero: "A empresa no emissor ainda não tem série e número. Configure antes da primeira emissão.",
     municipioTitulo: "Município (informativo)",
     loginPrefeitura: "exige login da prefeitura",
+    venda: {
+      explicacaoNfce: "Nota da venda para o consumidor (cliente com CPF ou sem documento).",
+      explicacaoNfe: "Nota da venda para empresa (cliente com CNPJ).",
+      resumoVenda: "Venda",
+      consumidorFinal: "Consumidor Final",
+      desconto: "Desconto: {{valor}}",
+      pendencias: {
+        sem_itens: {
+          motivo: "Esta venda não tem produtos nem peças para a nota.",
+          acao: "A nota sai só com produtos e peças do cadastro.",
+        },
+        item_sem_cadastro: {
+          motivo: "Item que não está mais no cadastro.",
+          acao: "Confira em Produtos ou Peças se ele foi apagado.",
+        },
+        item_sem_ncm: {
+          motivo: "Item sem NCM (o código fiscal do produto).",
+          acao: "Abra o produto ou a peça no cadastro e preencha o NCM em Dados fiscais. Seu contador informa o código.",
+        },
+        item_sem_unidade: {
+          motivo: "Item sem unidade (ex.: UN).",
+          acao: "Abra o produto ou a peça no cadastro e preencha a unidade em Dados fiscais.",
+        },
+        item_sem_perfil: {
+          motivo: "Item sem perfil fiscal pronto.",
+          acao: "Crie o perfil em Fiscal > Perfis fiscais, com seu contador, e escolha esse perfil no cadastro do item.",
+        },
+        item_sem_nota_entrada: {
+          motivo: "Item sem nota fiscal de entrada (sua loja exige).",
+          acao: "Importe o XML da nota de compra ou marque \"Tem nota fiscal de entrada\" no cadastro do item.",
+        },
+        ncm_invalido: {
+          motivo: "NCM fora do formato (são 8 números).",
+          acao: "Corrija o NCM do item em Dados fiscais.",
+        },
+        unidade_invalida: {
+          motivo: "Unidade fora do formato.",
+          acao: "Use de 1 a 6 letras ou números na unidade do item (ex.: UN).",
+        },
+        perfil_incompleto: {
+          motivo: "Falta completar o perfil fiscal do item:",
+          acao: "Abra Fiscal > Perfis fiscais, edite o perfil com seu contador e marque a confirmação.",
+        },
+        perfil_incompativel: {
+          motivo: "O perfil fiscal do item não serve para esta loja.",
+          acao: "Escolha no cadastro do item um perfil do regime e do estado da loja.",
+        },
+        cfop_destino: {
+          motivo: "O CFOP do perfil não combina com o destino da venda.",
+          acao: "Venda no mesmo estado usa CFOP que começa com 5; para empresa de outro estado, com 6. Troque o perfil do item.",
+        },
+        st_sem_valores: {
+          motivo: "O perfil do item exige valores de ICMS-ST, que o PDV ainda não pede.",
+          acao: "Por enquanto esse item não sai com nota pela venda. Fale com seu contador.",
+        },
+        st_divergente: {
+          motivo: "Valor do ICMS-ST não confere.",
+          acao: "Fale com seu contador.",
+        },
+        item_sem_valor: {
+          motivo: "Item sem valor depois do desconto.",
+          acao: "Item de valor zero não entra em nota.",
+        },
+        loja_sem_regime: {
+          motivo: "Regime tributário da loja não configurado.",
+          acao: "Preencha o regime tributário na tela Fiscal.",
+        },
+        loja_regime_nao_suportado: {
+          motivo: "Por enquanto a nota de produtos sai só para loja do Simples Nacional ou MEI.",
+          acao: "Confira o regime tributário na tela Fiscal.",
+        },
+        loja_sem_uf: {
+          motivo: "Estado da loja não preenchido.",
+          acao: "Preencha o estado no endereço da loja em Configurações, aba Perfil.",
+        },
+        loja_sem_ie: {
+          motivo: "Loja sem Inscrição Estadual.",
+          acao: "Preencha a Inscrição Estadual em Configurações, aba Perfil.",
+        },
+        loja_sem_serie: {
+          motivo: "Série da nota não configurada.",
+          acao: "Preencha a série da {{modelo}} na tela Fiscal.",
+        },
+        loja_sem_csc: {
+          motivo: "Loja sem CSC (código de segurança da NFC-e).",
+          acao: "Gere o CSC no site da Secretaria da Fazenda do seu estado e cadastre na tela Fiscal.",
+        },
+        cliente_cnpj_sem_endereco: {
+          motivo: "Cliente com CNPJ sem endereço completo (a NF-e exige).",
+          acao: "Edite o cliente e preencha rua, número, bairro, cidade, estado e CEP.",
+        },
+        pagamento_indefinido: {
+          motivo: "A forma de pagamento não pode ir para a nota.",
+          acao: "A nota aceita dinheiro, Pix, débito e crédito, em uma ou duas formas.",
+        },
+        venda_cancelada: {
+          motivo: "Esta venda tem item cancelado.",
+          acao: "Venda cancelada, inteira ou em parte, não sai com nota.",
+        },
+        venda_a_receber: {
+          motivo: "Venda a receber ou parcelada pela loja.",
+          acao: "Por enquanto a nota sai só para venda paga na hora.",
+        },
+        venda_com_troca: {
+          motivo: "Venda com aparelho recebido na troca.",
+          acao: "A troca tem regra fiscal própria e ainda não sai com nota pelo PDV.",
+        },
+        aparelho: {
+          motivo: "Aparelho tem regra fiscal própria e ainda não sai nesta nota.",
+          acao: "Fale com seu contador sobre a nota do aparelho.",
+        },
+        cliente_documento_invalido: {
+          motivo: "CPF ou CNPJ do cliente está errado.",
+          acao: "Corrija o documento no cadastro do cliente ou deixe o campo vazio.",
+        },
+      },
+    },
     os: {
       abas: {
         servicos: "Serviços (NFS-e)",
