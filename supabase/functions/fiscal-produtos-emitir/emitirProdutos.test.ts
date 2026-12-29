@@ -297,3 +297,71 @@ Deno.test("CSC falso não aparece em NADA gravado, respondido ou logado (só no 
   const com = r.spedy.pedidos.filter((p) => JSON.stringify(p).includes(CSC_FALSO));
   assertEquals(com.map((p) => p.metodo), ["PUT"]);
 });
+
+// Fase 6: perfil da loja, crédito (101) e ICMS-ST (201/202).
+const DA_LOJA: Linha = { user_id: DONO_LIBERADO, validado_em: null, confirmado_em: "2027-01-03T10:00:00Z", regime_tributario: null, uf: null };
+const impostoIcms = (l: { spedy: ReturnType<typeof spedyFalsa> }, i = 0) =>
+  ((l.spedy.emissoes()[0].corpo!.items as Linha[])[i].taxes as Linha).icms as Linha;
+
+Deno.test("fase 6: perfil da loja confirmado e completo emite; o corpo do 102 é o mesmo do modelo validado", async () => {
+  const [loja, modelo] = [await emitir({ perfil: DA_LOJA }), await emitir()];
+  assertEquals([loja.status, modelo.status], [200, 200]);
+  assertEquals(loja.spedy.emissoes()[0].corpo, modelo.spedy.emissoes()[0].corpo);
+  assertEquals(impostoIcms(loja), { origin: 0, csosn: 102 });
+});
+
+Deno.test("fase 6: perfil de OUTRA loja, pendente, desativado ou incompleto: 422 com o que falta, nada enviado", async () => {
+  const casos: [Linha, string, string][] = [
+    [{ user_id: ADMIN }, "item_sem_perfil", "Perfis fiscais"],
+    [{ user_id: ADMIN, validado_em: "2027-01-02" }, "item_sem_perfil", "Perfis fiscais"],
+    [{ ativo: false }, "item_sem_perfil", "Perfis fiscais"],
+    [{ confirmado_em: null }, "perfil_incompleto", "confirmação com o contador"],
+    [{ origem: null, pis_cofins: null }, "perfil_incompleto", "origem, PIS/COFINS"],
+    [{ csosn_cst: "101" }, "perfil_incompleto", "alíquota de crédito"],
+    [{ csosn_cst: "900" }, "perfil_incompleto", "ainda não sai na nota"],
+  ];
+  for (const [extra, codigo, texto] of casos) {
+    const r = await emitir({ perfil: { ...DA_LOJA, ...extra } });
+    assertEquals([r.status, r.corpo.pendencias, r.spedy.emissoes().length, r.tabelas.notas_fiscais.length], [422, [codigo], 0, 0], JSON.stringify(extra));
+    assert(r.corpo.faltando![0].includes(texto), r.corpo.faltando![0]);
+  }
+});
+
+Deno.test("fase 6: 101 envia snCreditRate e snCreditAmount por item (R$ 100,00 a 1,25% = R$ 1,25)", async () => {
+  const r = await emitir({
+    cliente: clienteCnpj({ inscricao_estadual: "110042490114" }),
+    perfil: { ...DA_LOJA, csosn_cst: "101", aliquota_credito_sn: 1.25 },
+    itens: [itemEstoque({ preco_unitario: 50, preco_total: 100 })],
+  });
+  assertEquals([r.status, impostoIcms(r)], [200, { origin: 0, csosn: 101, snCreditRate: 1.25, snCreditAmount: 1.25 }]);
+});
+
+Deno.test("fase 6: 102 e 500 não levam crédito nem ST, mesmo com valores esquecidos no perfil e na linha", async () => {
+  for (const [cfop, csosn_cst] of [["5102", "102"], ["5405", "500"]]) {
+    const r = await emitir({ perfil: { ...DA_LOJA, cfop, csosn_cst, aliquota_credito_sn: 1.25 }, itens: [itemEstoque({ icms_st: { modalidade: 4, base: 40, aliquota: 10, valor: 4 } })] });
+    assertEquals([r.status, impostoIcms(r)], [200, { origin: 0, csosn: Number(csosn_cst) }]);
+  }
+});
+
+Deno.test("fase 6: 202 com CFOP 6403 sem os valores da ST bloqueia; com eles, monta o ICMS-ST informado", async () => {
+  const op = (icms_st?: Linha, extra: Linha = {}): Op => ({
+    cliente: clienteCnpj({ estado: "MG", inscricao_estadual: "0623079040081" }),
+    perfil: { ...DA_LOJA, cfop: "6403", csosn_cst: "202", ...extra },
+    itens: [itemEstoque(icms_st ? { icms_st } : {})],
+  });
+  const st = { modalidade: 4, base: 60, aliquota: 18, valor: 10.8 };
+  const sem = await emitir(op());
+  assertEquals([sem.status, sem.corpo.pendencias, sem.spedy.emissoes().length], [422, ["st_sem_valores"], 0]);
+  assert(sem.corpo.faltando![0].includes("base, alíquota e valor"));
+  assertEquals((await emitir(op({ ...st, valor: 12 }))).corpo.pendencias, ["st_divergente"]);
+  const com = await emitir(op(st));
+  assertEquals([com.status, com.spedy.emissoes()[0].caminho], [200, "/product-invoices"]);
+  assertEquals(impostoIcms(com), { origin: 0, csosn: 202, baseTaxStModality: 4, baseTaxSt: 60, stRate: 18, stAmount: 10.8 });
+  const c201 = await emitir(op(st, { csosn_cst: "201", aliquota_credito_sn: 2.5 }));
+  assertEquals(impostoIcms(c201), { origin: 0, csosn: 201, baseTaxStModality: 4, baseTaxSt: 60, stRate: 18, stAmount: 10.8, snCreditRate: 2.5, snCreditAmount: 1 });
+});
+
+Deno.test("fase 6: produção continua recusada com perfil da loja pronto", async () => {
+  const r = await emitir({ perfil: DA_LOJA, config: { ambiente: "producao" } });
+  assertEquals([r.status, r.corpo.motivo, r.spedy.pedidos.length], [409, "producao_nao_liberada", 0]);
+});

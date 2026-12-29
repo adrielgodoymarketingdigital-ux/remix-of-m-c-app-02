@@ -18,6 +18,12 @@
  * do perfil tributário (CFOP, CSOSN, origem, PIS/COFINS), estado, forma de
  * pagamento e valor. Nada tem valor padrão: o que falta vira pendência e bloqueia.
  *
+ * Fase 6: o perfil pode ser DA LOJA (user_id = dono), preenchido por ela com o
+ * contador. Vale quando está ativo, confirmado e completo; perfil de outra loja
+ * nunca vale. CSOSN 101 leva a alíquota e o valor do crédito de ICMS por item.
+ * CSOSN 201 e 202 exigem os valores do ICMS-ST informados na linha da OS
+ * ("icms_st", RPC os_item_icms_st): o MecApp não calcula nem supõe nenhum deles.
+ *
  * ESTE ARQUIVO EXISTE EM DOIS LUGARES, IGUAIS: src/lib/fiscal/notaProdutosOS.ts
  * (tela) e supabase/functions/_shared/fiscal/notaProdutosOS.ts (servidor, que é
  * quem decide). Mudou um, copie para o outro; o teste notaProdutosCopia.test.ts
@@ -38,6 +44,18 @@ export interface FiscalLinhaAvulso {
   tem_nota_entrada: boolean | null;
 }
 
+/** ICMS-ST de um item, informado pelo lojista com o contador (fase 6). */
+export interface IcmsStItem {
+  /** Como a base foi formada, 0 a 6 (modBCST). A nota exige. */
+  modalidade: number;
+  /** Base de cálculo da ST, em reais. */
+  base: number;
+  /** Em %. */
+  aliquota: number;
+  /** Em reais. */
+  valor: number;
+}
+
 export interface ItemNotaProdutosOS {
   /** id do item na OS (cadastro ou "avulso-..."). */
   id: string;
@@ -52,6 +70,8 @@ export interface ItemNotaProdutosOS {
   pecaOrigemId: string | null;
   /** Só item avulso: dados fiscais informados na linha (5B). null = nada informado. */
   fiscalLinha: FiscalLinhaAvulso | null;
+  /** ICMS-ST informado na linha (qualquer origem). null = não informado ou incompleto. */
+  icmsSt: IcmsStItem | null;
 }
 
 const num = (v: unknown): number => {
@@ -73,6 +93,24 @@ function lerFiscalLinha(v: unknown): FiscalLinhaAvulso | null {
   };
   return r.ncm || r.unidade || r.perfil_tributario_id || r.tem_nota_entrada !== null ? r : null;
 }
+
+/** Tolerância entre o valor da ST e base × alíquota, em centavos. */
+const TOLERANCIA_ST_CENTAVOS = 5;
+
+/** ICMS-ST gravado na linha. Faltou um campo ou veio fora do formato: null (nunca completa). */
+export function lerIcmsSt(v: unknown): IcmsStItem | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const f = v as Record<string, unknown>;
+  const n = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : NaN);
+  const r: IcmsStItem = { modalidade: n(f.modalidade), base: n(f.base), aliquota: n(f.aliquota), valor: n(f.valor) };
+  const ok = Number.isInteger(r.modalidade) && r.modalidade >= 0 && r.modalidade <= 6 &&
+    r.base > 0 && r.aliquota > 0 && r.aliquota <= 100 && r.valor > 0;
+  return ok ? r : null;
+}
+
+/** O valor bate com base × alíquota (diferença de até 5 centavos)? */
+export const icmsStConfere = (st: IcmsStItem): boolean =>
+  Math.abs(Math.round(st.valor * 100) - Math.round(st.base * st.aliquota)) <= TOLERANCIA_ST_CENTAVOS;
 
 /** Itens da OS que iriam na nota de produtos, na ordem da OS. */
 export function itensNotaProdutosOS(avarias: unknown): ItemNotaProdutosOS[] {
@@ -99,6 +137,7 @@ export function itensNotaProdutosOS(avarias: unknown): ItemNotaProdutosOS[] {
       valor: centavos(total),
       pecaOrigemId: (separada || avulso) && UUID.test(texto(p.peca_origem_id)) ? texto(p.peca_origem_id) : null,
       fiscalLinha: separada || avulso ? lerFiscalLinha(p.fiscal) : null,
+      icmsSt: lerIcmsSt(p.icms_st),
     });
   }
   return itens;
@@ -123,9 +162,10 @@ export interface ClienteNotaProdutos {
   cidade?: string | null;
   estado?: string | null;
   cep?: string | null;
+  inscricao_estadual?: string | null;
 }
 
-/** Perfil tributário ativo e validado, com o que vai para a nota (5C). */
+/** Perfil tributário utilizável, com o que vai para a nota (5C). */
 export interface PerfilTributarioNota {
   regime_tributario: string | null;
   cfop: string | null;
@@ -137,7 +177,32 @@ export interface PerfilTributarioNota {
   /** null = vale para qualquer estado. */
   uf: string | null;
   tipo_item: string | null;
+  /** Alíquota (%) do crédito de ICMS do Simples (fase 6). Só CSOSN 101 e 201. */
+  aliquota_credito_sn?: number | string | null;
 }
+
+/** Linha de fiscal_perfis_tributarios com o que decide se ela pode ser usada (fase 6). */
+export interface PerfilTributarioLinha extends PerfilTributarioNota {
+  id: string;
+  ativo: boolean | null;
+  /** null = modelo global; preenchido = perfil da loja (dono). */
+  user_id?: string | null;
+  /** Modelo global: data da validação. Perfil de loja nunca tem. */
+  validado_em?: string | null;
+  /** Perfil de loja: quando o dono confirmou com o contador. */
+  confirmado_em?: string | null;
+}
+
+/** O que falta (ou não serve) no perfil do item. */
+export type FaltaPerfil =
+  | "cfop"
+  | "csosn"
+  | "origem"
+  | "pis_cofins"
+  | "aliquota_credito"
+  | "confirmacao"
+  | "csosn_nao_aceito"
+  | "pis_cofins_nao_aceito";
 
 /** Forma de pagamento gravada nas colunas da OS. */
 export interface PagamentoOrdem {
@@ -216,8 +281,10 @@ export interface EntradaPendenciasProdutos {
   cliente: ClienteNotaProdutos | null | undefined;
   /** Cadastros encontrados, por chaveCadastro. Ausente = cadastro apagado/não encontrado. */
   cadastros: Record<string, CadastroFiscalItem>;
-  /** ids de perfil tributário ATIVOS e com validado_em. */
+  /** ids de perfil tributário que valem para esta loja (separarPerfis). */
   perfisValidados: ReadonlySet<string>;
+  /** Fase 6: perfis ativos DA LOJA que ainda não valem, com o que falta em cada um. */
+  perfisPendentes?: Readonly<Record<string, FaltaPerfil[]>>;
   /** chaveCadastro dos itens que entraram por XML de compra importado (não cancelado). */
   comXmlEntrada: ReadonlySet<string>;
   config: {
@@ -252,6 +319,8 @@ export type CodigoPendenciaProdutos =
   | "perfil_incompleto"
   | "perfil_incompativel"
   | "cfop_destino"
+  | "st_sem_valores"
+  | "st_divergente"
   | "item_sem_valor"
   | "loja_sem_regime"
   | "loja_regime_nao_suportado"
@@ -267,6 +336,8 @@ export interface PendenciaProdutos {
   codigo: CodigoPendenciaProdutos;
   /** Nomes dos itens atingidos (só nas pendências de item). */
   itens?: string[];
+  /** Só em perfil_incompleto: o que falta no perfil de cada item, na ordem de `itens`. */
+  faltas?: FaltaPerfil[][];
 }
 
 export interface SituacaoNotaProdutos {
@@ -280,6 +351,12 @@ export interface SituacaoNotaProdutos {
   avulsosPendentes: string[];
   /** Dados fiscais de cada item, na MESMA ordem de `itens` ("" = falta). */
   fiscais: DadosFiscaisItemNota[];
+  /** Crédito de ICMS de cada item, na MESMA ordem de `itens`; null = sem crédito (fase 6). */
+  creditos: (CreditoIcmsItem | null)[];
+  /** O perfil do item é 201/202 e pede o ICMS-ST? MESMA ordem de `itens` (fase 6). */
+  exigeSt: boolean[];
+  /** Itens 101, 201 ou 202 vendidos a consumidor ou a empresa sem IE: só aviso (a Sefaz costuma recusar). */
+  avisoDestinatario: string[];
 }
 
 /** O que vale para o item depois de juntar cadastro e linha da OS. */
@@ -307,6 +384,8 @@ const ORDEM: CodigoPendenciaProdutos[] = [
   "perfil_incompleto",
   "perfil_incompativel",
   "cfop_destino",
+  "st_sem_valores",
+  "st_divergente",
   "item_sem_valor",
   "loja_sem_regime",
   "loja_regime_nao_suportado",
@@ -327,25 +406,101 @@ export const ufNota = (v: unknown): string => (/^[a-z]{2}$/i.test(texto(v)) ? te
 
 /** Regimes em que a nota sai com CSOSN. Os outros usam CST e impostos que o MecApp ainda não calcula. */
 const REGIMES_CSOSN = ["mei", "simples_nacional"];
-/** CSOSN que a nota leva só com origem e código (sem base, alíquota, crédito ou ST a recolher). */
-export const CSOSN_SUPORTADOS = ["102", "103", "300", "400", "500"];
+/** CSOSN com permissão de crédito: exigem a alíquota (taxes.icms.snCreditRate / snCreditAmount). */
+export const CSOSN_COM_CREDITO = ["101", "201"];
+/** CSOSN com ICMS-ST a recolher: exigem os valores da ST informados no item. */
+export const CSOSN_COM_ST = ["201", "202"];
+/** CSOSN que só servem para venda a contribuinte do ICMS (empresa com IE). */
+const CSOSN_SO_CONTRIBUINTE = ["101", "201", "202"];
+/** CSOSN que a nota leva hoje. 203 e 900 ficam de fora: pedem outros valores. */
+export const CSOSN_SUPORTADOS = ["101", "102", "103", "201", "202", "300", "400", "500"];
 /** CST de PIS/COFINS sem base nem alíquota (a nota leva só o código). */
 export const PIS_COFINS_SUPORTADOS = ["04", "06", "07", "08", "09", "49", "99"];
+/** CSOSN que existem no Simples (o mesmo CHECK do banco). */
+export const CSOSN_SIMPLES = ["101", "102", "103", "201", "202", "203", "300", "400", "500", "900"];
 
-/** O que está errado no perfil do item para ESTA nota (null = nada). Pura. */
+/** Crédito de ICMS do Simples de um item. */
+export interface CreditoIcmsItem {
+  /** Em %, até 4 casas. */
+  aliquota: number;
+  /** Em reais, arredondado em centavos. */
+  valor: number;
+}
+
+/** Alíquota válida (> 0 e <= 100), ou null. */
+const aliquotaCredito = (v: unknown): number | null => {
+  const n = v === null || v === undefined || v === "" ? 0 : num(v);
+  return n > 0 && n <= 100 ? n : null;
+};
+
+/** Valor do item × alíquota / 100, em centavos. null = CSOSN sem crédito (ou sem alíquota). */
+export function creditoIcmsItem(perfil: PerfilTributarioNota | null | undefined, valorItem: number): CreditoIcmsItem | null {
+  if (!perfil || !CSOSN_COM_CREDITO.includes(texto(perfil.csosn_cst))) return null;
+  const aliquota = aliquotaCredito(perfil.aliquota_credito_sn);
+  if (aliquota === null) return null;
+  // Conta em inteiros (centavos × décimos de milésimo): meio centavo sempre sobe, sem erro de ponto flutuante.
+  return { aliquota, valor: Math.round((Math.round(valorItem * 100) * Math.round(aliquota * 10000)) / 1_000_000) / 100 };
+}
+
+/** Campos vazios ou fora do formato do perfil. Vazio = completo. */
+export function camposFaltandoPerfil(p: PerfilTributarioNota): FaltaPerfil[] {
+  const faltas: FaltaPerfil[] = [];
+  if (!/^[56]\d{3}$/.test(texto(p.cfop))) faltas.push("cfop");
+  if (!CSOSN_SIMPLES.includes(texto(p.csosn_cst))) faltas.push("csosn");
+  if (!/^[0-8]$/.test(texto(p.origem))) faltas.push("origem");
+  if (!/^\d{2}$/.test(texto(p.pis_cofins))) faltas.push("pis_cofins");
+  if (CSOSN_COM_CREDITO.includes(texto(p.csosn_cst)) && aliquotaCredito(p.aliquota_credito_sn) === null) faltas.push("aliquota_credito");
+  return faltas;
+}
+
+/** Códigos preenchidos certos, mas que a nota do MecApp ainda não leva. */
+export function codigosNaoAceitosPerfil(p: PerfilTributarioNota): FaltaPerfil[] {
+  const faltas: FaltaPerfil[] = [];
+  const csosn = texto(p.csosn_cst);
+  const pis = texto(p.pis_cofins);
+  if (CSOSN_SIMPLES.includes(csosn) && !CSOSN_SUPORTADOS.includes(csosn)) faltas.push("csosn_nao_aceito");
+  if (/^\d{2}$/.test(pis) && !PIS_COFINS_SUPORTADOS.includes(pis)) faltas.push("pis_cofins_nao_aceito");
+  return faltas;
+}
+
+/** O que falta para o perfil DA LOJA valer (sem olhar ativo/desativado). */
+export function faltasPerfilLoja(p: PerfilTributarioLinha): FaltaPerfil[] {
+  return [...camposFaltandoPerfil(p), ...(p.confirmado_em ? [] : ["confirmacao" as const])];
+}
+
+/**
+ * O perfil pode ser oferecido e aceito para a loja de `donoId`? Global: ativo e
+ * validado. Da loja: do próprio dono, ativo, confirmado e completo. De outra loja: nunca.
+ */
+export function perfilValeParaLoja(p: PerfilTributarioLinha, donoId: string): boolean {
+  if (p.ativo !== true) return false;
+  if (!p.user_id) return !!p.validado_em;
+  return p.user_id === donoId && faltasPerfilLoja(p).length === 0;
+}
+
+/** Separa as linhas lidas: as que valem e as ativas da própria loja que ainda têm pendência. */
+export function separarPerfis(linhas: readonly PerfilTributarioLinha[], donoId: string): {
+  perfis: Record<string, PerfilTributarioNota>;
+  pendentes: Record<string, FaltaPerfil[]>;
+} {
+  const perfis: Record<string, PerfilTributarioNota> = {};
+  const pendentes: Record<string, FaltaPerfil[]> = {};
+  for (const l of linhas) {
+    if (perfilValeParaLoja(l, donoId)) perfis[l.id] = l;
+    else if (l.ativo === true && l.user_id && l.user_id === donoId) pendentes[l.id] = faltasPerfilLoja(l);
+  }
+  return { perfis, pendentes };
+}
+
+/** O que está errado no perfil COMPLETO do item para ESTA nota (null = nada). Pura. */
 function problemaPerfil(
   p: PerfilTributarioNota,
   c: { regime: string; ufLoja: string; dentroDoEstado: boolean },
-): "perfil_incompleto" | "perfil_incompativel" | "cfop_destino" | null {
-  const cfop = texto(p.cfop);
-  if (
-    !/^[56]\d{3}$/.test(cfop) || !CSOSN_SUPORTADOS.includes(texto(p.csosn_cst)) || !/^[0-8]$/.test(texto(p.origem)) ||
-    !PIS_COFINS_SUPORTADOS.includes(texto(p.pis_cofins))
-  ) return "perfil_incompleto";
+): "perfil_incompativel" | "cfop_destino" | null {
   if (texto(p.tipo_item) !== "produto") return "perfil_incompativel";
   if (texto(p.regime_tributario) && texto(p.regime_tributario) !== c.regime) return "perfil_incompativel";
   if (texto(p.uf) && ufNota(p.uf) !== c.ufLoja) return "perfil_incompativel";
-  if (cfop.startsWith(c.dentroDoEstado ? "5" : "6")) return null;
+  if (texto(p.cfop).startsWith(c.dentroDoEstado ? "5" : "6")) return null;
   return "cfop_destino";
 }
 
@@ -359,6 +514,17 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
     const lista = porCodigo.get(codigo) ?? [];
     if (item !== undefined && !lista.includes(item)) lista.push(item);
     porCodigo.set(codigo, lista);
+  };
+  const faltasPorItem = new Map<string, FaltaPerfil[]>();
+  const marcarIncompleto = (item: string, faltas: FaltaPerfil[]) => {
+    marcar("perfil_incompleto", item);
+    faltasPorItem.set(item, [...new Set([...(faltasPorItem.get(item) ?? []), ...faltas])]);
+  };
+  /** Sem perfil que valha: se o escolhido é da loja e só falta completar, diz o quê. */
+  const marcarSemPerfil = (item: string, ids: (string | null | undefined)[]) => {
+    const pendente = ids.find((id) => !!id && Object.prototype.hasOwnProperty.call(e.perfisPendentes ?? {}, id));
+    if (pendente) marcarIncompleto(item, e.perfisPendentes![pendente]);
+    else marcar("item_sem_perfil", item);
   };
   const exigirNota = e.config?.exigir_nota_entrada === true;
   const semNota: string[] = [];
@@ -388,7 +554,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
       let pendente = false;
       if (!ncm) { marcar("item_sem_ncm", item.nome); pendente = true; }
       if (!unidade) { marcar("item_sem_unidade", item.nome); pendente = true; }
-      if (!perfil) { marcar("item_sem_perfil", item.nome); pendente = true; }
+      if (!perfil) { marcarSemPerfil(item.nome, [cad?.perfil_tributario_id, linha?.perfil_tributario_id]); pendente = true; }
       const temNota = cad?.tem_nota_entrada === true || (chaveOrigem !== null && e.comXmlEntrada.has(chaveOrigem))
         || linha?.tem_nota_entrada === true;
       if (!temNota) {
@@ -409,7 +575,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
     }
     if (!texto(cad.ncm)) marcar("item_sem_ncm", item.nome);
     if (!texto(cad.unidade)) marcar("item_sem_unidade", item.nome);
-    if (!cad.perfil_tributario_id || !e.perfisValidados.has(cad.perfil_tributario_id)) marcar("item_sem_perfil", item.nome);
+    if (!perfilValido(cad.perfil_tributario_id)) marcarSemPerfil(item.nome, [cad.perfil_tributario_id]);
     const temNota = cad.tem_nota_entrada === true || e.comXmlEntrada.has(chave);
     if (!temNota) semNota.push(item.nome);
     fiscais.push({
@@ -446,15 +612,20 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
       if (item.valor <= 0) marcar("item_sem_valor", item.nome);
       if (!f.perfilId) return;
       const perfil = e.emissao!.perfis[f.perfilId];
-      if (!perfil) {
-        marcar("perfil_incompleto", item.nome);
+      const faltas = perfil ? [...camposFaltandoPerfil(perfil), ...codigosNaoAceitosPerfil(perfil)] : [];
+      if (!perfil || faltas.length > 0) {
+        marcarIncompleto(item.nome, faltas);
         return;
       }
       // NFC-e é sempre venda dentro do estado. Sem as UFs não dá para conferir (e já há pendência).
       const dentroDoEstado = modelo === "nfce" || ufCliente === ufLoja;
+      if (CSOSN_COM_ST.includes(texto(perfil.csosn_cst))) {
+        if (!item.icmsSt) marcar("st_sem_valores", item.nome);
+        else if (!icmsStConfere(item.icmsSt)) marcar("st_divergente", item.nome);
+      }
       const problema = problemaPerfil(perfil, { regime, ufLoja, dentroDoEstado });
       if (!problema) return;
-      if (problema !== "perfil_incompleto" && (!regime || !ufLoja || (modelo === "nfe" && !ufCliente))) return;
+      if (!regime || !ufLoja || (modelo === "nfe" && !ufCliente)) return;
       marcar(problema, item.nome);
     });
     if (itens.length > 0 && !metodoPagamentoNota(e.avarias, e.emissao.pagamento)) marcar("pagamento_indefinido");
@@ -462,8 +633,25 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
 
   const pendencias: PendenciaProdutos[] = ORDEM.filter((c) => porCodigo.has(c)).map((codigo) => {
     const nomes = porCodigo.get(codigo) ?? [];
+    if (codigo === "perfil_incompleto") return { codigo, itens: nomes, faltas: nomes.map((n) => faltasPorItem.get(n) ?? []) };
     return nomes.length > 0 ? { codigo, itens: nomes } : { codigo };
   });
 
-  return { modelo, itens, valor, pendencias, avisoSemNotaEntrada: exigirNota ? [] : semNota, avulsosPendentes, fiscais };
+  const perfilDe = (i: number): PerfilTributarioNota | undefined => {
+    const id = fiscais[i].perfilId;
+    return id ? e.emissao?.perfis[id] : undefined;
+  };
+  const csosnDe = (i: number): string => texto(perfilDe(i)?.csosn_cst);
+  const creditos = itens.map((item, i) => creditoIcmsItem(perfilDe(i), item.valor));
+  const exigeSt = itens.map((_, i) => CSOSN_COM_ST.includes(csosnDe(i)));
+  // NFC-e, ou empresa sem Inscrição Estadual: o comprador não é contribuinte do ICMS.
+  const naoContribuinte = modelo === "nfce" || !digitos(e.cliente?.inscricao_estadual);
+  const avisoDestinatario = naoContribuinte
+    ? [...new Set(itens.filter((_, i) => CSOSN_SO_CONTRIBUINTE.includes(csosnDe(i))).map((i) => i.nome))]
+    : [];
+
+  return {
+    modelo, itens, valor, pendencias, avisoSemNotaEntrada: exigirNota ? [] : semNota, avulsosPendentes, fiscais,
+    creditos, exigeSt, avisoDestinatario,
+  };
 }

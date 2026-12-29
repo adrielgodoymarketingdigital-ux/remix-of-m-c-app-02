@@ -5,14 +5,18 @@ import assert from "node:assert/strict";
 import {
   type CadastroFiscalItem,
   chaveCadastro,
+  creditoIcmsItem,
   type EntradaPendenciasProdutos,
   idsCadastroNotaProdutos,
   itensNotaProdutosOS,
   metodoPagamentoNota,
   modeloNotaProdutos,
   osTemItensNotaProdutos,
+  type PerfilTributarioLinha,
   type PerfilTributarioNota,
   perfisLinhaNotaProdutos,
+  perfilValeParaLoja,
+  separarPerfis,
   situacaoNotaProdutosOS,
   valorForaDaNfse,
 } from "./notaProdutosOS.ts";
@@ -309,7 +313,7 @@ test("5C sem `emissao` a lista é a das fases 5A/5B (perfil não é olhado por d
 
 test("5C perfil incompleto ou com código que a nota ainda não leva: bloqueia, sem valor padrão", () => {
   for (const p of [
-    { cfop: null }, { cfop: "51" }, { cfop: "1102" }, { csosn_cst: null }, { csosn_cst: "101" }, { csosn_cst: "201" }, { csosn_cst: "900" },
+    { cfop: null }, { cfop: "51" }, { cfop: "1102" }, { csosn_cst: null }, { csosn_cst: "101" }, { csosn_cst: "201" }, { csosn_cst: "203" }, { csosn_cst: "900" },
     { origem: null }, { origem: "9" }, { pis_cofins: null }, { pis_cofins: "01" },
   ]) assert.deepEqual(codigos(base({ emissao: emissao(p) })), ["perfil_incompleto"], JSON.stringify(p));
   assert.deepEqual(codigos(base({ emissao: emissao({}, { perfis: {} }) })), ["perfil_incompleto"]);
@@ -368,4 +372,91 @@ test("5C pagamento: uma forma só; duas formas, a prazo, vazio ou desconhecido =
   assert.equal(metodoPagamentoNota(null, null), null);
   assert.equal(metodoPagamentoNota(dp({ forma: "constructor" }), null), null);
   assert.deepEqual(codigos(base({ emissao: emissao({}, { pagamento: null }) })), ["pagamento_indefinido"]);
+});
+
+// ---------------------------------------------------------------------------
+// Fase 6: perfil da loja, crédito do 101 e ICMS-ST do 201/202
+// ---------------------------------------------------------------------------
+const doDono = (p: Partial<PerfilTributarioLinha> = {}): PerfilTributarioLinha => ({
+  id: "perfil-ok", user_id: "dono-a", ativo: true, validado_em: null, confirmado_em: "2027-01-02T10:00:00Z", regime_tributario: null,
+  cfop: "5102", csosn_cst: "102", origem: "0", pis_cofins: "49", aliquota_credito_sn: null, uf: null, tipo_item: "produto", ...p,
+});
+
+test("6 perfil da loja vale só para o próprio dono, ativo, confirmado e completo", () => {
+  assert.equal(perfilValeParaLoja(doDono(), "dono-a"), true);
+  assert.equal(perfilValeParaLoja(doDono(), "dono-b"), false);
+  assert.equal(perfilValeParaLoja(doDono(), ""), false);
+  // validado_em num perfil de loja (não deveria existir) não abre porta para outra loja.
+  assert.equal(perfilValeParaLoja(doDono({ validado_em: "2027-01-01" }), "dono-b"), false);
+  for (const p of [{ ativo: false }, { confirmado_em: null }, { origem: null }, { pis_cofins: null }, { cfop: null }, { csosn_cst: null }, { csosn_cst: "101" }, { csosn_cst: "201", aliquota_credito_sn: 0 }]) {
+    assert.equal(perfilValeParaLoja(doDono(p), "dono-a"), false, JSON.stringify(p));
+  }
+  // Modelo global: continua dependendo só de ativo + validado_em; confirmado_em não conta.
+  assert.equal(perfilValeParaLoja(doDono({ user_id: null }), "dono-a"), false);
+  assert.equal(perfilValeParaLoja(doDono({ user_id: null, validado_em: "2027-01-01", confirmado_em: null }), "dono-a"), true);
+});
+
+test("6 pendência diz exatamente o que falta; perfil de outra loja ou desativado = sem perfil", () => {
+  const com = (l: PerfilTributarioLinha) => {
+    const { perfis, pendentes } = separarPerfis([l], "dono-a");
+    return situacaoNotaProdutosOS(base({ perfisValidados: new Set(Object.keys(perfis)), perfisPendentes: pendentes, emissao: { perfis, ufLoja: "SP", pagamento: { forma_pagamento: "pix" } } })).pendencias;
+  };
+  assert.deepEqual(com(doDono()), []);
+  assert.deepEqual(com(doDono({ origem: null, pis_cofins: null, csosn_cst: "101", confirmado_em: null })),
+    [{ codigo: "perfil_incompleto", itens: ["Película 3D"], faltas: [["origem", "pis_cofins", "aliquota_credito", "confirmacao"]] }]);
+  assert.deepEqual(com(doDono({ confirmado_em: null })), [{ codigo: "perfil_incompleto", itens: ["Película 3D"], faltas: [["confirmacao"]] }]);
+  assert.deepEqual(com(doDono({ user_id: "dono-b" })), [{ codigo: "item_sem_perfil", itens: ["Película 3D"] }]);
+  assert.deepEqual(com(doDono({ ativo: false })), [{ codigo: "item_sem_perfil", itens: ["Película 3D"] }]);
+  assert.deepEqual(com(doDono({ csosn_cst: "900", pis_cofins: "01" })),
+    [{ codigo: "perfil_incompleto", itens: ["Película 3D"], faltas: [["csosn_nao_aceito", "pis_cofins_nao_aceito"]] }]);
+});
+
+test("6 crédito: item × alíquota / 100 em centavos; só 101 e 201", () => {
+  const p = (csosn_cst: string, aliquota_credito_sn: number | string | null) => doDono({ csosn_cst, aliquota_credito_sn });
+  assert.deepEqual(creditoIcmsItem(p("101", 1.25), 100), { aliquota: 1.25, valor: 1.25 });
+  assert.deepEqual(creditoIcmsItem(p("101", "1.2500"), 100), { aliquota: 1.25, valor: 1.25 });
+  // Meio centavo sobe (1,005 em ponto flutuante cairia para 1,00).
+  assert.equal(creditoIcmsItem(p("101", 1.005), 100)?.valor, 1.01);
+  assert.equal(creditoIcmsItem(p("101", 2.8), 30.1)?.valor, 0.84);
+  assert.equal(creditoIcmsItem(p("201", 3), 50)?.valor, 1.5);
+  for (const c of ["102", "103", "202", "300", "400", "500"]) assert.equal(creditoIcmsItem(p(c, 1.25), 100), null, c);
+  for (const a of [null, 0, -1, 101, "x"]) assert.equal(creditoIcmsItem(p("101", a), 100), null, String(a));
+});
+
+const nfeMG = { cnpj: CNPJ, ...enderecoSP, estado: "MG", inscricao_estadual: "123" };
+const comSt = (icms_st: unknown, csosn_cst = "202", extra: Partial<PerfilTributarioNota> = {}) => base({
+  avarias: { produtos_utilizados: [{ ...pelicula, icms_st }] }, cliente: nfeMG,
+  emissao: emissao({ cfop: "6403", csosn_cst, uf: null, ...extra }),
+});
+
+test("6 202 (e 201) sem ICMS-ST completo bloqueia; completo passa, com 6403 para outro estado", () => {
+  const st = { modalidade: 4, base: 50, aliquota: 18, valor: 9 };
+  for (const x of [undefined, null, {}, { ...st, base: null }, { ...st, aliquota: 0 }, { ...st, valor: undefined }, { ...st, modalidade: undefined }, { ...st, valor: "9" }]) {
+    assert.deepEqual(codigos(comSt(x)), ["st_sem_valores"], JSON.stringify(x));
+  }
+  assert.deepEqual(codigos(comSt(st)), []);
+  assert.deepEqual(codigos(comSt({ ...st, valor: 9.05 })), []);
+  assert.deepEqual(codigos(comSt({ ...st, valor: 9.06 })), ["st_divergente"]);
+  assert.deepEqual(situacaoNotaProdutosOS(comSt(st)).exigeSt, [true]);
+  // 201 pede a ST E a alíquota de crédito; 202 não pede crédito.
+  assert.deepEqual(codigos(comSt(st, "201")), ["perfil_incompleto"]);
+  assert.deepEqual(codigos(comSt(undefined, "201", { aliquota_credito_sn: 1.25 })), ["st_sem_valores"]);
+  assert.deepEqual(codigos(comSt(st, "201", { aliquota_credito_sn: 1.25 })), []);
+  // 6403 no mesmo estado continua barrado pelo CFOP.
+  assert.deepEqual(codigos({ ...comSt(st), cliente: { ...nfeMG, estado: "SP" } }), ["cfop_destino"]);
+});
+
+test("6 5102/102 e 5405/500 não pedem ST nem crédito, mesmo com icms_st esquecido na linha", () => {
+  for (const p of [{ cfop: "5102", csosn_cst: "102" }, { cfop: "5405", csosn_cst: "500" }]) {
+    const s = situacaoNotaProdutosOS(base({ avarias: { produtos_utilizados: [{ ...pelicula, icms_st: { base: 1 } }] }, emissao: emissao(p) }));
+    assert.deepEqual([s.pendencias, s.exigeSt, s.creditos, s.avisoDestinatario], [[], [false], [null], []]);
+  }
+});
+
+test("6 aviso (sem bloquear) de 101/201/202 para consumidor ou empresa sem IE", () => {
+  const e101 = emissao({ csosn_cst: "101", aliquota_credito_sn: 1.25 });
+  const de = (cliente: Record<string, unknown>) => situacaoNotaProdutosOS(base({ cliente, emissao: e101 }));
+  assert.deepEqual([de({ cpf: CPF }).avisoDestinatario, de({ cpf: CPF }).pendencias], [["Película 3D"], []]);
+  assert.deepEqual(de({ cnpj: CNPJ, ...enderecoSP }).avisoDestinatario, ["Película 3D"]);
+  assert.deepEqual(de({ cnpj: CNPJ, ...enderecoSP, inscricao_estadual: "110.042" }).avisoDestinatario, []);
 });

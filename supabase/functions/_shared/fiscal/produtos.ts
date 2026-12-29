@@ -7,14 +7,22 @@
 //   settings.consumerInvoice / settings.productInvoice .environmentType da empresa.
 //   integrationId (máx. 36) é idempotente por empresa, enquanto a nota não estiver
 //   autorizada, denegada ou cancelada.
+//   Crédito do Simples (CSOSN 101 e 201), em items[].taxes.icms (lido em 2026-12-29):
+//   snCreditRate = alíquota em % [pCredSN]; snCreditAmount = valor em R$ [vCredICMSSN].
+//   ICMS-ST (CSOSN 201 e 202), no mesmo bloco: baseTaxStModality [modBCST, 0 a 6],
+//   baseTaxSt [vBCST], stRate [pICMSST] e stAmount [vICMSST]. Os totais (total.*) não
+//   são enviados: a documentação diz que o valor da nota é calculado a partir dos itens.
 import { type ArquivoBaixado, INTEGRATION_ID_MAX, type NotaServicoEmissor, uuidDeterministico } from "./nfse.ts";
-import type {
-  ClienteNotaProdutos,
-  DadosFiscaisItemNota,
-  ItemNotaProdutosOS,
-  MetodoPagamentoNota,
-  ModeloNotaProdutos,
-  PerfilTributarioNota,
+import {
+  type ClienteNotaProdutos,
+  creditoIcmsItem,
+  CSOSN_COM_CREDITO,
+  CSOSN_COM_ST,
+  type DadosFiscaisItemNota,
+  type ItemNotaProdutosOS,
+  type MetodoPagamentoNota,
+  type ModeloNotaProdutos,
+  type PerfilTributarioNota,
 } from "./notaProdutosOS.ts";
 import { apartirDe, cnpjValido, cpfValido } from "./reformaTributaria.ts";
 
@@ -86,7 +94,6 @@ export const NATUREZA_OPERACAO = "Venda de mercadoria";
 export interface ClienteProdutos extends ClienteNotaProdutos {
   nome?: string | null;
   complemento?: string | null;
-  inscricao_estadual?: string | null;
 }
 
 export interface DadosNotaProdutos {
@@ -140,6 +147,10 @@ export function montarCorpoProdutos(d: DadosNotaProdutos): Record<string, unknow
     const f = d.fiscais[i];
     const p = f.perfilId ? d.perfis[f.perfilId] : undefined;
     if (!p || !p.cfop || !p.csosn_cst || !p.origem || !p.pis_cofins || !f.ncm || !f.unidade) throw new Error("item sem dado fiscal");
+    const credito = creditoIcmsItem(p, item.valor);
+    if (CSOSN_COM_CREDITO.includes(p.csosn_cst) && !credito) throw new Error("item sem alíquota de crédito");
+    const st = CSOSN_COM_ST.includes(p.csosn_cst) ? item.icmsSt : null;
+    if (CSOSN_COM_ST.includes(p.csosn_cst) && !st) throw new Error("item sem valores do ICMS-ST");
     const unitario = arredonda(item.valor / item.quantidade, 10);
     return {
       code: (item.pecaOrigemId ?? item.id).slice(0, 60),
@@ -155,7 +166,12 @@ export function montarCorpoProdutos(d: DadosNotaProdutos): Record<string, unknow
       unitTaxAmount: unitario,
       totalAmount: item.valor,
       taxes: {
-        icms: { origin: Number(p.origem), csosn: Number(p.csosn_cst) },
+        icms: {
+          origin: Number(p.origem),
+          csosn: Number(p.csosn_cst),
+          ...(st ? { baseTaxStModality: st.modalidade, baseTaxSt: st.base, stRate: st.aliquota, stAmount: st.valor } : {}),
+          ...(credito ? { snCreditRate: credito.aliquota, snCreditAmount: credito.valor } : {}),
+        },
         ...(comPisCofins ? { pis: { cst: Number(p.pis_cofins) }, cofins: { cst: Number(p.pis_cofins) } } : {}),
       },
     };

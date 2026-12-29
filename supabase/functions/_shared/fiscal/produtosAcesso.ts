@@ -9,9 +9,12 @@ import {
   type CadastroFiscalItem,
   chaveCadastro,
   type CodigoPendenciaProdutos,
+  type FaltaPerfil,
   idsCadastroNotaProdutos,
   perfisLinhaNotaProdutos,
+  type PerfilTributarioLinha,
   type PerfilTributarioNota,
+  separarPerfis,
   situacaoNotaProdutosOS,
   type SituacaoNotaProdutos,
 } from "./notaProdutosOS.ts";
@@ -49,13 +52,15 @@ const FALTA: Record<CodigoPendenciaProdutos, string> = {
   item_sem_cadastro: "cadastro do item",
   item_sem_ncm: "NCM",
   item_sem_unidade: "unidade",
-  item_sem_perfil: "perfil tributário validado",
+  item_sem_perfil: "perfil fiscal confirmado (Fiscal > Perfis fiscais)",
   item_sem_nota_entrada: "nota fiscal de entrada",
   ncm_invalido: "NCM com 8 dígitos",
   unidade_invalida: "unidade com até 6 letras",
-  perfil_incompleto: "perfil tributário completo (CFOP, CSOSN, origem e PIS/COFINS)",
+  perfil_incompleto: "perfil fiscal completo",
   perfil_incompativel: "perfil tributário do regime e do estado da loja",
   cfop_destino: "perfil tributário com CFOP do destino da venda",
+  st_sem_valores: "valores do ICMS-ST (base, alíquota e valor), informados no item com seu contador",
+  st_divergente: "valor do ICMS-ST igual a base x alíquota",
   item_sem_valor: "valor do item",
   loja_sem_regime: "regime tributário da loja",
   loja_regime_nao_suportado: "regime do Simples Nacional ou MEI",
@@ -68,8 +73,21 @@ const FALTA: Record<CodigoPendenciaProdutos, string> = {
   pagamento_indefinido: "uma forma de pagamento única na OS",
 };
 
+const FALTA_PERFIL: Record<FaltaPerfil, string> = {
+  cfop: "CFOP",
+  csosn: "CSOSN",
+  origem: "origem",
+  pis_cofins: "PIS/COFINS",
+  aliquota_credito: "alíquota de crédito",
+  confirmacao: "confirmação com o contador",
+  csosn_nao_aceito: "outro CSOSN (este ainda não sai na nota)",
+  pis_cofins_nao_aceito: "outro PIS/COFINS (este ainda não sai na nota)",
+};
+
 export const textosPendencias = (s: SituacaoNotaProdutos): string[] =>
-  s.pendencias.map((p) => (p.itens?.length ? `${FALTA[p.codigo]} (${p.itens.join(", ")})` : FALTA[p.codigo]));
+  s.pendencias.map((p) => (p.faltas && p.itens
+    ? `${FALTA[p.codigo]} (${p.itens.map((n, i) => [n, p.faltas![i].map((f) => FALTA_PERFIL[f]).join(", ")].filter(Boolean).join(": ")).join("; ")})`
+    : p.itens?.length ? `${FALTA[p.codigo]} (${p.itens.join(", ")})` : FALTA[p.codigo]));
 
 /** Aceite da versão ATUAL dos termos. Lança se a leitura falhar (quem chama recusa). */
 export async function termosAceitos(deps: Pick<DependenciasFiscais, "db">, userId: string): Promise<boolean> {
@@ -132,19 +150,19 @@ export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: s
   }
 
   const idsPerfil = [...new Set([...Object.values(cadastros).map((c) => c.perfil_tributario_id), ...perfisLinhaNotaProdutos(os.avarias)])].filter(Boolean);
-  const perfis: Record<string, PerfilTributarioNota> = {};
-  if (idsPerfil.length > 0) {
-    for (const l of await lista(deps.db.from("fiscal_perfis_tributarios")
-      .select("id,ativo,validado_em,regime_tributario,cfop,csosn_cst,origem,pis_cofins,uf,tipo_item").in("id", idsPerfil))) {
-      if (l.ativo === true && l.validado_em) perfis[String(l.id)] = l as unknown as PerfilTributarioNota;
-    }
-  }
+  // Modelo global validado ou perfil DESTE dono, ativo, confirmado e completo. A service
+  // role não passa pelo RLS: quem barra o perfil de outra loja é separarPerfis.
+  const linhasPerfil = idsPerfil.length === 0 ? [] : await lista(deps.db.from("fiscal_perfis_tributarios")
+    .select("id,user_id,ativo,validado_em,confirmado_em,regime_tributario,cfop,csosn_cst,origem,pis_cofins,aliquota_credito_sn,uf,tipo_item")
+    .in("id", idsPerfil));
+  const { perfis, pendentes } = separarPerfis(linhasPerfil as unknown as PerfilTributarioLinha[], userId);
 
   const situacao = situacaoNotaProdutosOS({
     avarias: os.avarias,
     cliente,
     cadastros,
     perfisValidados: new Set(Object.keys(perfis)),
+    perfisPendentes: pendentes,
     comXmlEntrada,
     config,
     loja,
