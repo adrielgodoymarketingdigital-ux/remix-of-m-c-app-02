@@ -1,5 +1,5 @@
 /**
- * Nota de PRODUTOS da OS (fases 5A/5B: só mostra; nada é emitido).
+ * Nota de PRODUTOS da OS (5A/5B: o que entra e "O que falta"; 5C: emissão de teste).
  *
  * Reúne numa nota só (a) a peça separada do serviço ("Separar a peça": item
  * avulso com separado_da_linha) e (b) os produtos/peças de estoque lançados na
@@ -13,6 +13,15 @@
  * 5B: o item avulso pode ter peca_origem_id (peça do cadastro de onde a peça
  * separada veio) e/ou "fiscal" (dados informados na própria linha). A lista
  * herda primeiro do cadastro de origem e completa com a linha, campo a campo.
+ *
+ * 5C: com `emissao` preenchido, confere também o que só a emissão usa: conteúdo
+ * do perfil tributário (CFOP, CSOSN, origem, PIS/COFINS), estado, forma de
+ * pagamento e valor. Nada tem valor padrão: o que falta vira pendência e bloqueia.
+ *
+ * ESTE ARQUIVO EXISTE EM DOIS LUGARES, IGUAIS: src/lib/fiscal/notaProdutosOS.ts
+ * (tela) e supabase/functions/_shared/fiscal/notaProdutosOS.ts (servidor, que é
+ * quem decide). Mudou um, copie para o outro; o teste notaProdutosCopia.test.ts
+ * falha se ficarem diferentes.
  *
  * Sem imports "@/": testado com node --test (notaProdutosOS.test.ts).
  */
@@ -116,6 +125,54 @@ export interface ClienteNotaProdutos {
   cep?: string | null;
 }
 
+/** Perfil tributário ativo e validado, com o que vai para a nota (5C). */
+export interface PerfilTributarioNota {
+  regime_tributario: string | null;
+  cfop: string | null;
+  csosn_cst: string | null;
+  /** Origem da mercadoria, 0 a 8. */
+  origem: string | null;
+  /** CST de 2 dígitos do PIS/COFINS. */
+  pis_cofins: string | null;
+  /** null = vale para qualquer estado. */
+  uf: string | null;
+  tipo_item: string | null;
+}
+
+/** Forma de pagamento gravada nas colunas da OS. */
+export interface PagamentoOrdem {
+  forma_pagamento?: string | null;
+  segunda_forma_pagamento?: string | null;
+  valor_segunda_forma?: number | string | null;
+}
+
+/** Formas que a nota aceita hoje (nomes do emissor). */
+export type MetodoPagamentoNota = "money" | "pix" | "debitCard" | "creditCard";
+
+const METODO: Record<string, MetodoPagamentoNota> = {
+  dinheiro: "money",
+  pix: "pix",
+  debito: "debitCard",
+  credito: "creditCard",
+  credito_parcelado: "creditCard",
+};
+
+/**
+ * Forma de pagamento única da OS, ou null. Mesma leitura do caixa: 1ª forma =
+ * dados_pagamento.forma ou a coluna; entrada sem forma própria usa a 1ª. A OS paga
+ * serviço e peça juntos: com duas formas diferentes não dá para saber quanto de
+ * cada uma é da peça, e "a prazo" ainda não foi pago. Nos dois casos: null (bloqueia).
+ */
+export function metodoPagamentoNota(avarias: unknown, ordem: PagamentoOrdem | null | undefined): MetodoPagamentoNota | null {
+  const dp = ((avarias && typeof avarias === "object" ? (avarias as { dados_pagamento?: unknown }).dados_pagamento : null) ?? {}) as Record<string, unknown>;
+  const primeira = texto(dp.forma) || texto(ordem?.forma_pagamento);
+  const formas = [primeira];
+  if (num(dp.entrada) > 0) formas.push(texto(dp.forma_pagamento_entrada) || primeira);
+  if (texto(ordem?.segunda_forma_pagamento)) formas.push(texto(ordem?.segunda_forma_pagamento));
+  const metodos = new Set(formas.map((f) => (Object.prototype.hasOwnProperty.call(METODO, f) ? METODO[f] : null)));
+  return metodos.size === 1 ? [...metodos][0] : null;
+}
+
 /** CNPJ válido (na coluna cnpj ou digitado na cpf) = NF-e; CPF ou nada = NFC-e. */
 export function modeloNotaProdutos(cliente: ClienteNotaProdutos | null | undefined): ModeloNotaProdutos {
   if (!cliente) return "nfce";
@@ -129,6 +186,8 @@ export interface CadastroFiscalItem {
   perfil_tributario_id: string | null;
   /** NULL = não informado (ou coluna ainda não criada). */
   tem_nota_entrada: boolean | null;
+  /** CEST do cadastro (5C). Opcional: vai na nota quando existe. */
+  cest?: string | null;
 }
 
 /** Chave do mapa de cadastros: tipo + id (produto e peça podem ter o mesmo uuid em tese). */
@@ -170,6 +229,14 @@ export interface EntradaPendenciasProdutos {
   loja: { inscricao_estadual?: string | null } | null | undefined;
   /** Resultado da RPC fiscal_csc_configurado; null = não conferido (não lista nada). */
   cscConfigurado: boolean | null;
+  /** 5C: dados que só a emissão usa. Ausente = só a lista das fases 5A/5B. */
+  emissao?: {
+    /** Conteúdo dos perfis validados, por id. */
+    perfis: Record<string, PerfilTributarioNota>;
+    /** UF do cadastro da loja (2 letras). */
+    ufLoja: string | null;
+    pagamento: PagamentoOrdem | null;
+  };
 }
 
 export type CodigoPendenciaProdutos =
@@ -180,12 +247,21 @@ export type CodigoPendenciaProdutos =
   | "item_sem_unidade"
   | "item_sem_perfil"
   | "item_sem_nota_entrada"
+  | "ncm_invalido"
+  | "unidade_invalida"
+  | "perfil_incompleto"
+  | "perfil_incompativel"
+  | "cfop_destino"
+  | "item_sem_valor"
   | "loja_sem_regime"
+  | "loja_regime_nao_suportado"
+  | "loja_sem_uf"
   | "loja_sem_ie"
   | "loja_sem_serie"
   | "loja_sem_csc"
   | "cliente_cnpj_sem_endereco"
-  | "os_com_desconto";
+  | "os_com_desconto"
+  | "pagamento_indefinido";
 
 export interface PendenciaProdutos {
   codigo: CodigoPendenciaProdutos;
@@ -202,6 +278,19 @@ export interface SituacaoNotaProdutos {
   avisoSemNotaEntrada: string[];
   /** ids dos itens avulsos que ainda pedem dados fiscais (botão "Informar dados fiscais"). */
   avulsosPendentes: string[];
+  /** Dados fiscais de cada item, na MESMA ordem de `itens` ("" = falta). */
+  fiscais: DadosFiscaisItemNota[];
+}
+
+/** O que vale para o item depois de juntar cadastro e linha da OS. */
+export interface DadosFiscaisItemNota {
+  /** Só dígitos. */
+  ncm: string;
+  unidade: string;
+  /** Só dígitos; "" = sem CEST. */
+  cest: string;
+  /** Perfil ativo e validado; null = nenhum. */
+  perfilId: string | null;
 }
 
 /** Ordem fixa das pendências na tela (item primeiro, depois loja, cliente e OS). */
@@ -213,15 +302,52 @@ const ORDEM: CodigoPendenciaProdutos[] = [
   "item_sem_unidade",
   "item_sem_perfil",
   "item_sem_nota_entrada",
+  "ncm_invalido",
+  "unidade_invalida",
+  "perfil_incompleto",
+  "perfil_incompativel",
+  "cfop_destino",
+  "item_sem_valor",
   "loja_sem_regime",
+  "loja_regime_nao_suportado",
+  "loja_sem_uf",
   "loja_sem_ie",
   "loja_sem_serie",
   "loja_sem_csc",
   "cliente_cnpj_sem_endereco",
   "os_com_desconto",
+  "pagamento_indefinido",
 ];
 
 const CAMPOS_ENDERECO_NFE: (keyof ClienteNotaProdutos)[] = ["endereco", "numero", "bairro", "cidade", "estado", "cep"];
+
+const digitos = (v: unknown): string => texto(v).replace(/\D/g, "");
+/** UF em 2 letras maiúsculas, ou "" se não for. */
+export const ufNota = (v: unknown): string => (/^[a-z]{2}$/i.test(texto(v)) ? texto(v).toUpperCase() : "");
+
+/** Regimes em que a nota sai com CSOSN. Os outros usam CST e impostos que o MecApp ainda não calcula. */
+const REGIMES_CSOSN = ["mei", "simples_nacional"];
+/** CSOSN que a nota leva só com origem e código (sem base, alíquota, crédito ou ST a recolher). */
+export const CSOSN_SUPORTADOS = ["102", "103", "300", "400", "500"];
+/** CST de PIS/COFINS sem base nem alíquota (a nota leva só o código). */
+export const PIS_COFINS_SUPORTADOS = ["04", "06", "07", "08", "09", "49", "99"];
+
+/** O que está errado no perfil do item para ESTA nota (null = nada). Pura. */
+function problemaPerfil(
+  p: PerfilTributarioNota,
+  c: { regime: string; ufLoja: string; dentroDoEstado: boolean },
+): "perfil_incompleto" | "perfil_incompativel" | "cfop_destino" | null {
+  const cfop = texto(p.cfop);
+  if (
+    !/^[56]\d{3}$/.test(cfop) || !CSOSN_SUPORTADOS.includes(texto(p.csosn_cst)) || !/^[0-8]$/.test(texto(p.origem)) ||
+    !PIS_COFINS_SUPORTADOS.includes(texto(p.pis_cofins))
+  ) return "perfil_incompleto";
+  if (texto(p.tipo_item) !== "produto") return "perfil_incompativel";
+  if (texto(p.regime_tributario) && texto(p.regime_tributario) !== c.regime) return "perfil_incompativel";
+  if (texto(p.uf) && ufNota(p.uf) !== c.ufLoja) return "perfil_incompativel";
+  if (cfop.startsWith(c.dentroDoEstado ? "5" : "6")) return null;
+  return "cfop_destino";
+}
 
 /** Valor, itens e "O que falta" da nota de produtos da OS. */
 export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNotaProdutos {
@@ -237,6 +363,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
   const exigirNota = e.config?.exigir_nota_entrada === true;
   const semNota: string[] = [];
   const avulsosPendentes: string[] = [];
+  const fiscais: DadosFiscaisItemNota[] = [];
   const perfilValido = (id: string | null | undefined): id is string => !!id && e.perfisValidados.has(id);
 
   if (itens.length === 0) marcar("sem_itens");
@@ -252,6 +379,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
         marcar("peca_separada_sem_dados", item.nome);
         semNota.push(item.nome);
         avulsosPendentes.push(item.id);
+        fiscais.push({ ncm: "", unidade: "", cest: "", perfilId: null });
         continue;
       }
       const ncm = texto(cad?.ncm) || texto(linha?.ncm);
@@ -268,6 +396,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
         if (exigirNota) pendente = true;
       }
       if (pendente) avulsosPendentes.push(item.id);
+      fiscais.push({ ncm: digitos(ncm), unidade, cest: digitos(cad?.cest), perfilId: perfil ?? null });
       continue;
     }
     const chave = chaveCadastro(item.tipo, item.id);
@@ -275,6 +404,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
     if (!cad) {
       marcar("item_sem_cadastro", item.nome);
       semNota.push(item.nome);
+      fiscais.push({ ncm: "", unidade: "", cest: "", perfilId: null });
       continue;
     }
     if (!texto(cad.ncm)) marcar("item_sem_ncm", item.nome);
@@ -282,6 +412,12 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
     if (!cad.perfil_tributario_id || !e.perfisValidados.has(cad.perfil_tributario_id)) marcar("item_sem_perfil", item.nome);
     const temNota = cad.tem_nota_entrada === true || e.comXmlEntrada.has(chave);
     if (!temNota) semNota.push(item.nome);
+    fiscais.push({
+      ncm: digitos(cad.ncm),
+      unidade: texto(cad.unidade),
+      cest: digitos(cad.cest),
+      perfilId: perfilValido(cad.perfil_tributario_id) ? cad.perfil_tributario_id : null,
+    });
   }
 
   if (exigirNota) for (const nome of semNota) marcar("item_sem_nota_entrada", nome);
@@ -295,10 +431,39 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
   const desconto = (e.avarias as { dados_pagamento?: { desconto?: unknown } | null } | null)?.dados_pagamento?.desconto;
   if (num(desconto) > 0) marcar("os_com_desconto");
 
+  if (e.emissao) {
+    const regime = texto(e.config?.regime_tributario);
+    const ufLoja = ufNota(e.emissao.ufLoja);
+    const ufCliente = ufNota(e.cliente?.estado);
+    if (regime && !REGIMES_CSOSN.includes(regime)) marcar("loja_regime_nao_suportado");
+    if (!ufLoja) marcar("loja_sem_uf");
+    if (modelo === "nfe" && (!ufCliente || digitos(e.cliente?.cep).length !== 8)) marcar("cliente_cnpj_sem_endereco");
+    itens.forEach((item, i) => {
+      const f = fiscais[i];
+      // Campo vazio já virou pendência acima; aqui só o que está preenchido errado.
+      if (f.ncm && f.ncm.length !== 8) marcar("ncm_invalido", item.nome);
+      if (f.unidade && !/^[A-Za-z0-9]{1,6}$/.test(f.unidade)) marcar("unidade_invalida", item.nome);
+      if (item.valor <= 0) marcar("item_sem_valor", item.nome);
+      if (!f.perfilId) return;
+      const perfil = e.emissao!.perfis[f.perfilId];
+      if (!perfil) {
+        marcar("perfil_incompleto", item.nome);
+        return;
+      }
+      // NFC-e é sempre venda dentro do estado. Sem as UFs não dá para conferir (e já há pendência).
+      const dentroDoEstado = modelo === "nfce" || ufCliente === ufLoja;
+      const problema = problemaPerfil(perfil, { regime, ufLoja, dentroDoEstado });
+      if (!problema) return;
+      if (problema !== "perfil_incompleto" && (!regime || !ufLoja || (modelo === "nfe" && !ufCliente))) return;
+      marcar(problema, item.nome);
+    });
+    if (itens.length > 0 && !metodoPagamentoNota(e.avarias, e.emissao.pagamento)) marcar("pagamento_indefinido");
+  }
+
   const pendencias: PendenciaProdutos[] = ORDEM.filter((c) => porCodigo.has(c)).map((codigo) => {
     const nomes = porCodigo.get(codigo) ?? [];
     return nomes.length > 0 ? { codigo, itens: nomes } : { codigo };
   });
 
-  return { modelo, itens, valor, pendencias, avisoSemNotaEntrada: exigirNota ? [] : semNota, avulsosPendentes };
+  return { modelo, itens, valor, pendencias, avisoSemNotaEntrada: exigirNota ? [] : semNota, avulsosPendentes, fiscais };
 }

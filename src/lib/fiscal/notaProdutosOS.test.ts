@@ -8,8 +8,10 @@ import {
   type EntradaPendenciasProdutos,
   idsCadastroNotaProdutos,
   itensNotaProdutosOS,
+  metodoPagamentoNota,
   modeloNotaProdutos,
   osTemItensNotaProdutos,
+  type PerfilTributarioNota,
   perfisLinhaNotaProdutos,
   situacaoNotaProdutosOS,
   valorForaDaNfse,
@@ -271,4 +273,99 @@ test("5B nota de entrada do avulso: cadastro, XML da peça de origem ou linha; r
   // Regra desligada: só aviso, e o item não fica pendente por causa disso.
   const desligada = situacaoNotaProdutosOS(base(comum));
   assert.deepEqual([desligada.pendencias, desligada.avulsosPendentes, desligada.avisoSemNotaEntrada], [[], [], ["Bateria iPhone 13"]]);
+});
+
+// ---------------------------------------------------------------------------
+// 5C: o que só a emissão confere
+// ---------------------------------------------------------------------------
+
+const perfilOk: PerfilTributarioNota = {
+  regime_tributario: "simples_nacional", cfop: "5102", csosn_cst: "102", origem: "0", pis_cofins: "49", uf: "SP", tipo_item: "produto",
+};
+const emissao = (perfil: Partial<PerfilTributarioNota> = {}, over: Partial<NonNullable<EntradaPendenciasProdutos["emissao"]>> = {}) => ({
+  perfis: { "perfil-ok": { ...perfilOk, ...perfil } },
+  ufLoja: "SP",
+  pagamento: { forma_pagamento: "pix" },
+  ...over,
+});
+const enderecoSP = { endereco: "Rua A", numero: "1", bairro: "Centro", cidade: "Araras", estado: "SP", cep: "13600-000" };
+
+test("5C tudo certo: nada falta e os dados fiscais saem na ordem dos itens", () => {
+  const s = situacaoNotaProdutosOS(base({
+    avarias: { produtos_utilizados: [pelicula, conector] },
+    cadastros: { [chaveCadastro("produto", "prod-1")]: { ...cadOk, cest: "21.053.00" }, [chaveCadastro("peca", "peca-1")]: cadOk },
+    emissao: emissao(),
+  }));
+  assert.deepEqual(s.pendencias, []);
+  assert.deepEqual(s.fiscais, [
+    { ncm: "85177900", unidade: "UN", cest: "2105300", perfilId: "perfil-ok" },
+    { ncm: "85177900", unidade: "UN", cest: "", perfilId: "perfil-ok" },
+  ]);
+});
+
+test("5C sem `emissao` a lista é a das fases 5A/5B (perfil não é olhado por dentro)", () => {
+  assert.deepEqual(codigos(base()), []);
+});
+
+test("5C perfil incompleto ou com código que a nota ainda não leva: bloqueia, sem valor padrão", () => {
+  for (const p of [
+    { cfop: null }, { cfop: "51" }, { cfop: "1102" }, { csosn_cst: null }, { csosn_cst: "101" }, { csosn_cst: "201" }, { csosn_cst: "900" },
+    { origem: null }, { origem: "9" }, { pis_cofins: null }, { pis_cofins: "01" },
+  ]) assert.deepEqual(codigos(base({ emissao: emissao(p) })), ["perfil_incompleto"], JSON.stringify(p));
+  assert.deepEqual(codigos(base({ emissao: emissao({}, { perfis: {} }) })), ["perfil_incompleto"]);
+});
+
+test("5C perfil de outro regime, outro estado ou outro tipo; regime/UF nulos no perfil valem para todos", () => {
+  for (const p of [{ regime_tributario: "mei" }, { uf: "MG" }, { tipo_item: "servico" }, { tipo_item: "aparelho_usado" }]) {
+    assert.deepEqual(codigos(base({ emissao: emissao(p) })), ["perfil_incompativel"], JSON.stringify(p));
+  }
+  assert.deepEqual(codigos(base({ emissao: emissao({ regime_tributario: null, uf: null }) })), []);
+});
+
+test("5C CFOP × destino: NFC-e só 5xxx; NF-e 5xxx no estado e 6xxx fora", () => {
+  const nfe = (estado: string) => ({ cnpj: CNPJ, ...enderecoSP, estado });
+  assert.deepEqual(codigos(base({ emissao: emissao({ cfop: "6102" }) })), ["cfop_destino"]);
+  assert.deepEqual(codigos(base({ cliente: nfe("SP"), emissao: emissao() })), []);
+  assert.deepEqual(codigos(base({ cliente: nfe("sp"), emissao: emissao() })), []);
+  assert.deepEqual(codigos(base({ cliente: nfe("MG"), emissao: emissao() })), ["cfop_destino"]);
+  assert.deepEqual(codigos(base({ cliente: nfe("MG"), emissao: emissao({ cfop: "6102" }) })), []);
+  assert.deepEqual(codigos(base({ cliente: nfe("SP"), emissao: emissao({ cfop: "6102" }) })), ["cfop_destino"]);
+  // Estado por extenso ou CEP curto: endereço incompleto (não adivinha).
+  assert.deepEqual(codigos(base({ cliente: nfe("São Paulo"), emissao: emissao() })), ["cliente_cnpj_sem_endereco"]);
+  assert.deepEqual(codigos(base({ cliente: { ...nfe("SP"), cep: "136" }, emissao: emissao() })), ["cliente_cnpj_sem_endereco"]);
+});
+
+test("5C NCM/unidade com formato errado, item sem valor, loja sem UF, regime fora do Simples", () => {
+  const cad = (c: Partial<CadastroFiscalItem>) => ({ cadastros: { [chaveCadastro("produto", "prod-1")]: { ...cadOk, ...c } } });
+  assert.deepEqual(codigos(base({ ...cad({ ncm: "8517" }), emissao: emissao() })), ["ncm_invalido"]);
+  assert.deepEqual(codigos(base({ ...cad({ unidade: "UNIDADE" }), emissao: emissao() })), ["unidade_invalida"]);
+  assert.deepEqual(codigos(base({ avarias: { produtos_utilizados: [{ ...pelicula, preco_total: 0 }] }, emissao: emissao() })), ["item_sem_valor"]);
+  assert.deepEqual(codigos(base({ emissao: emissao({}, { ufLoja: null }) })), ["loja_sem_uf"]);
+  assert.deepEqual(
+    codigos(base({ config: { regime_tributario: "lucro_presumido", serie_nfce: "1" }, emissao: emissao({ regime_tributario: "lucro_presumido" }) })),
+    ["loja_regime_nao_suportado"],
+  );
+});
+
+test("5C item sem NCM ou sem perfil validado continua bloqueando com `emissao`", () => {
+  const cad = (c: Partial<CadastroFiscalItem>) => ({ cadastros: { [chaveCadastro("produto", "prod-1")]: { ...cadOk, ...c } } });
+  assert.deepEqual(codigos(base({ ...cad({ ncm: null }), emissao: emissao() })), ["item_sem_ncm"]);
+  assert.deepEqual(codigos(base({ ...cad({ perfil_tributario_id: null }), emissao: emissao() })), ["item_sem_perfil"]);
+  assert.deepEqual(codigos(base({ perfisValidados: new Set<string>(), emissao: emissao() })), ["item_sem_perfil"]);
+});
+
+test("5C pagamento: uma forma só; duas formas, a prazo, vazio ou desconhecido = null", () => {
+  const dp = (d: Record<string, unknown>) => ({ dados_pagamento: d });
+  assert.equal(metodoPagamentoNota(dp({ forma: "dinheiro" }), null), "money");
+  assert.equal(metodoPagamentoNota({}, { forma_pagamento: "credito_parcelado" }), "creditCard");
+  assert.equal(metodoPagamentoNota(dp({ forma: "debito" }), { forma_pagamento: "pix" }), "debitCard");
+  assert.equal(metodoPagamentoNota(dp({ forma: "pix", entrada: 50 }), null), "pix");
+  assert.equal(metodoPagamentoNota(dp({ forma: "credito", entrada: 50, forma_pagamento_entrada: "credito_parcelado" }), null), "creditCard");
+  assert.equal(metodoPagamentoNota(dp({ forma: "pix", entrada: 50, forma_pagamento_entrada: "dinheiro" }), null), null);
+  assert.equal(metodoPagamentoNota(dp({ forma: "pix" }), { segunda_forma_pagamento: "dinheiro", valor_segunda_forma: 10 }), null);
+  assert.equal(metodoPagamentoNota(dp({ forma: "a_prazo" }), null), null);
+  assert.equal(metodoPagamentoNota(dp({ forma: "a_prazo", entrada: 50, forma_pagamento_entrada: "pix" }), null), null);
+  assert.equal(metodoPagamentoNota(null, null), null);
+  assert.equal(metodoPagamentoNota(dp({ forma: "constructor" }), null), null);
+  assert.deepEqual(codigos(base({ emissao: emissao({}, { pagamento: null }) })), ["pagamento_indefinido"]);
 });
