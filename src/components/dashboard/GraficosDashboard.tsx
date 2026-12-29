@@ -21,7 +21,6 @@ interface ProdutoVendido {
 
 interface GraficosDashboardProps {
   metricas: MetricasSetor;
-  produtosMaisVendidos: ProdutoVendido[];
   produtosMenosVendidos: ProdutoVendido[];
   isDemoMode?: boolean;
 }
@@ -35,7 +34,6 @@ type Setor = "servicos" | "produtos" | "dispositivos";
 
 export const GraficosDashboard = ({ 
   metricas, 
-  produtosMaisVendidos, 
   produtosMenosVendidos,
   isDemoMode 
 }: GraficosDashboardProps) => {
@@ -209,35 +207,6 @@ export const GraficosDashboard = ({
 
       {/* Gráficos de Barra - Produtos */}
       <div className="grid grid-cols-1 gap-4">
-        {/* Produtos Mais Vendidos */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">{t("graficos.topMaisVendidos")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {produtosMaisVendidos.length > 0 ? (
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={produtosMaisVendidos} layout="vertical">
-                  <XAxis type="number" hide />
-                  <YAxis 
-                    type="category" 
-                    dataKey="nome" 
-                    width={100}
-                    tick={{ fontSize: 11 }}
-                    tickFormatter={(value) => value.length > 12 ? `${value.substring(0, 12)}...` : value}
-                  />
-                  <Tooltip content={<CustomBarTooltip />} />
-                  <Bar dataKey="quantidade" fill="#22c55e" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-[200px] flex items-center justify-center text-muted-foreground">
-                {t("graficos.semVendasProdutos")}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
         {/* Produtos Menos Vendidos */}
         <Card>
           <CardHeader className="pb-2">

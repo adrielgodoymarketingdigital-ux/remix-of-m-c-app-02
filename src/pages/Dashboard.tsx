@@ -145,7 +145,6 @@ const Dashboard = () => {
     lucroDispositivos: 0,
     carregando: true,
   });
-  const [produtosMaisVendidos, setProdutosMaisVendidos] = useState<ProdutoVendido[]>([]);
   const [produtosMenosVendidos, setProdutosMenosVendidos] = useState<ProdutoVendido[]>([]);
   const [serieHistorica, setSerieHistorica] = useState<PontoSerieDiaria[]>([]);
   const [metricsMesAnterior, setMetricsMesAnterior] = useState({
@@ -795,7 +794,6 @@ const Dashboard = () => {
       .lte("data", fimMesISO);
 
     if (!vendasProdutos || vendasProdutos.length === 0) {
-      setProdutosMaisVendidos([]);
       setProdutosMenosVendidos([]);
       return;
     }
@@ -832,13 +830,7 @@ const Dashboard = () => {
         total: dados.total,
       }));
 
-    // Ordenar por quantidade
-    const ordenadosPorQtd = [...listaProdutos].sort((a, b) => b.quantidade - a.quantidade);
-    
-    // Top 5 mais vendidos
-    setProdutosMaisVendidos(ordenadosPorQtd.slice(0, 5));
-    
-    // Top 5 menos vendidos (invertendo a ordem)
+    // Top 5 menos vendidos
     const menosVendidos = [...listaProdutos]
       .sort((a, b) => a.quantidade - b.quantidade)
       .slice(0, 5);
@@ -1865,7 +1857,6 @@ const Dashboard = () => {
                   custoProdutos: metrics.custoProdutos,
                   custoDispositivos: metrics.custoDispositivos,
                 }}
-                produtosMaisVendidos={produtosMaisVendidos}
                 produtosMenosVendidos={produtosMenosVendidos}
                 isDemoMode={isTrialExpirado}
               />
