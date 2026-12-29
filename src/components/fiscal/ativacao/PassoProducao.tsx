@@ -94,7 +94,7 @@ export function PassoProducao({ ativacao: a, onVoltar }: Props) {
   // Antes de abrir o formulário: termos na versão atual e dados da NFS-e completos.
   if (!renovando && !a.estado.termosAceitos) {
     return (
-      <div className="space-y-4" data-testid="passo-producao" data-etapa="termos">
+      <div className="space-y-4 pb-24 lg:pb-0" data-testid="passo-producao" data-etapa="termos">
         {cabecalho}
         <p className="text-sm font-medium">{t("ativacaoFiscal.producao.termosAntes")}</p>
         <CaixaTermosFiscais />
