@@ -2,6 +2,7 @@
 // SIMULADO e a rede bloqueada, comparando main x branch. Dados ficticios.
 //   PLAYWRIGHT_PATH=... URL_MAIN=http://127.0.0.1:8111 URL_BRANCH=http://127.0.0.1:8112 SAIDA=<pasta> \
 //     node scripts/testes-caixa-abertura/telas.playwright.mjs
+//   PARTE=telas | troca roda so uma das partes (sem PARTE, as duas).
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? "playwright");
@@ -31,9 +32,9 @@ const confere = (nome, obtido, esperado = true) => {
 };
 
 const nav = await chromium.launch({ channel: process.env.CANAL_NAVEGADOR }); // "chrome" usa o Chrome instalado
-async function abrir(base, tela, { lang = "pt-BR", linhas = [], coluna = "existe", largura = 1280, modo } = {}) {
+async function abrir(base, tela, { lang = "pt-BR", linhas = [], coluna = "existe", largura = 1280, modo, celular = false } = {}) {
   const posts = [], patches = [], erros = [];
-  const ctx = await nav.newContext({ viewport: { width: largura, height: 740 }, timezoneId: "America/Sao_Paulo", locale: lang, serviceWorkers: "block" });
+  const ctx = await nav.newContext({ viewport: { width: largura, height: 740 }, timezoneId: "America/Sao_Paulo", locale: lang, serviceWorkers: "block", isMobile: celular, hasTouch: celular });
   await ctx.addInitScript(({ s, m }) => {
     localStorage.setItem("sb-qztuzcchknptrvkdmdph-auth-token", JSON.stringify(s));
     if (m) localStorage.setItem("mecapp:caixa-abertura-modo", m);
@@ -166,12 +167,24 @@ for (const lang of ["pt-BR", "es"]) for (const largura of [1280, 375]) for (cons
         numeros.push({ sugerido, gaveta, patch: t.patches[0] });
       }
       confere(`${rotulo}: esperado, gaveta e gravacao iguais a main (NULL)`, numeros[1], numeros[0]);
-      confere(`${rotulo}: esperado, gaveta e gravacao iguais a main (separado)`, numeros[2], numeros[0]);
-      confere(`${rotulo}: valores`, [numeros[0].sugerido.replace(",", "."), numeros[0].gaveta, numeros[0].patch?.saldo_final], ["342.85", "gaveta 342.85", 342.85]);
+      confere(`${rotulo}: valores da main`, [numeros[0].sugerido.replace(",", "."), numeros[0].gaveta, numeros[0].patch?.saldo_final], ["342.85", "gaveta 342.85", 342.85]);
+      confere(`${rotulo}: com Pix separado, sem os R$ 100 de Pix`, [numeros[2].sugerido.replace(",", "."), numeros[2].gaveta], ["242.85", "gaveta 242.85"]);
+      confere(`${rotulo}: com Pix separado, so o saldo_final gravado muda`, numeros[2].patch, { ...numeros[0].patch, saldo_final: 242.85 });
     }
     for (const t of [m, b, semColuna, s]) await t.ctx.close();
   });
 }
+casos.push(async () => {
+  const t = await abrir(URL_BRANCH, "abertura");
+  await t.pg.fill("#abertura-pix", "10"); await t.pg.fill("#abertura-moedas", "5");
+  await t.pg.getByText("Informar só o total").click();
+  await t.pg.fill("#saldo-inicial", "200,50");
+  await t.pg.getByText("Separar em Pix, notas e moedas").click();
+  confere("total alterado: ao separar, vai inteiro para Notas", await Promise.all(["pix", "notas", "moedas"].map((c) => t.pg.inputValue(`#abertura-${c}`))), ["", "200.5", ""]);
+  await abrirBotao(t); await esperarAberto(t);
+  confere("total alterado e separado: grava o mesmo total", t.posts, [{ ...BASE_LINHA, saldo_inicial: 200.5, saldo_inicial_detalhe: { pix: 0, notas: 200.5, moedas: 0 } }]);
+  await t.ctx.close();
+});
 for (const lang of ["pt-BR", "es"]) for (const modo of ["separado", "total"]) casos.push(async () => {
   const t = await abrir(URL_BRANCH, "abertura", { lang, largura: 375, modo });
   if (modo === "separado") for (const c of ["pix", "notas", "moedas"]) await t.pg.fill(`#abertura-${c}`, "99999,99");
@@ -181,7 +194,7 @@ for (const lang of ["pt-BR", "es"]) for (const modo of ["separado", "total"]) ca
 });
 
 // Aquecimento: na 1a visita o Vite otimiza dependencias e recarrega a pagina, apagando o que o teste digitou.
-for (const base of [URL_MAIN, URL_BRANCH]) {
+for (const base of [URL_MAIN, URL_BRANCH].filter(Boolean)) {
   const t = await abrir(base, "abertura");
   let cargas = 0;
   t.pg.on("load", () => { cargas++; });
@@ -190,8 +203,76 @@ for (const base of [URL_MAIN, URL_BRANCH]) {
   await t.ctx.close();
 }
 
+// Troca de modo repetida: 2 telas de computador e 2 de celular (375px, toque).
+const CICLOS = Number(process.env.CICLOS ?? 150);
+const troca = [false, true, false, true].map((celular, n) => async () => {
+  const rotulo = `troca ${celular ? "celular 375" : "computador"} #${n + 1}`;
+  const t = await abrir(URL_BRANCH, "abertura", { celular, largura: celular ? 375 : 1280 });
+  const acionar = (texto) => { const b = t.pg.getByText(texto); return celular ? b.tap() : b.click(); };
+  let trocas = 0; const erradas = { levar: [], voltar: [] };
+  for (let i = 0; i < CICLOS; i++) {
+    const v = [i * 7 + n, i * 13 + 5, i * 3 + 1].map((c) => (c / 100).toFixed(2));
+    const soma = String([7 * i + n, 13 * i + 5, 3 * i + 1].reduce((a, c) => a + c, 0) / 100);
+    for (const [k, c] of ["pix", "notas", "moedas"].entries()) {
+      await t.pg.focus(`#abertura-${c}`);
+      await t.pg.keyboard.press("ControlOrMeta+A");
+      await t.pg.keyboard.type(v[k].replace(".", ",")); // tecla a tecla, sem pausa
+    }
+    await acionar("Informar só o total");
+    const levado = await t.pg.inputValue("#saldo-inicial");
+    if (levado !== soma) erradas.levar.push([i, levado, soma]);
+    await acionar("Separar em Pix, notas e moedas");
+    const voltou = await t.pg.evaluate(() => ["pix", "notas", "moedas"].map((c) => document.querySelector(`#abertura-${c}`).value));
+    if (voltou.join() !== v.join()) erradas.voltar.push([i, voltou, v]);
+    trocas += 2;
+  }
+  confere(`${rotulo}: ${trocas} trocas com digitacao rapida, divergencias`, [erradas.levar.slice(0, 3), erradas.voltar.slice(0, 3)], [[], []]);
+
+  // No mesmo instante: digita, troca e le o campo sem esperar nada entre os eventos.
+  const imediato = await t.pg.evaluate(async (voltas) => {
+    const por = (id) => document.querySelector(id);
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    const escrever = (id, valor) => { setter.call(por(id), valor); por(id).dispatchEvent(new Event("input", { bubbles: true })); };
+    const botao = () => [...document.querySelectorAll('[role="dialog"] button')].find((b) => /Informar só|Separar em/.test(b.textContent));
+    const r = { trocas: 0, levar: 0, voltar: 0 };
+    for (let i = 1; i <= voltas; i++) {
+      escrever("#abertura-pix", String(i)); escrever("#abertura-notas", String(i * 2)); escrever("#abertura-moedas", "0,5");
+      botao().click(); await null;
+      if (por("#saldo-inicial")?.value !== String(i * 3 + 0.5)) r.levar++;
+      botao().click(); await null;
+      if (por("#abertura-pix")?.value !== String(i) || por("#abertura-notas")?.value !== String(i * 2) || por("#abertura-moedas")?.value !== "0.5") r.voltar++;
+      r.trocas += 2;
+    }
+    return r;
+  }, 500);
+  confere(`${rotulo}: ${imediato.trocas} trocas no mesmo instante, divergencias`, [imediato.levar, imediato.voltar], [0, 0]);
+  await t.ctx.close();
+});
+
+// Pagina nova a cada vez: a falha vista uma vez foi na 1a troca de uma pagina recem-aberta.
+let paginas = 0, paginasErradas = 0;
+const NOVAS = Number(process.env.NOVAS ?? 100);
+const primeiraTroca = async () => {
+  while (paginas < NOVAS) {
+    const n = ++paginas, celular = n % 2 === 0;
+    const t = await abrir(URL_BRANCH, "abertura", { celular, largura: celular ? 375 : 1280 });
+    await t.pg.fill("#abertura-notas", "80"); await t.pg.fill("#abertura-moedas", "5");
+    await t.pg.getByText("Informar só o total").click();
+    const v = await t.pg.inputValue("#saldo-inicial");
+    if (v !== "85") { paginasErradas++; console.log(`      pagina ${n}: ${v}`); }
+    await t.ctx.close();
+  }
+};
+
 // 3 casos por vez; cada um tem os proprios contextos do navegador.
-const fila = [...casos];
+const { PARTE } = process.env;
+if (PARTE !== "telas") {
+  const erro = (e) => { falhas.push("excecao"); console.log("FALHA excecao", String(e.message).split("\n").slice(0, 3).join(" | ")); };
+  await Promise.all(troca.map((c) => c().catch(erro)));
+  await Promise.all([1, 2, 3, 4].map(() => primeiraTroca().catch(erro)));
+  confere(`1a troca em ${paginas} paginas recem-abertas, divergencias`, paginasErradas, 0);
+}
+const fila = PARTE === "troca" ? [] : [...casos];
 await Promise.all([1, 2, 3].map(async () => { while (fila.length) { const c = fila.shift(); try { await c(); } catch (e) { falhas.push("excecao"); console.log("FALHA excecao", String(e.message).split("\n").slice(0, 3).join(" | ")); } } }));
 await nav.close();
 console.log(`${ok} ok, ${falhas.length} falha(s)`);
