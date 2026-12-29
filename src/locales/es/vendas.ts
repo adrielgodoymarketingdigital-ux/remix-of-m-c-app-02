@@ -222,7 +222,16 @@ const vendas: Traducao<typeof vendasPtBR> = {
     cancelar: "Cancelar",
     salvar: "Guardar nueva fecha",
   },
+  // Fiscal 9: factura de productos de la venta del PDV
+  nota: {
+    acao: "Factura",
+    emitir: "Emitir factura",
+    titulo: "Factura de la venta",
+    selo: { sem_nota: "Sin factura", processando: "Fact. en proceso", autorizada: "Fact. autorizada", rejeitada: "Fact. rechazada", cancelada: "Fact. cancelada" },
+  },
   avisos: {
+    canceleNotaAntes: "Cancele la factura antes de cancelar la venta.",
+    notaProcessandoAntes: "La factura de esta venta está en proceso. Consúltela y, si es autorizada, cancélela antes de cancelar la venta.",
     erroCarregarTitulo: "Error al cargar las ventas",
     erroCarregarDescricao: "No se pudieron cargar las ventas. Intente de nuevo.",
     saldoCanceladoTitulo: "Saldo por cobrar cancelado",

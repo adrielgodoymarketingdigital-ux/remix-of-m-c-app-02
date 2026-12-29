@@ -16,6 +16,7 @@ import { excluirContasPendentesDaVenda, type ResultadoContasDaVenda } from "@/li
 import { AcaoAparelhoTroca, bloqueioEditarVendaComTroca, decidirCancelamentoTroca, MENSAGEM_APARELHO_TROCA_VENDIDO, MENSAGEM_EDITAR_VENDA_COM_TROCA } from "@/lib/vendas/trocaPDV";
 import i18n from "@/lib/i18n/instancia";
 import { carregarTrocaDaVenda, marcarTrocaCancelada, tirarAparelhoDaTrocaDoEstoque } from "@/lib/vendas/cancelamentoTroca";
+import { notaQueImpedeCancelar } from "@/lib/vendas/notaDaVenda";
 import { liberarImeiDaLinha } from "@/lib/vendas/estornoEstoqueVenda";
 import { deveLiberarImei } from "@/lib/vendas/estornoEstoqueVenda.core";
 
@@ -589,6 +590,17 @@ export const useVendas = () => {
         toast({ title: tV("avisos.avulsaCancelada") });
         await carregarVendas();
         return true;
+      }
+
+      // Nota fiscal ativa: a nota é cancelada antes, pela pessoa. Confere no banco, antes de mexer em qualquer coisa.
+      const notaFiscal = await notaQueImpedeCancelar(vendaOriginal.grupo_venda);
+      if (notaFiscal) {
+        toast({
+          title: tV("avisos.naoFoiPossivelCancelar"),
+          description: tV(notaFiscal === "processando" ? "avisos.notaProcessandoAntes" : "avisos.canceleNotaAntes"),
+          variant: "destructive",
+        });
+        return false;
       }
 
       // Troca: decide ANTES de mexer em qualquer coisa (aparelho já vendido bloqueia "tirar do estoque").

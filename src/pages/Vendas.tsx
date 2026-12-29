@@ -35,6 +35,12 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { DialogConfiguracaoLayoutVendas } from "@/components/vendas/DialogConfiguracaoLayoutVendas";
 import { DialogPersonalizarReciboVendaSobDemanda, ItemMenuPersonalizarReciboVenda } from "@/components/vendas/recibo-config/AcessoPersonalizarReciboVenda";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
+import { DialogNotaVenda } from "@/components/vendas/DialogNotaVenda";
+import { useNotaVendaDisponivel } from "@/hooks/useNotaVendaDisponivel";
+import { useNotasVendas } from "@/hooks/useNotaVenda";
+import { seloDaNota, type SeloNota } from "@/lib/fiscal/pdvNota";
+import { isVendaDeItemOS } from "@/lib/caixa/servicosCaixa";
+import type { Venda } from "@/types/venda";
 
 const VALORES_MESES = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"] as const;
 
@@ -70,6 +76,16 @@ export default function Vendas() {
   const [anoSelecionado, setAnoSelecionado] = useState<string>(new Date().getFullYear().toString());
   const [busca, setBusca] = useState<string>("");
   const [filtrosAbertos, setFiltrosAbertos] = useState(true);
+  // Fiscal 9: nota de produtos da venda do PDV. Sem emissor conectado, a tela fica como sempre.
+  const fiscalVenda = useNotaVendaDisponivel();
+  const notasVendas = useNotasVendas(fiscalVenda.conectada);
+  const [notaAberta, setNotaAberta] = useState<string | null>(null);
+  const seloNota = (venda: Venda): SeloNota | null => {
+    if (!notasVendas || !venda.grupo_venda || (venda.tipo !== "produto" && venda.tipo !== "dispositivo") || isVendaDeItemOS(venda.observacoes)) return null;
+    const status = notasVendas.get(venda.grupo_venda);
+    // Nota existente aparece sempre; "sem nota" só para quem pode emitir e venda ativa.
+    return status || (fiscalVenda.disponivel && !venda.cancelada) ? seloDaNota(status) : null;
+  };
 
   // Destaque visual do atalho de data: derivado do período já selecionado (não muda o filtro)
   const atalhoAtivo = (() => {
@@ -548,12 +564,15 @@ export default function Vendas() {
                 onAlterarDataVenda={alterarDataVenda}
                 onCancelarContaAPrazoOS={cancelarContaAPrazoOS}
                 funcionarios={funcionarios}
+                notaFiscal={notasVendas ? { selo: seloNota, onAbrir: setNotaAberta } : undefined}
               />
             </div>
           </section>
         </div>
       </main>
       </FormatoMoedaProvider>
+
+      {notaAberta && <DialogNotaVenda key={notaAberta} grupoVenda={notaAberta} fiscal={fiscalVenda} onFechar={() => setNotaAberta(null)} />}
 
       <DialogConfiguracaoLayoutVendas
         open={dialogLayoutAberto}

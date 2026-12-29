@@ -23,7 +23,7 @@ import { useFormatadores, type Formatadores } from "@/hooks/useFormatadores";
 import { useNomesFormaPagamento } from "@/hooks/useNomesFormaPagamento";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Printer, Ban, CheckCircle, Clock, Trash2, Pencil, Undo2, ChevronDown, ChevronRight, ShoppingCart, CalendarClock, CalendarDays, MoreHorizontal, Smartphone, Package, Wrench, ShoppingBag, type LucideIcon } from "lucide-react";
+import { Printer, Ban, CheckCircle, Clock, Trash2, Pencil, Undo2, ChevronDown, ChevronRight, ShoppingCart, CalendarClock, CalendarDays, MoreHorizontal, FileText, Smartphone, Package, Wrench, ShoppingBag, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TextoAjustado } from "@/components/vendas/TextoAjustado";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -38,6 +38,8 @@ import { DialogAlterarDataVenda } from "./DialogAlterarDataVenda";
 import { isVendaDeItemOS } from "@/lib/caixa/servicosCaixa";
 import { DialogReimpressaoRecibo } from "./DialogReimpressaoRecibo";
 import { DialogCancelarVenda } from "./DialogCancelarVenda";
+import { SeloNotaVenda } from "./SeloNotaVenda";
+import type { SeloNota } from "@/lib/fiscal/pdvNota";
 import { parcelasComTrocaNaTela, type AcaoAparelhoTroca } from "@/lib/vendas/trocaPDV";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -50,6 +52,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+
+export interface NotaFiscalDaLista {
+  /** null = venda sem selo nem ação de nota. */
+  selo: (venda: Venda) => SeloNota | null;
+  onAbrir: (grupoVenda: string) => void;
+}
 
 interface TabelaVendasProps {
   vendas: Venda[];
@@ -68,6 +76,8 @@ interface TabelaVendasProps {
   }) => Promise<boolean>;
   onCancelarContaAPrazoOS?: (contaId: string, ordemId: string) => Promise<boolean>;
   onAlterarDataVenda?: (vendaId: string, novaDataISO: string) => Promise<boolean>;
+  /** Nota de produtos da venda do PDV (Fiscal 9). Ausente = lista como sempre. */
+  notaFiscal?: NotaFiscalDaLista;
   /** Funcionários da loja: nome e troca de quem recebe a comissão da venda avulsa. */
   funcionarios?: Funcionario[];
 }
@@ -218,7 +228,7 @@ function DataVendaCompacta({ data, className = "" }: { data: string; className?:
   );
 }
 
-export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebido, onExcluirVenda, onMarcarPendente, onEditarVenda, onCancelarContaAPrazoOS, onAlterarDataVenda, funcionarios = SEM_FUNCIONARIOS }: TabelaVendasProps) => {
+export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebido, onExcluirVenda, onMarcarPendente, onEditarVenda, onCancelarContaAPrazoOS, onAlterarDataVenda, notaFiscal, funcionarios = SEM_FUNCIONARIOS }: TabelaVendasProps) => {
   const [vendaSelecionada, setVendaSelecionada] = useState<Venda | null>(null);
   const [vendasGrupoSelecionado, setVendasGrupoSelecionado] = useState<Venda[] | null>(null);
   const [dialogReciboAberto, setDialogReciboAberto] = useState(false);
@@ -247,6 +257,20 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
     const comTroca = parcelasComTroca.get(venda.id);
     return comTroca ? <span className="block text-[10px] font-normal text-amber-600">{t("tabela.troca", { valor: fmt.moeda(comTroca.trocaVenda) })}</span> : null;
   };
+
+  // Nota de produtos: um selo e uma ação por venda (na linha avulsa ou no cabeçalho do grupo).
+  const seloNota = (venda: Venda, className?: string) => {
+    const selo = notaFiscal?.selo(venda);
+    return selo ? <SeloNotaVenda selo={selo} className={className} /> : null;
+  };
+  const rotuloNota = (venda: Venda) => t(notaFiscal?.selo(venda) === "sem_nota" ? "nota.emitir" : "nota.acao");
+  const abrirNota = (venda: Venda) => { if (venda.grupo_venda) notaFiscal?.onAbrir(venda.grupo_venda); };
+  const botaoNotaGrupo = (venda: Venda, className: string) =>
+    notaFiscal?.selo(venda) ? (
+      <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); abrirNota(venda); }} className={className} title={rotuloNota(venda)} aria-label={rotuloNota(venda)} data-testid="venda-acao-nota">
+        <FileText className="h-4 w-4" />
+      </Button>
+    ) : null;
 
   const toggleGrupo = (grupoId: string) => {
     setGruposExpandidos(prev => {
@@ -493,13 +517,14 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
 
   // Ações do card (celular): mesmas condições, ordem e handlers de antes;
   // só o desenho mudou — faixa embaixo do card, dividida por linhas finas.
-  const renderAcoesVenda = (venda: Venda) => {
+  const renderAcoesVenda = (venda: Venda, comNota = false) => {
     const isAReceber = (venda.forma_pagamento === "a_receber" || venda.forma_pagamento === "a_prazo") && !venda.recebido && !venda.cancelada;
     const acoes: { chave: string; titulo: string; Icone: LucideIcon; onClick: () => void; cor?: string }[] = [];
     if (isAReceber && onMarcarRecebido) acoes.push({ chave: "recebido", titulo: t("tabela.acoes.marcarRecebido"), Icone: CheckCircle, onClick: () => onMarcarRecebido(venda.id), cor: "text-green-600 hover:text-green-700 dark:text-green-400" });
     if (!venda.cancelada && (venda.forma_pagamento === "a_receber" || venda.forma_pagamento === "a_prazo") && venda.recebido && onMarcarPendente) acoes.push({ chave: "pendente", titulo: t("tabela.acoes.voltarPendente"), Icone: Undo2, onClick: () => onMarcarPendente(venda.id), cor: "text-orange-600 hover:text-orange-700 dark:text-orange-400" });
     if (!venda.cancelada && venda.tipo !== "servico" && onEditarVenda) acoes.push({ chave: "editar", titulo: t("tabela.acoes.editar"), Icone: Pencil, onClick: () => handleAbrirEditar(venda) });
     if (podeAlterarData(venda)) acoes.push({ chave: "data", titulo: t("tabela.acoes.alterarData"), Icone: CalendarDays, onClick: () => handleAbrirAlterarData(venda) });
+    if (comNota && notaFiscal?.selo(venda)) acoes.push({ chave: "nota", titulo: rotuloNota(venda), Icone: FileText, onClick: () => abrirNota(venda) });
     acoes.push({ chave: "imprimir", titulo: t("tabela.acoes.imprimir"), Icone: Printer, onClick: () => handleImprimirRecibo(venda) });
     if (venda.tipo === "servico" && venda.contaAPrazoPendente && onCancelarContaAPrazoOS) acoes.push({ chave: "saldo", titulo: t("tabela.acoes.cancelarSaldo"), Icone: CalendarClock, onClick: () => handleAbrirCancelarSaldo(venda), cor: "text-destructive hover:text-destructive dark:text-red-400" });
     if (!venda.cancelada && venda.tipo !== "servico" && onCancelarVenda) acoes.push({ chave: "cancelar", titulo: t("tabela.acoes.cancelar"), Icone: Ban, onClick: () => handleAbrirCancelar(venda), cor: "text-destructive hover:text-destructive dark:text-red-400" });
@@ -568,7 +593,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
   };
 
   // Tabela desktop: ações frequentes (receber, imprimir) ficam à mostra; o resto vai para o menu "⋯".
-  const renderAcoesVendaCompacto = (venda: Venda) => {
+  const renderAcoesVendaCompacto = (venda: Venda, comNota = false) => {
     const ehAReceber = venda.forma_pagamento === "a_receber" || venda.forma_pagamento === "a_prazo";
     const podeMarcarRecebido = ehAReceber && !venda.recebido && !venda.cancelada && !!onMarcarRecebido;
     const podeVoltarPendente = ehAReceber && !venda.cancelada && !!venda.recebido && !!onMarcarPendente;
@@ -576,7 +601,8 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
     const podeCancelarSaldo = venda.tipo === "servico" && !!venda.contaAPrazoPendente && !!onCancelarContaAPrazoOS;
     const podeCancelar = !venda.cancelada && venda.tipo !== "servico" && !!onCancelarVenda;
     const podeExcluir = !!venda.cancelada && venda.tipo !== "servico" && !!onExcluirVenda;
-    const temMenu = podeVoltarPendente || podeEditar || podeCancelarSaldo || podeCancelar || podeExcluir;
+    const temNota = comNota && !!notaFiscal?.selo(venda);
+    const temMenu = temNota || podeVoltarPendente || podeEditar || podeCancelarSaldo || podeCancelar || podeExcluir;
     const temDestrutiva = podeCancelarSaldo || podeCancelar || podeExcluir;
 
     return (
@@ -610,7 +636,13 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                   {t("tabela.acoes.editar")}
                 </DropdownMenuItem>
               )}
-              {temDestrutiva && (podeVoltarPendente || podeEditar) && <DropdownMenuSeparator />}
+              {temNota && (
+                <DropdownMenuItem onClick={() => abrirNota(venda)} data-testid="venda-acao-nota">
+                  <FileText className="h-4 w-4 mr-2" />
+                  {rotuloNota(venda)}
+                </DropdownMenuItem>
+              )}
+              {temDestrutiva && (temNota || podeVoltarPendente || podeEditar) && <DropdownMenuSeparator />}
               {podeCancelarSaldo && (
                 <DropdownMenuItem onClick={() => handleAbrirCancelarSaldo(venda)} className="text-destructive focus:text-destructive">
                   <CalendarClock className="h-4 w-4 mr-2" />
@@ -693,6 +725,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                         <div className="flex shrink-0 flex-col items-end gap-[5px]">
                           <Badge className={cn(SELO, tipoColors[venda.tipo])}>{tipoLabels[venda.tipo]}</Badge>
                           {renderStatusBadge(venda)}
+                          {seloNota(venda)}
                         </div>
                       </div>
                       <div className="mt-[17px] flex items-end justify-between gap-2.5">
@@ -719,7 +752,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                       </div>
                     </div>
                   </div>
-                  {renderAcoesVenda(venda)}
+                  {renderAcoesVenda(venda, true)}
                 </article>
               );
             }
@@ -756,6 +789,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                           {t("tabela.itens", { count: vendasDoGrupo.length })}
                         </Badge>
                         {renderStatusBadge(primeiraVenda)}
+                        {seloNota(primeiraVenda)}
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-sm">
@@ -768,6 +802,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                           <ValorMonetario valor={item.totalGrupo || 0} tipo="preco" />
                         </span>
                         {botaoAlterarData(primeiraVenda)}
+                        {botaoNotaGrupo(primeiraVenda, "h-8 w-8 p-0")}
                         <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); handleImprimirRecibo(primeiraVenda, vendasDoGrupo); }} className="h-8 w-8 p-0" title={t("tabela.acoes.imprimir")} aria-label={t("tabela.acoes.imprimir")}>
                           <Printer className="h-4 w-4" />
                         </Button>
@@ -870,8 +905,8 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                     <ValorMonetario valor={parcelasComTroca.get(venda.id)?.valor ?? (Number(venda.total) - Number(venda.valor_desconto_manual || 0) - Number(venda.valor_desconto_cupom || 0))} tipo="preco" />
                     {indicacaoTroca(venda)}
                   </TableCell>
-                  <TableCell className={TD}>{renderPagamentoCompacto(venda)}</TableCell>
-                  <TableCell className={TD}>{renderAcoesVendaCompacto(venda)}</TableCell>
+                  <TableCell className={TD}>{renderPagamentoCompacto(venda)}{seloNota(venda, "mt-1")}</TableCell>
+                  <TableCell className={TD}>{renderAcoesVendaCompacto(venda, true)}</TableCell>
                 </TableRow>
               );
             }
@@ -913,10 +948,11 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                     <TableCell className={`${TD} text-right font-semibold whitespace-nowrap ${todasCanceladas ? 'line-through text-muted-foreground' : ''}`}>
                       <ValorMonetario valor={item.totalGrupo || 0} tipo="preco" />
                     </TableCell>
-                    <TableCell className={TD}>{renderPagamentoCompacto(primeiraVenda, false)}</TableCell>
+                    <TableCell className={TD}>{renderPagamentoCompacto(primeiraVenda, false)}{seloNota(primeiraVenda, "mt-1")}</TableCell>
                     <TableCell className={TD}>
                       <div className="flex items-center justify-center gap-1">
                         {botaoAlterarDataCompacto(primeiraVenda)}
+                        {botaoNotaGrupo(primeiraVenda, "h-7 w-7 p-0")}
                         <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); handleImprimirRecibo(primeiraVenda, vendasDoGrupo); }} className="h-7 w-7 p-0" title={t("tabela.acoes.imprimir")}>
                           <Printer className="h-4 w-4" />
                         </Button>

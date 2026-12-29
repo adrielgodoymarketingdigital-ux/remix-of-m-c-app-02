@@ -238,7 +238,16 @@ const vendas = {
     salvar: "Salvar nova data",
   },
   // Toasts de hooks/useVendas.ts (lidos na hora, com i18n.t)
+  // Fiscal 9: nota de produtos da venda do PDV
+  nota: {
+    acao: "Nota fiscal",
+    emitir: "Emitir nota",
+    titulo: "Nota fiscal da venda",
+    selo: { sem_nota: "Sem nota", processando: "Nota processando", autorizada: "Nota autorizada", rejeitada: "Nota rejeitada", cancelada: "Nota cancelada" },
+  },
   avisos: {
+    canceleNotaAntes: "Cancele a nota fiscal antes de cancelar a venda.",
+    notaProcessandoAntes: "A nota fiscal desta venda está em processamento. Consulte a nota e, se ela for autorizada, cancele a nota antes de cancelar a venda.",
     erroCarregarTitulo: "Erro ao carregar vendas",
     erroCarregarDescricao: "Não foi possível carregar as vendas. Tente novamente.",
     saldoCanceladoTitulo: "Saldo a prazo cancelado",
