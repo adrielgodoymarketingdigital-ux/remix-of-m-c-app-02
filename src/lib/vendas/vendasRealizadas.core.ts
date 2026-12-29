@@ -1,3 +1,4 @@
+import { normalizarTexto } from "../busca/normalizarBusca.ts";
 import { toBrasilia } from "../dataBrasilia.ts";
 import {
   isPagamentoDuploSecundario,
@@ -29,6 +30,8 @@ export interface LinhaVendaItem extends VendaFinanceiraLike {
   cliente_id?: string | null;
   funcionario_id?: string | null;
   deleted_at?: string | null;
+  produtos?: { nome: string | null } | null;
+  pecas?: { nome: string | null } | null;
 }
 
 export interface VendaRealizada {
@@ -36,6 +39,9 @@ export interface VendaRealizada {
   data: string | null;
   grupoVenda: string | null;
   produtoId: string | null;
+  pecaId: string | null;
+  /** Nome do produto ou da peça, quando a consulta trouxe. */
+  nomeItem: string | null;
   clienteId: string | null;
   funcionarioId: string | null;
   quantidade: number;
@@ -81,6 +87,8 @@ function montar(linhas: LinhaVendaItem[], vezes: number): VendaRealizada {
     data: principal.data ?? null,
     grupoVenda: principal.grupo_venda ?? null,
     produtoId: principal.produto_id ?? null,
+    pecaId: principal.peca_id ?? null,
+    nomeItem: (principal.produto_id ? principal.produtos : principal.pecas)?.nome ?? null,
     clienteId: principal.cliente_id ?? null,
     funcionarioId: principal.funcionario_id ?? null,
     quantidade: base.reduce((s, l) => s + qtdLinha(l), 0),
@@ -192,4 +200,85 @@ export function rankingProdutos(vendas: readonly VendaRealizada[], limite = 5): 
   return [...porProduto.values()]
     .sort((a, b) => b.unidades - a.unidades || b.valor - a.valor || a.produtoId.localeCompare(b.produtoId))
     .slice(0, limite);
+}
+
+export type TipoItem = "produto" | "peca";
+export type OrdemRanking = "unidades" | "valor" | "lucro";
+
+export interface ItemVendido {
+  id: string;
+  tipo: TipoItem;
+  /** null = o cadastro não está mais disponível. */
+  nome: string | null;
+  unidades: number;
+  valor: number;
+  /** Mesma regra do histórico do item: só vendas com custo gravado; null = nenhuma tem. */
+  lucro: number | null;
+  ultima: string | null;
+}
+
+export interface OpcoesRanking {
+  tipo?: TipoItem | "todos";
+  ordenarPor?: OrdemRanking;
+  /** Todas as palavras, sem acento nem maiúsculas. */
+  busca?: string;
+  limite?: number;
+}
+
+const decrescente = (a: number | null, b: number | null) =>
+  a === b ? 0 : a === null ? 1 : b === null ? -1 : b - a;
+
+/**
+ * Produtos e peças vendidos (aparelhos não: cada um é unidade única). Empate:
+ * unidades, depois valor. Sem custo gravado vai para o fim na ordem por lucro.
+ */
+export function rankingItens(
+  vendas: readonly VendaRealizada[],
+  { tipo = "todos", ordenarPor = "unidades", busca = "", limite }: OpcoesRanking = {},
+): ItemVendido[] {
+  const porItem = new Map<string, { id: string; tipo: TipoItem; vendas: VendaRealizada[] }>();
+  for (const v of vendas) {
+    const id = v.produtoId ?? v.pecaId;
+    if (!id) continue;
+    const tipoDoItem: TipoItem = v.produtoId ? "produto" : "peca";
+    if (tipo !== "todos" && tipo !== tipoDoItem) continue;
+    const chave = `${tipoDoItem}|${id}`;
+    const item = porItem.get(chave);
+    if (item) item.vendas.push(v);
+    else porItem.set(chave, { id, tipo: tipoDoItem, vendas: [v] });
+  }
+
+  const palavras = normalizarTexto(busca).split(" ").filter(Boolean);
+  const itens: ItemVendido[] = [];
+  for (const { id, tipo: tipoDoItem, vendas: doItem } of porItem.values()) {
+    const nome = doItem.find((v) => v.nomeItem)?.nomeItem ?? null;
+    if (palavras.length) {
+      const texto = normalizarTexto(nome);
+      if (!palavras.every((p) => texto.includes(p))) continue;
+    }
+    const { unidades, valor, lucro, ultima } = resumirVendasItem(doItem);
+    itens.push({ id, tipo: tipoDoItem, nome, unidades, valor, lucro, ultima });
+  }
+  itens.sort((a, b) =>
+    decrescente(a[ordenarPor], b[ordenarPor]) || b.unidades - a.unidades || b.valor - a.valor || a.id.localeCompare(b.id));
+  return limite === undefined ? itens : itens.slice(0, limite);
+}
+
+export interface ResumoPeriodo {
+  total: number;
+  /** Vendas (carrinhos), não itens: mesma contagem do dia da semana. */
+  vendas: number;
+  ticketMedio: number;
+  unidades: number;
+}
+
+export function resumoDoPeriodo(vendas: readonly VendaRealizada[]): ResumoPeriodo {
+  const total = centavos(vendas.reduce((s, v) => s + v.valor, 0));
+  const quantidade = new Set(vendas.map((v) => v.grupoVenda ?? v.id)).size;
+  return {
+    total,
+    vendas: quantidade,
+    ticketMedio: quantidade ? centavos(total / quantidade) : 0,
+    unidades: vendas.reduce((s, v) => s + v.quantidade, 0),
+  };
 }
