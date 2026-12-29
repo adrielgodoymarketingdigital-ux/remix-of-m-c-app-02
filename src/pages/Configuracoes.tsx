@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { BarraAbas, BarraSecoes } from "@/components/configuracoes/NavegacaoConfiguracoes";
 import { FormularioPerfilLoja } from "@/components/configuracoes/FormularioPerfilLoja";
@@ -33,10 +34,17 @@ import { ConfiguracaoLoja } from "@/types/configuracao-loja";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Building2, Eye } from "lucide-react";
+import { Building2, Eye, Loader2 } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { cn } from "@/lib/utils";
+import type { SecaoTelaFiscal } from "./ConfiguracaoFiscal";
+
+// Só baixa para quem abre a aba Fiscal.
+const ConfiguracaoFiscal = lazy(() => import("./ConfiguracaoFiscal"));
+const AtivacaoFiscal = lazy(() => import("./AtivacaoFiscal"));
+const ImportarXmlCompra = lazy(() => import("./ImportarXmlCompra"));
 
 const BOTAO_CONTORNO =
   "inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -69,6 +77,20 @@ function BotaoVerLoja({ config }: { config: ConfiguracaoLoja | null }) {
     <Link to="/catalogo" className={BOTAO_CONTORNO} title={t("verMinhaLojaDica")}>
       {conteudo}
     </Link>
+  );
+}
+
+/**
+ * Empresa, CSC e perfis são partes da MESMA tela, montada uma vez só: trocar
+ * entre elas não perde o que foi digitado.
+ */
+function ConteudoFiscal({ secao }: { secao: SecaoConfiguracoes }) {
+  return (
+    <Suspense fallback={<Loader2 className="mx-auto my-10 h-8 w-8 animate-spin text-primary" aria-hidden="true" />}>
+      {secao === "ativacao" ? <AtivacaoFiscal embutido />
+        : secao === "xml-compra" ? <ImportarXmlCompra embutido />
+        : <ConfiguracaoFiscal secao={secao as SecaoTelaFiscal} />}
+    </Suspense>
   );
 }
 
@@ -138,6 +160,8 @@ export default function Configuracoes() {
   }
 
   const { aba, secao } = local;
+  // Os cartões do perfil nunca fizeram parte das telas do Fiscal.
+  const comPerfil = aba !== "fiscal";
 
   return (
     <AppLayout>
@@ -188,7 +212,7 @@ export default function Configuracoes() {
           )}
 
           {/* Status do perfil (mesma porcentagem/campos de validarParaRecibos) */}
-          <CardStatusPerfil status={statusRecibos} />
+          {comPerfil && <CardStatusPerfil status={statusRecibos} />}
 
           <Tabs value={aba} onValueChange={(v) => irPara(v as AbaConfiguracoes)} className="w-full">
             <BarraAbas abas={abasVisiveis(acessos)} />
@@ -197,8 +221,14 @@ export default function Configuracoes() {
                 <BarraSecoes aba={aba} secoes={secoesVisiveis(aba, acessos)} atual={secao} />
 
                 {/* Conteúdo das abas + cartão "Progresso do Perfil" ao lado (1 coluna abaixo do xl) */}
-                <div className="mt-5 grid items-start gap-5 sm:mt-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+                <div className={cn("mt-5 grid items-start gap-5 sm:mt-6", comPerfil && "xl:grid-cols-[minmax(0,1fr)_300px]")}>
                   <div className="min-w-0">
+                    {aba === "fiscal" && (
+                      <TabsContent value={secao} className="mt-0">
+                        <ConteudoFiscal secao={secao} />
+                      </TabsContent>
+                    )}
+
                     <TabsContent value="perfil" className="space-y-4 mt-0">
                       <FormularioPerfilLoja
                         configuracao={config}
@@ -255,7 +285,7 @@ export default function Configuracoes() {
                     </TabsContent>
                   </div>
 
-                  <CardProgressoPerfil status={statusRecibos} />
+                  {comPerfil && <CardProgressoPerfil status={statusRecibos} />}
                 </div>
               </Tabs>
             </TabsContent>
