@@ -2368,8 +2368,11 @@ export type Database = {
       }
       fiscal_perfis_tributarios: {
         Row: {
+          aliquota_credito_sn: number | null
           ativo: boolean
           cfop: string | null
+          confirmado_em: string | null
+          confirmado_por: string | null
           created_at: string
           csosn_cst: string | null
           descricao: string | null
@@ -2381,13 +2384,17 @@ export type Database = {
           tipo_item: string
           uf: string | null
           updated_at: string
+          user_id: string | null
           validado_em: string | null
           validado_por: string | null
           versao: number
         }
         Insert: {
+          aliquota_credito_sn?: number | null
           ativo?: boolean
           cfop?: string | null
+          confirmado_em?: string | null
+          confirmado_por?: string | null
           created_at?: string
           csosn_cst?: string | null
           descricao?: string | null
@@ -2399,13 +2406,17 @@ export type Database = {
           tipo_item: string
           uf?: string | null
           updated_at?: string
+          user_id?: string | null
           validado_em?: string | null
           validado_por?: string | null
           versao?: number
         }
         Update: {
+          aliquota_credito_sn?: number | null
           ativo?: boolean
           cfop?: string | null
+          confirmado_em?: string | null
+          confirmado_por?: string | null
           created_at?: string
           csosn_cst?: string | null
           descricao?: string | null
@@ -2417,6 +2428,7 @@ export type Database = {
           tipo_item?: string
           uf?: string | null
           updated_at?: string
+          user_id?: string | null
           validado_em?: string | null
           validado_por?: string | null
           versao?: number
