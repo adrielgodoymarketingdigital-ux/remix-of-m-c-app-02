@@ -28,6 +28,7 @@ import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { ambienteConfigFiscal, erroCodigosNfse } from "@/lib/fiscal/nfse";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
+import { AvisoValidadeCertificado } from "@/components/fiscal/AvisoValidadeCertificado";
 import { CartaoAtivacaoFiscal, ROTA_ATIVACAO_FISCAL } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useInfoNfse } from "@/hooks/useNfse";
@@ -166,6 +167,8 @@ export default function ConfiguracaoFiscal() {
     setForm((f) => ({ ...f, [campo]: valor }));
 
   const conectado = !!config?.spedy_company_id;
+  // Produção configurada à mão: o certificado novo não é enviado por esta tela.
+  const trocaPeloSuporte = ambienteConfigFiscal(config?.ambiente) === "producao" && producaoLoja.etapa !== "ativa";
   // Sobre o que já está SALVO: é isso que fiscal-empresa-criar vai ler.
   const pendencias = carregandoLoja ? [] : pendenciasConexao(loja, config);
 
@@ -242,6 +245,29 @@ export default function ConfiguracaoFiscal() {
           </Alert>
 
           <AvisoUsoNotas />
+
+          {!bloqueadoFilial && !carregandoIdentidade && !carregando && !(donoEmProducao && producaoLoja.carregando) && (
+            <AvisoValidadeCertificado
+              validade={conectado ? config?.certificado_validade : null}
+              hoje={dataBrasiliaISO()}
+              peloSuporte={trocaPeloSuporte}
+            >
+              {producaoLoja.etapa === "ativa" ? (
+                <Button asChild variant="outline" className="h-11 bg-background text-foreground">
+                  <Link to={ROTA_ATIVACAO_FISCAL}>{t("conexaoEmissor.trocarCertificado")}</Link>
+                </Button>
+              ) : !trocaPeloSuporte && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 bg-background text-foreground"
+                  onClick={() => document.getElementById("conexao-emissor")?.scrollIntoView({ behavior: "smooth" })}
+                >
+                  {t("validadeCertificado.enviarNovo")}
+                </Button>
+              )}
+            </AvisoValidadeCertificado>
+          )}
 
           {!bloqueadoFilial && !carregando && !erro && <CartaoAtivacaoFiscal config={config} />}
 

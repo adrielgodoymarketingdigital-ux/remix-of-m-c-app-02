@@ -34,9 +34,6 @@ export function diasAte(validade: string, hoje: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-/** Aviso quando o certificado está para vencer (até 30 dias). */
-export const DIAS_AVISO_VENCIMENTO = 30;
-
 /** Por que ainda falta certificado (texto simples para a tela). */
 export function motivoFaltaCertificado(c: CamposConexao): string {
   if (c.certificado_status === "vencido") {

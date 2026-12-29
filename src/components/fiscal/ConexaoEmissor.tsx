@@ -9,13 +9,12 @@ import { FormCertificadoA1 } from "@/components/fiscal/FormCertificadoA1";
 import {
   AVISO_VINCULADA_TITULAR,
   type CamposConexao,
-  DIAS_AVISO_VENCIMENTO,
-  diasAte,
   estadoConexao,
   formatarData,
   motivoFaltaCertificado,
 } from "@/lib/fiscal/conexaoEmissor";
 import { ambienteConfigFiscal } from "@/lib/fiscal/nfse";
+import { diasValidadeCertificado, situacaoValidadeCertificado } from "@/lib/fiscal/validadeCertificado";
 
 export interface ErroConexao {
   mensagem: string;
@@ -61,10 +60,12 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
   const ocupado = p.conectando || p.enviando || p.atualizando;
 
   const validade = p.config?.certificado_validade ?? null;
-  const dias = validade ? diasAte(validade, p.hoje) : null;
+  const dias = diasValidadeCertificado(validade, p.hoje);
+  const situacao = situacaoValidadeCertificado(validade, p.hoje);
+  const avisarValidade = dias !== null && situacao !== null && situacao !== "ok";
 
   return (
-    <Card className="rounded-2xl" data-testid="conexao-emissor" data-estado={estado}>
+    <Card id="conexao-emissor" className="scroll-mt-20 rounded-2xl" data-testid="conexao-emissor" data-estado={estado}>
       <CardHeader>
         <CardTitle className="text-lg">Conexão com o emissor</CardTitle>
         <CardDescription data-testid="conexao-emissor-ambiente" data-ambiente={producao ? "producao" : "homologacao"}>
@@ -141,19 +142,33 @@ export function ConexaoEmissor(p: ConexaoEmissorProps) {
         {estado === "pronto" && (
           <div className="space-y-3">
             <div className="flex gap-3">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+              {situacao === "vencido"
+                ? <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
+                : <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />}
               <div className="space-y-1">
-                <p className="font-medium">Pronto</p>
+                <p className="font-medium">{situacao === "vencido" ? t("validadeCertificado.tituloVencido") : "Pronto"}</p>
                 <p className="text-sm text-muted-foreground">
                   Certificado válido até <span className="font-medium text-foreground">{formatarData(validade)}</span>.
                 </p>
-                {dias !== null && dias <= DIAS_AVISO_VENCIMENTO && (
-                  <p className="text-sm text-amber-700">
-                    {dias <= 0 ? "Vence hoje." : `Vence em ${dias} ${dias === 1 ? "dia" : "dias"}.`} Providencie a renovação.
+                {avisarValidade && (
+                  <p className="text-sm text-amber-700 dark:text-amber-400">
+                    {dias < 0
+                      ? t("validadeCertificado.curtoVenceu", { data: formatarData(validade) })
+                      : t("validadeCertificado.curtoEm", { count: dias })} {t("validadeCertificado.providencie")}
                   </p>
                 )}
               </div>
             </div>
+            {/* Perto de vencer (ou vencido): dá para enviar o novo sem esperar. Em produção a troca é em outro lugar. */}
+            {!producao && avisarValidade && (
+              <FormCertificadoA1
+                desabilitado={!p.habilitado || ocupado}
+                enviando={p.enviando}
+                onEnviar={p.onEnviarCertificado}
+                onErroLocal={setErroLocal}
+                rotuloBotao={t("validadeCertificado.enviarNovo")}
+              />
+            )}
             <Button type="button" variant="outline" onClick={p.onAtualizarStatus} disabled={!p.habilitado || ocupado} className="w-full sm:w-auto">
               {p.atualizando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
               {p.atualizando ? "Atualizando..." : "Atualizar status"}

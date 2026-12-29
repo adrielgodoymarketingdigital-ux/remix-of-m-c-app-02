@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfseOS";
 import { PainelNotaProdutosOS } from "@/components/fiscal/PainelNotaProdutosOS";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
+import { AvisoValidadeCertificado } from "@/components/fiscal/AvisoValidadeCertificado";
 import { DialogDadosFiscaisItemAvulso } from "@/components/fiscal/DialogDadosFiscaisItemAvulso";
 import { DialogIcmsStItem } from "@/components/fiscal/DialogIcmsStItem";
 import type { ItemNotaProdutosOS } from "@/lib/fiscal/notaProdutosOS";
@@ -19,6 +21,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
+import { useProducaoLoja } from "@/hooks/useProducaoLoja";
 import { urlAssinadaNota, useNfseOS } from "@/hooks/useNfse";
 import {
   ambienteNfseOS,
@@ -59,6 +62,10 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const { config } = useConfigFiscal(visivel);
   const ambiente = ambienteNfseOS(config);
   const habilitado = visivel && ambiente !== null;
+  // Dono em produção: vale o certificado da empresa real. Em homologação e para o admin nenhuma chamada nova.
+  const producaoLoja = useProducaoLoja(visivel && ambiente === "producao");
+  const donoEmProducao = producaoLoja.dono && ambiente === "producao";
+  const certificadoDaLoja = producaoLoja.etapa === "ativa" ? producaoLoja.dados?.certificado_validade : null;
   const { nota, carregando, erro, emitir, atualizar, cancelar } = useNfseOS(ordemId, habilitado);
   const [confirmando, setConfirmando] = useState(false);
   const [entendeNotaReal, setEntendeNotaReal] = useState(false);
@@ -301,6 +308,17 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   return (
     <>
     <AvisoUsoNotas className="mt-3" />
+    <AvisoValidadeCertificado
+      curto
+      className="mt-3"
+      hoje={hoje}
+      validade={donoEmProducao ? certificadoDaLoja : config?.certificado_validade}
+      peloSuporte={ambiente === "producao" && !donoEmProducao}
+    >
+      <Link to="/configuracoes/fiscal" className="inline-flex min-h-[44px] items-center font-medium underline">
+        {t("validadeCertificado.abrirFiscal")}
+      </Link>
+    </AvisoValidadeCertificado>
     {comProdutos
       ? (
         <Tabs defaultValue="servicos" className="mt-3" data-testid="nota-fiscal-abas">
