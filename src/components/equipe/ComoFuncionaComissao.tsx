@@ -91,6 +91,11 @@ export function ComoFuncionaComissao({ className }: { className?: string }) {
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>Só OS entregues geram comissão.</li>
                 <li>
+                  Venda avulsa e serviço avulso com funcionário escolhido seguem a mesma regra dele: a venda avulsa conta
+                  como venda e o serviço avulso como serviço. São calculados com a configuração atual. Avulso cancelado
+                  ou estornado não conta.
+                </li>
+                <li>
                   Serviços sem técnico ligado ficam com o Técnico Principal. Se o próprio Técnico Principal também
                   estiver ligado a um serviço da OS, na Comissão por Tipo de Serviço ele ganha só pelos serviços em
                   que está ligado.

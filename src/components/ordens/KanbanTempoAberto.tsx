@@ -1,3 +1,4 @@
+import { FuncionarioDoAvulso } from "@/components/ordens/FuncionarioDoAvulso";
 import { useMemo, useState } from "react";
 import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -120,6 +121,7 @@ function KanbanCard({
       <p className="text-xs text-muted-foreground line-clamp-2">
         {ordem.defeito_relatado}
       </p>
+      <FuncionarioDoAvulso ordem={ordem} />
 
       {statusConfig && (
         <div className="flex items-center gap-1.5">

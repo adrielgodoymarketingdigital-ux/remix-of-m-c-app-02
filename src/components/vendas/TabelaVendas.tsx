@@ -14,6 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Venda } from "@/types/venda";
+import { NomeFuncionarioComissao } from "@/components/equipe/SelectFuncionarioComissao";
+import type { Funcionario } from "@/types/funcionario";
 import { getNomeItem } from "@/lib/vendas/itensVenda";
 import { DialogEditarVenda } from "./DialogEditarVenda";
 import { extrairDataLocal } from "@/lib/formatters";
@@ -62,10 +64,15 @@ interface TabelaVendasProps {
     parcela_numero?: number | null;
     total_parcelas?: number | null;
     total?: number;
+    funcionario_id?: string | null;
   }) => Promise<boolean>;
   onCancelarContaAPrazoOS?: (contaId: string, ordemId: string) => Promise<boolean>;
   onAlterarDataVenda?: (vendaId: string, novaDataISO: string) => Promise<boolean>;
+  /** Funcionários da loja: nome e troca de quem recebe a comissão da venda avulsa. */
+  funcionarios?: Funcionario[];
 }
+
+const SEM_FUNCIONARIOS: Funcionario[] = [];
 
 // Rótulos de tipo: vendas:tabela.tipos; formas de pagamento: comum.formaPagamento.longo.
 
@@ -211,7 +218,7 @@ function DataVendaCompacta({ data, className = "" }: { data: string; className?:
   );
 }
 
-export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebido, onExcluirVenda, onMarcarPendente, onEditarVenda, onCancelarContaAPrazoOS, onAlterarDataVenda }: TabelaVendasProps) => {
+export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebido, onExcluirVenda, onMarcarPendente, onEditarVenda, onCancelarContaAPrazoOS, onAlterarDataVenda, funcionarios = SEM_FUNCIONARIOS }: TabelaVendasProps) => {
   const [vendaSelecionada, setVendaSelecionada] = useState<Venda | null>(null);
   const [vendasGrupoSelecionado, setVendasGrupoSelecionado] = useState<Venda[] | null>(null);
   const [dialogReciboAberto, setDialogReciboAberto] = useState(false);
@@ -522,7 +529,9 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
   const renderItemCompacto = (venda: Venda) => {
     const nome = nomeItem(venda);
     const qtd = venda.quantidade > 1 ? `${venda.quantidade}× ` : "";
-    return <TextoTruncado texto={`${qtd}${nome}`} tooltip={qtd ? t("tabela.itemQuantidade", { nome, quantidade: venda.quantidade }) : nome} />;
+    const texto = <TextoTruncado texto={`${qtd}${nome}`} tooltip={qtd ? t("tabela.itemQuantidade", { nome, quantidade: venda.quantidade }) : nome} />;
+    if (venda.tipo !== "avulsa" || !venda.funcionario_id) return texto;
+    return <>{texto}<NomeFuncionarioComissao funcionarios={funcionarios} funcionarioId={venda.funcionario_id} className="text-xs" /></>;
   };
 
   // Tabela desktop: status + forma de pagamento numa coluna só; detalhes (parcela,
@@ -677,6 +686,9 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
                             {venda.numero_venda && <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">#{venda.numero_venda}</span>}
                           </p>
                           <p className="mt-[5px] break-words text-[11px] leading-normal text-muted-foreground">{venda.clientes?.nome || t("tabela.clienteNaoInformado")}</p>
+                          {venda.tipo === "avulsa" && (
+                            <NomeFuncionarioComissao funcionarios={funcionarios} funcionarioId={venda.funcionario_id} className="text-[11px]" />
+                          )}
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-[5px]">
                           <Badge className={cn(SELO, tipoColors[venda.tipo])}>{tipoLabels[venda.tipo]}</Badge>
@@ -808,7 +820,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <DialogEditarVenda open={dialogEditarAberto} onOpenChange={setDialogEditarAberto} venda={vendaSelecionada} onSalvar={handleSalvarEdicao} salvando={salvandoEdicao} />
+        <DialogEditarVenda open={dialogEditarAberto} onOpenChange={setDialogEditarAberto} venda={vendaSelecionada} onSalvar={handleSalvarEdicao} salvando={salvandoEdicao} funcionarios={funcionarios} />
         {dialogCancelarSaldo}
         {dialogAlterarData}
       </>
@@ -957,7 +969,7 @@ export const TabelaVendas = ({ vendas, loading, onCancelarVenda, onMarcarRecebid
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <DialogEditarVenda open={dialogEditarAberto} onOpenChange={setDialogEditarAberto} venda={vendaSelecionada} onSalvar={handleSalvarEdicao} salvando={salvandoEdicao} />
+      <DialogEditarVenda open={dialogEditarAberto} onOpenChange={setDialogEditarAberto} venda={vendaSelecionada} onSalvar={handleSalvarEdicao} salvando={salvandoEdicao} funcionarios={funcionarios} />
       {dialogCancelarSaldo}
       {dialogAlterarData}
     </>

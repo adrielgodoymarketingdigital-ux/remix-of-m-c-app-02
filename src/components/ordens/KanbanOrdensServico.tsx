@@ -1,3 +1,4 @@
+import { FuncionarioDoAvulso } from "@/components/ordens/FuncionarioDoAvulso";
 import { useMemo, useState } from "react";
 import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -87,6 +88,7 @@ function KanbanCard({
         {ordem.dispositivo_marca} {ordem.dispositivo_modelo}
       </p>
       <SeloDispositivosAdicionais osId={ordem.id} />
+      <FuncionarioDoAvulso ordem={ordem} />
       {ordem.defeito_relatado && (
         <p className="text-xs text-muted-foreground/70 italic truncate">
           {ordem.defeito_relatado}

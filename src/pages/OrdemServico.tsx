@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState, useMemo, useRef } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus, FileText, Settings, Hash, MessageCircle, Layout, ClipboardList, Palette, Wrench, Trash2, Upload, CreditCard, List, Columns3, CalendarIcon, X, Tag, RadioTower, Copy, Eye, ChevronUp, ChevronDown, CheckSquare, RefreshCw, MapPin, Download, Timer, SlidersHorizontal, Smartphone, Target, ChartNoAxesColumnIncreasing, Users, ShieldCheck } from "lucide-react";
@@ -58,7 +58,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { AdicionaisPorOSProvider } from "@/contexts/AdicionaisPorOSContext";
 import { TermoResponsabilidadeConfig } from "@/types/configuracao-loja";
 import { supabase } from "@/integrations/supabase/client";
-import { useServicosAvulsos } from "@/hooks/useServicosAvulsos";
+import { type ServicoAvulso, useServicosAvulsos } from "@/hooks/useServicosAvulsos";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -94,6 +94,7 @@ const ConfiguracaoTaxasCartao = lazy(() => import("@/components/configuracoes/Co
 const ConfiguracaoStatusOS = lazy(() => import("@/components/configuracoes/ConfiguracaoStatusOS").then((m) => ({ default: m.ConfiguracaoStatusOS })));
 const ConfiguracaoLocalizacaoOS = lazy(() => import("@/components/configuracoes/ConfiguracaoLocalizacaoOS").then((m) => ({ default: m.ConfiguracaoLocalizacaoOS })));
 const DialogLimiteAtingido = lazy(() => import("@/components/planos/DialogLimiteAtingido").then((m) => ({ default: m.DialogLimiteAtingido })));
+const DialogFuncionarioAvulso = lazy(() => import("@/components/ordens/DialogFuncionarioAvulso").then((m) => ({ default: m.DialogFuncionarioAvulso })));
 const DialogServicoAvulso = lazy(() => import("@/components/ordens/DialogServicoAvulso").then((m) => ({ default: m.DialogServicoAvulso })));
 const DialogImportarOS = lazy(() => import("@/components/ordens/DialogImportarOS").then((m) => ({ default: m.DialogImportarOS })));
 const DialogExportarRelatorio = lazy(() => import("@/components/ordens/DialogExportarRelatorio").then((m) => ({ default: m.DialogExportarRelatorio })));
@@ -217,6 +218,7 @@ export default function OrdemServicoPage() {
   const [dialogProblemaGarantia, setDialogProblemaGarantia] = useState(false);
   const [ordemParaGarantia, setOrdemParaGarantia] = useState<string | null>(null);
   const [dialogServicoAvulso, setDialogServicoAvulso] = useState(false);
+  const [avulsoParaEditar, setAvulsoParaEditar] = useState<ServicoAvulso | null>(null);
   const [avulsoParaExcluir, setAvulsoParaExcluir] = useState<string | null>(null);
   const [dialogImportarOS, setDialogImportarOS] = useState(false);
   const [dialogExportarRelatorio, setDialogExportarRelatorio] = useState(false);
@@ -243,10 +245,19 @@ export default function OrdemServicoPage() {
   const [lojaFiltro, setLojaFiltro] = useState("todos");
   const { obterContagemOSMes, abrirPaginaPagamento, limites, carregando: assinaturaCarregando, planoVencido, planoAnterior, temAcessoModulo } = useAssinatura();
   const { statusList, getStatusBySlug } = useOSStatusConfig();
-  const { servicosAvulsos, criarServicoAvulso, atualizarStatusAvulso, excluirServicoAvulso } = useServicosAvulsos();
+  const { servicosAvulsos, criarServicoAvulso, atualizarStatusAvulso, atualizarFuncionarioAvulso, excluirServicoAvulso } = useServicosAvulsos();
   const { compartilharWhatsApp, gerarLink } = useOSTracking();
-  const { lojaUserId, podeCompartilharLink, podeVerTecnicos } = useFuncionarioPermissoes();
+  const { lojaUserId, funcionarioId, isFuncionario, podeCompartilharLink, podeVerTecnicos } = useFuncionarioPermissoes();
   const { funcionarios } = useFuncionarios(lojaUserId);
+  // Serviço avulso: quem não pode ver os técnicos da OS só enxerga a si mesmo.
+  const funcionariosDoAvulso = useMemo(
+    () => (podeVerTecnicos ? funcionarios : funcionarios.filter((f) => f.id === funcionarioId)),
+    [funcionarios, podeVerTecnicos, funcionarioId],
+  );
+  const nomeFuncionario = useCallback(
+    (id: string | null | undefined) => (id ? funcionariosDoAvulso.find((f) => f.id === id)?.nome ?? null : null),
+    [funcionariosDoAvulso],
+  );
   const tecnicosDisponiveis = podeVerTecnicos
     ? funcionarios.filter((f) => f.ativo).map((f) => ({ id: f.id, nome: f.nome, cargo: f.cargo }))
     : undefined;
@@ -453,16 +464,21 @@ export default function OrdemServicoPage() {
       dispositivo_cor: null,
       dispositivo_numero_serie: null,
       senha_desbloqueio: null,
-      avarias: { is_avulso: true, custo: sa.custo, lucro: sa.lucro },
+      avarias: { is_avulso: true, custo: sa.custo, lucro: sa.lucro, funcionario_nome: nomeFuncionario(sa.funcionario_id) },
       cliente_id: "",
       funcionario_id: null,
       tempo_garantia: null,
       cliente: { id: "", nome: "—", telefone: null, cpf: null, endereco: null },
     } as OrdemServico));
     return [...ordens, ...avulsosComoOrdens];
-  }, [ordens, servicosAvulsosFiltrados]);
+  }, [ordens, servicosAvulsosFiltrados, nomeFuncionario]);
 
   const handleEditar = async (ordem: OrdemServico) => {
+    const avulso = servicosAvulsos.find((sa) => sa.id === ordem.id);
+    if (avulso && funcionariosDoAvulso.length > 0) {
+      setAvulsoParaEditar(avulso);
+      return;
+    }
     const ordemCompleta = await buscarOrdemCompleta(ordem.id);
     if (!ordemCompleta) return;
     setOrdemSelecionada(ordemCompleta);
@@ -1403,7 +1419,7 @@ export default function OrdemServicoPage() {
                         dispositivo_cor: null,
                         dispositivo_numero_serie: null,
                         senha_desbloqueio: null,
-                        avarias: { is_avulso: true, custo: sa.custo, lucro: sa.lucro },
+                        avarias: { is_avulso: true, custo: sa.custo, lucro: sa.lucro, funcionario_nome: nomeFuncionario(sa.funcionario_id) },
                         cliente_id: "",
                         funcionario_id: null,
                         tempo_garantia: null,
@@ -1492,7 +1508,7 @@ export default function OrdemServicoPage() {
                         dispositivo_cor: null,
                         dispositivo_numero_serie: null,
                         senha_desbloqueio: null,
-                        avarias: { is_avulso: true, custo: sa.custo, lucro: sa.lucro },
+                        avarias: { is_avulso: true, custo: sa.custo, lucro: sa.lucro, funcionario_nome: nomeFuncionario(sa.funcionario_id) },
                         cliente_id: "",
                         funcionario_id: null,
                         tempo_garantia: null,
@@ -1579,6 +1595,15 @@ export default function OrdemServicoPage() {
             open={dialogServicoAvulso}
             onOpenChange={setDialogServicoAvulso}
             onCriar={(dados) => criarServicoAvulso(dados, limites?.servicos_avulsos_mes)}
+            funcionarios={funcionariosDoAvulso}
+            funcionarioPadraoId={isFuncionario ? funcionarioId : null}
+          />
+
+          <DialogFuncionarioAvulso
+            servico={avulsoParaEditar}
+            onOpenChange={(aberto) => { if (!aberto) setAvulsoParaEditar(null); }}
+            funcionarios={funcionariosDoAvulso}
+            onSalvar={atualizarFuncionarioAvulso}
           />
 
           <AlertDialog

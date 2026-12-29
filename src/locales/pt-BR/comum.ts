@@ -328,6 +328,30 @@ const comum = {
     erro: "Não foi possível carregar o histórico de vendas.",
     tentarDeNovo: "Tentar de novo",
   },
+  // Venda avulsa e serviço avulso com funcionário (campo, listas e Equipe).
+  avulsos: {
+    funcionario: "Funcionário (comissão)",
+    nenhum: "Nenhum funcionário",
+    inativo: "{{nome}} (inativo)",
+    comissaoDe: "Comissão: {{nome}}",
+    vendaAvulsa: "Venda avulsa",
+    servicoAvulso: "Serviço avulso",
+    editarTitulo: "Funcionário do serviço avulso",
+    editarDescricao: "Quem recebe a comissão deste serviço. O valor segue a regra que já está no cadastro do funcionário.",
+    cancelar: "Cancelar",
+    salvar: "Salvar",
+    salvando: "Salvando...",
+    salvo: "Funcionário atualizado!",
+    erroSalvar: "Não foi possível alterar o funcionário",
+    tituloPerfil: "Vendas e serviços avulsos",
+    valor: "Valor",
+    comissao: "Comissão",
+    incluidos_zero: "Inclui {{count}} avulsos: {{comissao}} de comissão",
+    incluidos_one: "Inclui {{count}} avulso: {{comissao}} de comissão",
+    incluidos_other: "Inclui {{count}} avulsos: {{comissao}} de comissão",
+    semTipo: "O nome deste serviço não corresponde a nenhum Tipo de Serviço com comissão deste funcionário.",
+    ambiguo: "O nome deste serviço corresponde a mais de um Tipo de Serviço, com comissões diferentes.",
+  },
 } as const;
 
 export default comum;

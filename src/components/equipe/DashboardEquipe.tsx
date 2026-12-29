@@ -17,6 +17,7 @@ import {
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { Button } from "@/components/ui/button";
 import type { Funcionario } from "@/types/funcionario";
+import { DetalheAvulsos, temAvulsos } from "@/components/equipe/DetalheAvulsos";
 import { useComissoes, useComissoesSerieMensal } from "@/hooks/useComissoes";
 import { PerfilDesempenhoFuncionario } from "./PerfilDesempenhoFuncionario";
 import { ComoFuncionaComissao } from "./ComoFuncionaComissao";
@@ -110,6 +111,8 @@ export function DashboardEquipe({ funcionarios }: DashboardEquipeProps) {
       toast.error("Nenhum dado para exportar");
       return;
     }
+    // As duas colunas só entram na planilha de quem usa avulso com funcionário.
+    const comAvulsos = comissoesFiltradas.some(temAvulsos);
     const dados = comissoesFiltradas.map((c) => ({
       Funcionário: c.nome,
       Cargo: c.cargo || "—",
@@ -117,6 +120,9 @@ export function DashboardEquipe({ funcionarios }: DashboardEquipeProps) {
       OS: c.quantidadeOS,
       "Total Vendido": c.totalVendas,
       Comissão: c.comissaoCalculada,
+      ...(comAvulsos
+        ? { "Comissão de vendas avulsas": c.vendasAvulsas.comissao, "Comissão de serviços avulsos": c.servicosAvulsos.comissao }
+        : {}),
     }));
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(dados);
@@ -388,13 +394,14 @@ export function DashboardEquipe({ funcionarios }: DashboardEquipeProps) {
                          {c.comissaoCalculada > 0 ? (
                            <div>
                              <span className="font-bold text-primary"><ValorMonetario valor={c.comissaoCalculada} /></span>
-                             {c.detalhePorCargo && c.detalhePorCargo.length > 1 && (
+                             {(c.detalhePorCargo.length > 1 || temAvulsos(c)) && (
                                <div className="mt-1 space-y-0.5">
                                  {c.detalhePorCargo.map((d, i) => (
                                    <p key={i} className="text-xs text-muted-foreground">
                                      {d.cargo}: <ValorMonetario valor={d.comissao} />
                                    </p>
                                  ))}
+                                 <DetalheAvulsos comissao={c} />
                                </div>
                              )}
                            </div>

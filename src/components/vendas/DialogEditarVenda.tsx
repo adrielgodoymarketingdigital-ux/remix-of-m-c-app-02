@@ -22,6 +22,8 @@ import {
 import { Venda } from "@/types/venda";
 import { useEmpresa } from "@/contexts/EmpresaContext";
 import { useFormasPagamentoCustomizadas } from "@/hooks/useFormasPagamentoCustomizadas";
+import { SelectFuncionarioComissao } from "@/components/equipe/SelectFuncionarioComissao";
+import type { Funcionario } from "@/types/funcionario";
 import { extrairNomeFormaCustomizada } from "@/lib/formaPagamento";
 
 interface DialogEditarVendaProps {
@@ -34,8 +36,11 @@ interface DialogEditarVendaProps {
     parcela_numero?: number | null;
     total_parcelas?: number | null;
     total?: number;
+    funcionario_id?: string | null;
   }) => Promise<boolean>;
   salvando?: boolean;
+  /** Para escolher quem recebe a comissão da venda avulsa. */
+  funcionarios?: Funcionario[];
 }
 
 // Rótulos: comum.formaPagamento (longo; "A Receber (A Prazo)" é a variante desta tela).
@@ -52,6 +57,7 @@ export const DialogEditarVenda = ({
   venda,
   onSalvar,
   salvando = false,
+  funcionarios = [],
 }: DialogEditarVendaProps) => {
   const { empresaAtiva } = useEmpresa();
   const { formas: formasCustomizadas } = useFormasPagamentoCustomizadas(empresaAtiva);
@@ -63,6 +69,7 @@ export const DialogEditarVenda = ({
   const [parcelaNumero, setParcelaNumero] = useState<string>("");
   const [totalParcelas, setTotalParcelas] = useState<string>("");
   const [valorTotal, setValorTotal] = useState<string>("");
+  const [funcionarioId, setFuncionarioId] = useState<string | null>(null);
 
   const nomeFormaCustomizadaAtual = venda
     ? venda.forma_pagamento?.startsWith("custom_")
@@ -82,6 +89,7 @@ export const DialogEditarVenda = ({
       setParcelaNumero(venda.parcela_numero?.toString() || "");
       setTotalParcelas(venda.total_parcelas?.toString() || "");
       setValorTotal(venda.total.toFixed(2));
+      setFuncionarioId(venda.funcionario_id ?? null);
     }
   }, [venda, open]);
 
@@ -117,6 +125,10 @@ export const DialogEditarVenda = ({
       dados.data_prevista_recebimento = null;
       dados.parcela_numero = null;
       dados.total_parcelas = null;
+    }
+
+    if (venda.tipo === "avulsa" && funcionarioId !== (venda.funcionario_id ?? null)) {
+      dados.funcionario_id = funcionarioId;
     }
 
     const sucesso = await onSalvar(venda.id, dados);
@@ -197,6 +209,10 @@ export const DialogEditarVenda = ({
               </SelectContent>
             </Select>
           </div>
+
+          {venda.tipo === "avulsa" && (
+            <SelectFuncionarioComissao funcionarios={funcionarios} value={funcionarioId} onChange={setFuncionarioId} />
+          )}
 
           {/* Campos A Prazo / A Receber */}
           {isAPrazo && (

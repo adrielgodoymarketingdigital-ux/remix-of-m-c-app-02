@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import type { ComissaoFuncionario } from "@/hooks/useComissoes";
 import type { Funcionario } from "@/types/funcionario";
+import { DetalheAvulsos, temAvulsos } from "@/components/equipe/DetalheAvulsos";
 import { cn } from "@/lib/utils";
 
 /**
@@ -164,13 +165,14 @@ export function TabelaDesempenhoDesktop({
                         {c.comissaoCalculada > 0 ? (
                           <div>
                             <span className="font-bold text-primary"><ValorMonetario valor={c.comissaoCalculada} /></span>
-                            {c.detalhePorCargo && c.detalhePorCargo.length > 1 && (
+                            {(c.detalhePorCargo.length > 1 || temAvulsos(c)) && (
                               <div className="mt-1 space-y-0.5">
                                 {c.detalhePorCargo.map((d, i) => (
                                   <p key={i} className="text-xs text-muted-foreground">
                                     {d.cargo}: <ValorMonetario valor={d.comissao} />
                                   </p>
                                 ))}
+                                <DetalheAvulsos comissao={c} />
                               </div>
                             )}
                           </div>

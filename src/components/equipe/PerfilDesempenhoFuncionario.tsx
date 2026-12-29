@@ -25,6 +25,10 @@ import {
   formatarMotivoComissao,
 } from "@/lib/ordemServico/comissaoPorTipoServico";
 import { comissaoOsDaParticipacao, valorOsDaParticipacao } from "@/lib/comissao/comissaoOsDoSnapshot";
+import { type AvulsoComComissao, resumirAvulsos } from "@/lib/comissao/comissaoAvulsos";
+import { ListaAvulsosPerfil } from "@/components/equipe/ListaAvulsosPerfil";
+import { useTranslation } from "react-i18next";
+import { formatCurrency } from "@/lib/formatters";
 import { paginarLista, TAMANHOS_PAGINA, type TamanhoPagina } from "@/lib/equipe/paginarLista";
 
 interface PerfilDesempenhoFuncionarioProps {
@@ -451,6 +455,7 @@ export function PerfilDesempenhoFuncionario({ funcionario, open, onOpenChange, m
   const [buscaNumeroOS, setBuscaNumeroOS] = useState("");
   const [osDetalhe, setOsDetalhe] = useState<OSFuncionario | null>(null);
   const { statusList } = useOSStatusConfig();
+  const { t } = useTranslation("comum");
 
   // Ao abrir o dialog para um funcionário, sincroniza o período com o mês
   // selecionado no Dashboard de Equipe (em vez de sempre cair no mês atual).
@@ -503,12 +508,21 @@ export function PerfilDesempenhoFuncionario({ funcionario, open, onOpenChange, m
     [ordensFiltradas],
   );
 
+  // Avulsos seguem os mesmos filtros: período (na consulta), status (só serviço
+  // avulso tem) e a busca por número de OS, que nenhum avulso tem.
+  const avulsos = useMemo((): AvulsoComComissao[] => {
+    if (buscaNumeroOS.trim()) return [];
+    const filtro = statusFiltro.trim().toLowerCase();
+    return (data?.avulsos || []).filter((a) => filtro === "todos" || (a.status || "").trim().toLowerCase() === filtro);
+  }, [data?.avulsos, statusFiltro, buscaNumeroOS]);
+  const totalAvulsos = resumirAvulsos(avulsos);
+
   const totalOS = ordensComissionaveis.length;
-  const totalValor = ordensComissionaveis.reduce((acc, o) => acc + resolverValorOS(o), 0);
+  const totalValor = ordensComissionaveis.reduce((acc, o) => acc + resolverValorOS(o), 0) + totalAvulsos.valor;
   const totalComissao = ordensComissionaveis.reduce((acc, o) => {
     const c = resolverComissaoOS(o);
     return acc + (c || 0);
-  }, 0);
+  }, 0) + totalAvulsos.comissao;
 
   const limparFiltro = () => {
     setDataInicio(undefined);
@@ -659,6 +673,11 @@ export function PerfilDesempenhoFuncionario({ funcionario, open, onOpenChange, m
                     {isLoading ? "..." : <ValorMonetario valor={totalComissao} />}
                   </span>
                 </div>
+                {!isLoading && totalAvulsos.quantidade > 0 && (
+                  <p className="text-xs text-muted-foreground max-sm:col-span-3">
+                    {t("avulsos.incluidos", { count: totalAvulsos.quantidade, comissao: formatCurrency(totalAvulsos.comissao) })}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -682,6 +701,7 @@ export function PerfilDesempenhoFuncionario({ funcionario, open, onOpenChange, m
                 data-lista-historico-os=""
                 className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
               >
+                {!isLoading && <ListaAvulsosPerfil avulsos={avulsos} />}
                 {isLoading ? (
                   <div className="space-y-3 p-3">
                     <Skeleton className="h-10 w-full" />

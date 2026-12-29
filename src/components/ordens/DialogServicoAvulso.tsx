@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -13,19 +13,29 @@ import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/formatters";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { Wrench } from "lucide-react";
+import { SelectFuncionarioComissao } from "@/components/equipe/SelectFuncionarioComissao";
+import type { Funcionario } from "@/types/funcionario";
 
 interface DialogServicoAvulsoProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCriar: (dados: { nome: string; custo: number; preco: number; observacoes?: string }) => Promise<boolean>;
+  onCriar: (dados: { nome: string; custo: number; preco: number; observacoes?: string; funcionario_id?: string | null }) => Promise<boolean>;
+  funcionarios?: Funcionario[];
+  /** Funcionário logado: já vem escolhido, como no PDV. */
+  funcionarioPadraoId?: string | null;
 }
 
-export const DialogServicoAvulso = ({ open, onOpenChange, onCriar }: DialogServicoAvulsoProps) => {
+export const DialogServicoAvulso = ({ open, onOpenChange, onCriar, funcionarios = [], funcionarioPadraoId = null }: DialogServicoAvulsoProps) => {
   const [nome, setNome] = useState("");
   const [custo, setCusto] = useState("");
   const [preco, setPreco] = useState("");
   const [observacoes, setObservacoes] = useState("");
+  const [funcionarioId, setFuncionarioId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open) setFuncionarioId(funcionarioPadraoId);
+  }, [open, funcionarioPadraoId]);
 
   const custoNum = parseFloat(custo) || 0;
   const precoNum = parseFloat(preco) || 0;
@@ -41,6 +51,7 @@ export const DialogServicoAvulso = ({ open, onOpenChange, onCriar }: DialogServi
         custo: custoNum,
         preco: precoNum,
         observacoes: observacoes || undefined,
+        funcionario_id: funcionarioId,
       });
 
       if (sucesso) {
@@ -102,6 +113,8 @@ export const DialogServicoAvulso = ({ open, onOpenChange, onCriar }: DialogServi
               Lucro: <ValorMonetario valor={lucro} />
             </p>
           </div>
+
+          <SelectFuncionarioComissao funcionarios={funcionarios} value={funcionarioId} onChange={setFuncionarioId} />
 
           <div className="space-y-2">
             <Label htmlFor="obs-avulso">Observações</Label>

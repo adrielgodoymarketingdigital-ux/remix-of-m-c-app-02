@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { dataHoje } from "@/lib/formatters";
 import { filtroServicosAvulsosMes } from "@/lib/assinatura/cotaComApagados";
 import { contarApagadosDaCota } from "@/lib/assinatura/consultaCotaApagados";
+import i18n from "@/lib/i18n/instancia";
 import { useEmpresa } from "@/contexts/EmpresaContext";
 import { resolverEmpresaGravacaoSegura } from "@/lib/multiempresas/identidadeGravacao";
 
@@ -15,6 +16,7 @@ export interface ServicoAvulso {
   lucro: number;
   status: string;
   observacoes?: string;
+  funcionario_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -24,6 +26,7 @@ export interface FormularioServicoAvulso {
   custo: number;
   preco: number;
   observacoes?: string;
+  funcionario_id?: string | null;
 }
 
 export function useServicosAvulsos() {
@@ -125,6 +128,7 @@ export function useServicosAvulsos() {
         lucro,
         observacoes: dados.observacoes || null,
         status: "finalizado",
+        ...(dados.funcionario_id ? { funcionario_id: dados.funcionario_id } : {}),
       } as any).select();
 
       if (error) throw error;
@@ -192,6 +196,28 @@ export function useServicosAvulsos() {
     }
   };
 
+  /** Troca (ou tira) quem recebe a comissão. Só o vínculo: valor e financeiro não mudam. */
+  const atualizarFuncionarioAvulso = async (id: string, funcionarioId: string | null): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase
+        .from("servicos_avulsos")
+        .update({ funcionario_id: funcionarioId })
+        .eq("id", id)
+        .select("id");
+      if (error) throw error;
+      // Sem permissão o banco não acusa erro: só não altera nenhuma linha.
+      if (!data?.length) throw new Error("nenhum serviço avulso alterado");
+
+      setServicosAvulsos(prev => prev.map(sa => sa.id === id ? { ...sa, funcionario_id: funcionarioId } : sa));
+      toast.success(i18n.t("avulsos.salvo", { ns: "comum" }));
+      return true;
+    } catch (error) {
+      console.error("Erro ao alterar funcionário do serviço avulso:", error);
+      toast.error(i18n.t("avulsos.erroSalvar", { ns: "comum" }));
+      return false;
+    }
+  };
+
   const excluirServicoAvulso = async (id: string) => {
     if (isOperating) return false;
     setIsOperating(true);
@@ -227,6 +253,7 @@ export function useServicosAvulsos() {
     loading,
     criarServicoAvulso,
     atualizarStatusAvulso,
+    atualizarFuncionarioAvulso,
     excluirServicoAvulso,
     refetch: carregarServicosAvulsos,
   };

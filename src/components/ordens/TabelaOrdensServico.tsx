@@ -1,3 +1,4 @@
+import { FuncionarioDoAvulso } from "@/components/ordens/FuncionarioDoAvulso";
 import {
   Table,
   TableBody,
@@ -255,6 +256,7 @@ export const TabelaOrdensServico = ({
                     <p className="text-xs text-muted-foreground truncate">
                       {isAvulso ? "Serviço Avulso" : `${ordem.dispositivo_marca} ${ordem.dispositivo_modelo}`}
                     </p>
+                    {isAvulso && <FuncionarioDoAvulso ordem={ordem} />}
                     {!isAvulso && <SeloDispositivosAdicionais osId={ordem.id} />}
                     {!isAvulso && colunasAtivas.includes("defeito") && ordem.defeito_relatado && (
                       <p className="text-xs text-muted-foreground/70 truncate italic mt-0.5">
@@ -499,6 +501,7 @@ export const TabelaOrdensServico = ({
                           {isAvulso ? ordem.defeito_relatado : `${ordem.dispositivo_marca} ${ordem.dispositivo_modelo}`}
                         </span>
                         <span className="text-[10px] text-muted-foreground/60 truncate">{ordem.dispositivo_tipo}</span>
+                        {isAvulso && <FuncionarioDoAvulso ordem={ordem} />}
                         {!isAvulso && <SeloDispositivosAdicionais osId={ordem.id} />}
                       </div>
                     </TableCell>

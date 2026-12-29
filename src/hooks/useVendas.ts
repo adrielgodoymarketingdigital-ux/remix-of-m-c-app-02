@@ -174,7 +174,7 @@ export const useVendas = () => {
       // Query vendas avulsas com o mesmo filtro de data
       let queryVendasAvulsas = supabase
         .from("vendas_avulsas" as any)
-        .select("id, descricao, valor, forma_pagamento, observacao, created_at, user_id")
+        .select("*")
         .eq("user_id", resolvedUserId)
         .is("deleted_at", null)
         .order("created_at", { ascending: false });
@@ -275,6 +275,7 @@ export const useVendas = () => {
         custo_unitario: 0,
         forma_pagamento: va.forma_pagamento as Venda["forma_pagamento"],
         user_id: va.user_id,
+        funcionario_id: va.funcionario_id ?? null,
         clientes: null,
         dispositivos: null,
         produtos: { nome: va.descricao, sku: null },
@@ -453,7 +454,7 @@ export const useVendas = () => {
 
         const { data: allAvulsasData } = await supabase
           .from("vendas_avulsas" as any)
-          .select("id, descricao, valor, forma_pagamento, created_at, user_id")
+          .select("*")
           .eq("user_id", resolvedUserId)
           .is("deleted_at", null)
           .order("created_at", { ascending: false });
@@ -471,6 +472,7 @@ export const useVendas = () => {
           custo_unitario: 0,
           forma_pagamento: va.forma_pagamento as Venda["forma_pagamento"],
           user_id: va.user_id,
+          funcionario_id: va.funcionario_id ?? null,
           clientes: null,
           dispositivos: null,
           produtos: { nome: va.descricao, sku: null },
@@ -987,6 +989,8 @@ export const useVendas = () => {
     parcela_numero?: number | null;
     total_parcelas?: number | null;
     total?: number;
+    /** Só venda avulsa: quem recebe a comissão (ausente = não mexe). */
+    funcionario_id?: string | null;
   }): Promise<boolean> => {
     try {
       const vendaOriginal = vendas.find((v) => v.id === vendaId);
@@ -1032,20 +1036,25 @@ export const useVendas = () => {
 
       // Vendas avulsas vivem em vendas_avulsas, não em vendas — sem parcelamento/contas a receber.
       if (vendaOriginal.tipo === "avulsa") {
-        const updateAvulsa: { forma_pagamento: string; valor?: number } = {
+        const updateAvulsa: { forma_pagamento: string; valor?: number; funcionario_id?: string | null } = {
           forma_pagamento: dados.forma_pagamento,
         };
         if (dados.total !== undefined && Number(dados.total) !== Number(vendaOriginal.total)) {
           updateAvulsa.valor = dados.total;
         }
+        if (dados.funcionario_id !== undefined) updateAvulsa.funcionario_id = dados.funcionario_id;
 
-        const { error: erroAvulsa } = await supabase
+        const { data: alteradas, error: erroAvulsa } = await supabase
           .from("vendas_avulsas" as any)
           .update(updateAvulsa)
           .eq("id", vendaId)
-          .eq("user_id", vendaOriginal.user_id);
+          .eq("user_id", vendaOriginal.user_id)
+          .select("id");
 
         if (erroAvulsa) throw erroAvulsa;
+        // Só o dono pode editar (RLS); para os outros o banco não acusa erro,
+        // apenas não altera nenhuma linha.
+        if (!alteradas?.length) throw new Error("nenhuma venda avulsa alterada");
 
         toast({
           title: tV("avisos.atualizadaTitulo"),
@@ -1058,6 +1067,7 @@ export const useVendas = () => {
                 ...v,
                 forma_pagamento: dados.forma_pagamento as Venda["forma_pagamento"],
                 total: updateAvulsa.valor ?? v.total,
+                funcionario_id: updateAvulsa.funcionario_id === undefined ? v.funcionario_id : updateAvulsa.funcionario_id,
               }
             : v
         ));

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useEmpresa } from "@/contexts/EmpresaContext";
@@ -27,6 +27,8 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "@/lib/i18n/instancia";
+import { useFuncionarios } from "@/hooks/useFuncionarios";
+import { NomeFuncionarioComissao, SelectFuncionarioComissao } from "@/components/equipe/SelectFuncionarioComissao";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { useNomesFormaPagamento } from "@/hooks/useNomesFormaPagamento";
 
@@ -37,6 +39,7 @@ interface VendaAvulsa {
   forma_pagamento: string;
   observacao: string | null;
   created_at: string;
+  funcionario_id?: string | null;
 }
 
 // Formas desta tela; os nomes vêm de comum.formaPagamento (variantes "Pix" e "Transferência").
@@ -51,7 +54,8 @@ interface Props {
 }
 
 export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
-  const { lojaUserId } = useFuncionarioPermissoes();
+  const { lojaUserId, funcionarioId: funcionarioLogadoId, isFuncionario } = useFuncionarioPermissoes();
+  const { funcionarios } = useFuncionarios(lojaUserId);
   const { empresaAtiva } = useEmpresa();
   const { formas: formasCustomizadas } = useFormasPagamentoCustomizadas(empresaAtiva);
   const { t } = useTranslation("pdv");
@@ -64,10 +68,12 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
     debito: nomesForma.longo.debito,
     transferencia: nomesForma.transferencia,
   };
+  const funcionarioPadraoId = isFuncionario ? funcionarioLogadoId ?? null : null;
   const [descricao, setDescricao] = useState("");
   const [valor, setValor] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("");
   const [observacao, setObservacao] = useState("");
+  const [funcionarioId, setFuncionarioId] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [vendasHoje, setVendasHoje] = useState<VendaAvulsa[]>([]);
   const [carregandoVendas, setCarregandoVendas] = useState(false);
@@ -84,7 +90,7 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
     setCarregandoVendas(true);
     const { data } = await supabase
       .from("vendas_avulsas")
-      .select("id, descricao, valor, forma_pagamento, observacao, created_at")
+      .select("*")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .gte("created_at", inicioDia)
@@ -95,19 +101,26 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
     setCarregandoVendas(false);
   }
 
-  async function handleOpenChange(nextOpen: boolean) {
-    onOpenChange(nextOpen);
-    if (nextOpen) {
-      limparFormulario();
-      await carregarVendasHoje();
-    }
-  }
+  // Quem abre é o PDV (o Dialog só avisa quando ele mesmo fecha), então a
+  // limpeza e a lista do dia dependem de `open`, não do onOpenChange.
+  useEffect(() => {
+    if (!open) return;
+    limparFormulario();
+    void carregarVendasHoje();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Funcionário logado já vem escolhido, como no PDV.
+  useEffect(() => {
+    if (open) setFuncionarioId(funcionarioPadraoId);
+  }, [open, funcionarioPadraoId]);
 
   function limparFormulario() {
     setDescricao("");
     setValor("");
     setFormaPagamento("");
     setObservacao("");
+    setFuncionarioId(funcionarioPadraoId);
   }
 
   async function salvarVendaAvulsa() {
@@ -139,6 +152,7 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
         valor: parseFloat(valor.replace(",", ".")),
         forma_pagamento: formaPagamento,
         observacao: observacao.trim() || null,
+        ...(funcionarioId ? { funcionario_id: funcionarioId } : {}),
       });
 
     if (error) {
@@ -181,7 +195,7 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg sm:max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("vendaAvulsa.titulo")}</DialogTitle>
@@ -237,6 +251,8 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
             </Select>
           </div>
 
+          <SelectFuncionarioComissao funcionarios={funcionarios} value={funcionarioId} onChange={setFuncionarioId} />
+
           <div>
             <Label>{t("vendaAvulsa.observacao")}</Label>
             <Textarea
@@ -282,6 +298,7 @@ export function DialogVendaAvulsa({ open, onOpenChange, onVendaSalva }: Props) {
                     <p className="text-xs text-muted-foreground">
                       {t("vendaAvulsa.formaHora", { forma: getLabelFormaPagamento(v.forma_pagamento), hora: fmt.hora(v.created_at) })}
                     </p>
+                    <NomeFuncionarioComissao funcionarios={funcionarios} funcionarioId={v.funcionario_id} className="text-xs" />
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-semibold font-mono">{fmt.moeda(Number(v.valor))}</span>

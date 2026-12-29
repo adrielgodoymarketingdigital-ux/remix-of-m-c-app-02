@@ -22,6 +22,7 @@ import { TabelaVendas } from "@/components/vendas/TabelaVendas";
 import { DashboardAReceber } from "@/components/vendas/DashboardAReceber";
 import { DashboardResumoTipos } from "@/components/vendas/DashboardResumoTipos";
 import { useVendas } from "@/hooks/useVendas";
+import { useFuncionarios } from "@/hooks/useFuncionarios";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { Filter, Calendar, CalendarRange, ChevronUp, CreditCard, Layout, RefreshCw, Settings, Search, Tag, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,8 @@ const BOTAO_ACAO = cn(
 
 export default function Vendas() {
   const { vendas, todasVendas, loading, carregarVendas, cancelarVenda, editarVenda, alterarDataVenda, marcarComoRecebido, marcarComoPendente, excluirVenda, cancelarContaAPrazoOS } = useVendas();
-  const { podeVerTotalVendas } = useFuncionarioPermissoes();
+  const { podeVerTotalVendas, lojaUserId } = useFuncionarioPermissoes();
+  const { funcionarios } = useFuncionarios(lojaUserId);
   // Textos: namespace "vendas"; moeda e datas: useFormatadores (conta).
   const { t } = useTranslation("vendas");
   const fmt = useFormatadores();
@@ -545,6 +547,7 @@ export default function Vendas() {
                 onEditarVenda={editarVenda}
                 onAlterarDataVenda={alterarDataVenda}
                 onCancelarContaAPrazoOS={cancelarContaAPrazoOS}
+                funcionarios={funcionarios}
               />
             </div>
           </section>
