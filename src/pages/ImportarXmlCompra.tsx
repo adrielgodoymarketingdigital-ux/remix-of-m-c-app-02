@@ -15,8 +15,9 @@ import { useDocumentoEmpresaAtiva } from "@/hooks/useGravarXmlCompra";
  * navegador (LeitorXmlCompra). Consultas da página ao abrir, só leitura: o
  * CNPJ da empresa ativa (destinatário) e os produtos/peças para as sugestões
  * de vínculo (useCandidatosVinculoXml).
+ * `embutido`: dentro da aba Fiscal de Configurações, sem a moldura da página.
  */
-export default function ImportarXmlCompra() {
+export default function ImportarXmlCompra({ embutido = false }: { embutido?: boolean } = {}) {
   const { visivel, carregando } = useImportacaoXmlCompraVisivelStatus();
   const { documento } = useDocumentoEmpresaAtiva(visivel);
   const candidatos = useCandidatosVinculoXml(visivel);
@@ -29,6 +30,14 @@ export default function ImportarXmlCompra() {
     );
   }
   if (!visivel) return <Navigate to="/dashboard" replace />;
+
+  const descricao = (
+    <p className="mt-1 text-sm text-muted-foreground">
+      Leia o XML da NF-e que o fornecedor emitiu para a sua loja, confira os itens e dê entrada no estoque.
+    </p>
+  );
+  const leitor = <LeitorXmlCompra documentosLoja={[documento]} candidatos={candidatos} />;
+  if (embutido) return <div className="min-w-0 max-w-5xl space-y-5 sm:space-y-6">{descricao}{leitor}</div>;
 
   return (
     <AppLayout>
@@ -43,12 +52,10 @@ export default function ImportarXmlCompra() {
               <span className="text-foreground">Importar XML de compra</span>
             </nav>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-[28px]">Importar XML de compra</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Leia o XML da NF-e que o fornecedor emitiu para a sua loja, confira os itens e dê entrada no estoque.
-            </p>
+            {descricao}
           </div>
 
-          <LeitorXmlCompra documentosLoja={[documento]} candidatos={candidatos} />
+          {leitor}
         </div>
       </main>
     </AppLayout>

@@ -11,8 +11,9 @@ import { useIdentidade } from "@/hooks/useResolvedUserId";
  * /configuracoes/fiscal/ativacao: assistente de ativação (Parte D, D5). Mesma
  * regra da tela Fiscal (useFiscalVisivel): quem não vê o fiscal vai para o
  * Dashboard e nada do assistente é montado. Filial só vê o aviso.
+ * `embutido`: dentro da aba Fiscal de Configurações, sem a moldura da página.
  */
-export default function AtivacaoFiscal() {
+export default function AtivacaoFiscal({ embutido = false }: { embutido?: boolean } = {}) {
   const { t } = useTranslation("configuracoes");
   const { visivel, carregando } = useFiscalVisivelStatus();
   const { isFilial, carregando: carregandoIdentidade } = useIdentidade();
@@ -26,6 +27,17 @@ export default function AtivacaoFiscal() {
     );
   }
 
+  const conteudo = isFilial ? (
+    <Alert variant="destructive" data-testid="ativacao-filial">
+      <ShieldAlert className="h-4 w-4" />
+      <AlertTitle>{t("ativacaoFiscal.filialTitulo")}</AlertTitle>
+      <AlertDescription>{t("ativacaoFiscal.filialDescricao")}</AlertDescription>
+    </Alert>
+  ) : (
+    <AssistenteAtivacao />
+  );
+  if (embutido) return <div className="max-w-xl space-y-5">{conteudo}</div>;
+
   return (
     <AppLayout>
       <main className="flex-1 p-4 sm:p-6 overflow-auto">
@@ -38,15 +50,7 @@ export default function AtivacaoFiscal() {
             </nav>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-[28px]">{t("ativacaoFiscal.titulo")}</h1>
           </div>
-          {isFilial ? (
-            <Alert variant="destructive" data-testid="ativacao-filial">
-              <ShieldAlert className="h-4 w-4" />
-              <AlertTitle>{t("ativacaoFiscal.filialTitulo")}</AlertTitle>
-              <AlertDescription>{t("ativacaoFiscal.filialDescricao")}</AlertDescription>
-            </Alert>
-          ) : (
-            <AssistenteAtivacao />
-          )}
+          {conteudo}
         </div>
       </main>
     </AppLayout>

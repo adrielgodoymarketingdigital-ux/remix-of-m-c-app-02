@@ -107,6 +107,9 @@ const erroDaConexao = (err: unknown): ErroConexao => ({
   faltando: err instanceof ErroFiscal ? err.faltando : undefined,
 });
 
+/** Partes da tela quando ela aparece dentro da aba Fiscal de Configurações. */
+export type SecaoTelaFiscal = "empresa" | "csc" | "perfis";
+
 /**
  * Configurações › Fiscal: só admin (useFiscalVisivel), só a matriz
  * (fiscal_config com empresa_id nulo). Lê direto do Supabase (RLS) e grava
@@ -116,8 +119,12 @@ const erroDaConexao = (err: unknown): ErroConexao => ({
  * Preenchimento por CNPJ: o CNPJ vem de Dados da loja (configuracoes_loja da
  * matriz); a busca (consultar-cnpj) só monta uma prévia; ao confirmar, cadastro
  * vai por useConfiguracaoLoja e regime/CNAE/IBGE por fiscal-config-salvar.
+ *
+ * Sem `secao`: a tela inteira, com a própria moldura. Com `secao`: só aquela
+ * parte, dentro de Configurações. As outras partes continuam montadas
+ * (escondidas): o formulário não perde o que foi digitado ao trocar de seção.
  */
-export default function ConfiguracaoFiscal() {
+export default function ConfiguracaoFiscal({ secao }: { secao?: SecaoTelaFiscal } = {}) {
   const { t } = useTranslation("configuracoes");
   const { visivel, carregando: carregandoVisibilidade } = useFiscalVisivelStatus();
   const { isFilial, carregando: carregandoIdentidade } = useIdentidade();
@@ -222,35 +229,39 @@ export default function ConfiguracaoFiscal() {
     }
   };
 
-  return (
-    <AppLayout>
-      <main className="flex-1 p-4 sm:p-6 overflow-auto">
-        <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6">
-          <div className="lg:pt-6">
+  const naParte = (parte: SecaoTelaFiscal) => !secao || secao === parte;
+  const classeParte = (parte: SecaoTelaFiscal) => (naParte(parte) ? "space-y-5 sm:space-y-6" : "hidden");
+  const subtitulo = (
+    <p className="mt-1 text-sm text-muted-foreground">
+      {ambienteConfigFiscal(config?.ambiente) === "producao"
+        ? t("fiscalAmbiente.subtituloProducao")
+        : t("fiscalAmbiente.subtituloHomologacao")}
+    </p>
+  );
+
+  const conteudo = (
+        <div className={secao ? "max-w-3xl space-y-5 sm:space-y-6" : "max-w-3xl mx-auto space-y-5 sm:space-y-6"}>
+          {secao ? subtitulo : <div className="lg:pt-6">
             <nav aria-label="Caminho" className="flex items-center gap-1 text-sm text-muted-foreground">
               <Link to="/configuracoes" className="hover:text-foreground">Configurações</Link>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
               <span className="text-foreground">Fiscal</span>
             </nav>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-[28px]">Fiscal</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {ambienteConfigFiscal(config?.ambiente) === "producao"
-                ? t("fiscalAmbiente.subtituloProducao")
-                : t("fiscalAmbiente.subtituloHomologacao")}
-            </p>
-          </div>
+            {subtitulo}
+          </div>}
 
-          <Alert>
+          {naParte("empresa") && <Alert>
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle>Responsabilidade</AlertTitle>
             <AlertDescription>{AVISO_RESPONSABILIDADE_FISCAL}</AlertDescription>
-          </Alert>
+          </Alert>}
 
           {producaoLoja.dono && !bloqueadoFilial && !carregando && !erro && <AvisoTermosFiscais emProducao={donoEmProducao} />}
 
-          <AvisoUsoNotas />
+          {naParte("empresa") && <AvisoUsoNotas />}
 
-          {!bloqueadoFilial && !carregandoIdentidade && !carregando && !(donoEmProducao && producaoLoja.carregando) && (
+          {naParte("empresa") && !bloqueadoFilial && !carregandoIdentidade && !carregando && !(donoEmProducao && producaoLoja.carregando) && (
             <AvisoValidadeCertificado
               validade={conectado ? config?.certificado_validade : null}
               hoje={dataBrasiliaISO()}
@@ -273,7 +284,7 @@ export default function ConfiguracaoFiscal() {
             </AvisoValidadeCertificado>
           )}
 
-          {!bloqueadoFilial && !carregando && !erro && <CartaoAtivacaoFiscal config={config} />}
+          {naParte("empresa") && !bloqueadoFilial && !carregando && !erro && <CartaoAtivacaoFiscal config={config} />}
 
           {bloqueadoFilial && (
             <Alert variant="destructive" data-testid="aviso-filial-fiscal">
@@ -292,6 +303,7 @@ export default function ConfiguracaoFiscal() {
             </Alert>
           )}
 
+          <div className={classeParte("empresa")}>
           <form onSubmit={handleSalvar} className="space-y-5 sm:space-y-6">
             <Card className="rounded-2xl">
               <CardHeader id="fiscal-dados-empresa">
@@ -411,7 +423,9 @@ export default function ConfiguracaoFiscal() {
               acaoConexao(() => conexao.enviarCertificado.mutateAsync({ arquivo, senha }), "Certificado enviado.")}
             onAtualizarStatus={() => void acaoConexao(() => conexao.atualizarStatus.mutateAsync(), "Status atualizado.")}
           />
+          </div>
 
+          <div className={classeParte("csc")}>
           <SecaoCscNfce
             habilitado={!motivoCscDesabilitado && !carregandoIdentidade && !carregando}
             motivoDesabilitado={motivoCscDesabilitado}
@@ -421,13 +435,21 @@ export default function ConfiguracaoFiscal() {
           <SecaoNumeracaoProdutos
             habilitado={!motivoCscDesabilitado && !carregandoIdentidade && !carregando && ambienteConfigFiscal(config?.ambiente) === "producao"}
           />
+          </div>
 
+          <div className={classeParte("perfis")}>
           <SecaoPerfisFiscais
             habilitado={!bloqueadoFilial && !carregandoIdentidade}
             motivoDesabilitado={bloqueadoFilial ? t("perfisFiscais.soMatriz") : null}
           />
+          </div>
         </div>
-      </main>
+  );
+
+  if (secao) return conteudo;
+  return (
+    <AppLayout>
+      <main className="flex-1 p-4 sm:p-6 overflow-auto">{conteudo}</main>
     </AppLayout>
   );
 }
