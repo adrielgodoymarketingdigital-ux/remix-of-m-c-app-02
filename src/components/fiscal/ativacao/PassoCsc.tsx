@@ -8,7 +8,7 @@ export function PassoCsc({ ativacao, onVoltar, onContinuar }: PropsPasso) {
   const { t } = useTranslation("configuracoes");
   return (
     <div className="space-y-4">
-      <SecaoCscNfce habilitado={!!ativacao.config} />
+      <SecaoCscNfce habilitado={!!ativacao.config} producao={ativacao.config?.ambiente === "producao"} />
       <RodapePasso
         onVoltar={onVoltar}
         onContinuar={onContinuar}

@@ -1,4 +1,4 @@
-// Fluxo de fiscal-produtos-consultar: "Atualizar status" da nota de produtos (NFC-e/NF-e)
+// Fluxo de fiscal-produtos-consultar: "Consultar situação" da nota de produtos (NFC-e/NF-e)
 // da OS, no ambiente GRAVADO NA NOTA. Só lê no emissor: nunca emite nem cancela. Mesmas
 // regras de fiscal-nfse-consultar:
 //   - nota real: admin liberado, ou dono com a empresa real ativa; freio, bloqueio e
@@ -182,7 +182,7 @@ export function criarHandler(deps: Dependencias) {
       }
     }
     if (pendentes.length > 0) {
-      await salvar({ motivo_erro: MSG_NFSE_FLUXO.arquivosPendentes });
+      await salvar({ motivo_erro: MSG.arquivosPendentes });
       await registrarEvento(deps, notaId, "produtos.arquivos_pendentes", { tipos: pendentes });
     } else {
       await registrarEvento(deps, notaId, "produtos.autorizada", { numero: remota.numero });

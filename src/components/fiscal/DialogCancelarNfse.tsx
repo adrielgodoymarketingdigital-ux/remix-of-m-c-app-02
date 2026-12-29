@@ -28,6 +28,8 @@ export interface DialogCancelarNfseProps {
   cancelando: boolean;
   /** Motivo já sem espaços nas pontas; só é chamado com motivo válido e checkbox marcado. */
   onConfirmar: (motivo: string) => void;
+  /** Nota de produtos ("NFC-e" ou "NF-e"): troca só os textos. Ausente = NFS-e. */
+  produtos?: string;
 }
 
 /**
@@ -35,8 +37,10 @@ export interface DialogCancelarNfseProps {
  * caracteres, uma linha) e checkbox obrigatório. Dois passos, igual ao "Separar a
  * peça": preencher -> confirmar (o emissor só é chamado no segundo clique).
  */
-export function DialogCancelarNfse({ open, onOpenChange, ambiente, cancelando, onConfirmar }: DialogCancelarNfseProps) {
+export function DialogCancelarNfse({ open, onOpenChange, ambiente, cancelando, onConfirmar, produtos }: DialogCancelarNfseProps) {
   const { t } = useTranslation("configuracoes");
+  const texto = (chave: "titulo" | "aviso" | "motivoPlaceholder" | "confirmarTexto") =>
+    produtos ? t(`nfse.os.produtos.cancelamento.${chave}`, { modelo: produtos }) : t(`nfse.os.cancelamento.${chave}`);
   const [motivo, setMotivo] = useState("");
   const [entende, setEntende] = useState(false);
   const [revisando, setRevisando] = useState(false);
@@ -58,9 +62,9 @@ export function DialogCancelarNfse({ open, onOpenChange, ambiente, cancelando, o
     <Dialog open={open} onOpenChange={(aberto) => !cancelando && onOpenChange(aberto)}>
       <DialogContent className="max-w-md" data-testid="dialog-cancelar-nfse">
         <DialogHeader>
-          <DialogTitle>{revisando ? t("nfse.os.cancelamento.confirmarTitulo") : t("nfse.os.cancelamento.titulo")}</DialogTitle>
+          <DialogTitle>{revisando ? t("nfse.os.cancelamento.confirmarTitulo") : texto("titulo")}</DialogTitle>
           <DialogDescription>
-            {revisando ? t("nfse.os.cancelamento.confirmarTexto") : t("nfse.os.cancelamento.aviso")}
+            {revisando ? texto("confirmarTexto") : texto("aviso")}
           </DialogDescription>
         </DialogHeader>
 
@@ -83,7 +87,7 @@ export function DialogCancelarNfse({ open, onOpenChange, ambiente, cancelando, o
                 value={motivo}
                 // Uma linha só: quebra de linha (digitada ou colada) vira espaço.
                 onChange={(e) => setMotivo(e.target.value.replace(/[\r\n]+/g, " "))}
-                placeholder={t("nfse.os.cancelamento.motivoPlaceholder")}
+                placeholder={texto("motivoPlaceholder")}
                 maxLength={MOTIVO_CANCELAMENTO_MAX}
                 rows={3}
                 autoComplete="off"
@@ -123,7 +127,7 @@ export function DialogCancelarNfse({ open, onOpenChange, ambiente, cancelando, o
                 data-testid="cancelar-nfse-confirmar"
               >
                 {cancelando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {cancelando ? t("nfse.os.cancelamento.cancelando") : t("nfse.os.cancelamento.confirmar")}
+                {cancelando ? t("nfse.os.cancelamento.cancelando") : texto("titulo")}
               </Button>
             </>
           ) : (

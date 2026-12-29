@@ -251,6 +251,21 @@ export function cancelamentoSemResposta(nota: NotaNfseOS | null, agoraMs: number
   return Number.isFinite(t) && agoraMs - t > PRAZO_CANCELAMENTO_SEM_RESPOSTA_MS;
 }
 
+/** Mesmo prazo do servidor (fiscal-produtos-cancelar › PRAZO_REPETIR_MS): se mudar um, mude o outro. */
+export const PRAZO_REPETIR_CANCELAMENTO_MS = 10 * 60 * 1000;
+
+/**
+ * Nota de produtos: mostra o botão de cancelar se nada foi pedido, se o pedido foi recusado
+ * (motivo_erro), ou se já passaram 10 minutos sem resposta. O servidor confere no emissor
+ * antes de pedir de novo.
+ */
+export function podePedirCancelamentoProdutos(nota: NotaNfseOS | null, agoraMs: number): boolean {
+  if (nota?.status !== "autorizada") return false;
+  if (!nota.motivo_cancelamento || nota.motivo_erro) return true;
+  const t = Date.parse(String(nota.cancelamento_solicitado_em ?? ""));
+  return !(agoraMs - t < PRAZO_REPETIR_CANCELAMENTO_MS);
+}
+
 /** dd/mm/aaaa no calendário de Brasília (cancelada_em é timestamptz). */
 export function dataCancelamentoNfse(iso: string | null | undefined): string | null {
   if (!iso) return null;

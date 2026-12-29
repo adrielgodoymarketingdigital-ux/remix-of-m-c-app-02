@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCscNfce } from "@/hooks/useCscNfce";
+import { useProducaoProdutos } from "@/hooks/useProducaoProdutos";
 import { conferirCsc, type ErroCsc } from "@/lib/fiscal/cscNfce";
 
 export interface SecaoCscNfceProps {
@@ -14,6 +15,8 @@ export interface SecaoCscNfceProps {
   habilitado: boolean;
   /** Texto do porquê, quando desabilitado. */
   motivoDesabilitado?: string | null;
+  /** Loja em produção: é o CSC de PRODUÇÃO, só depois da nota de produtos liberada (Fiscal 8). */
+  producao?: boolean;
 }
 
 /**
@@ -22,15 +25,18 @@ export interface SecaoCscNfceProps {
  * estado logo depois do envio. A tela nunca mostra o CSC salvo: só "CSC
  * cadastrado" e a opção de substituir.
  */
-export function SecaoCscNfce({ habilitado, motivoDesabilitado }: SecaoCscNfceProps) {
+export function SecaoCscNfce({ habilitado: podeEditar, motivoDesabilitado, producao = false }: SecaoCscNfceProps) {
   const { t } = useTranslation("configuracoes");
-  const { configurado, salvar } = useCscNfce(habilitado);
+  const real = useProducaoProdutos(podeEditar && producao);
+  const habilitado = podeEditar && (!producao || real.liberada);
+  const { configurado, salvar } = useCscNfce(habilitado, producao);
   const [cscId, setCscId] = useState("");
   const [token, setToken] = useState("");
   const [erros, setErros] = useState<ErroCsc[]>([]);
   const [substituindo, setSubstituindo] = useState(false);
 
-  const cadastrado = configurado.data === true;
+  const cadastrado = producao ? real.dados?.csc_salvo === true : configurado.data === true;
+  const motivo = podeEditar && producao && !real.liberada && !real.carregando ? t("nfse.produtosProducao.cscNaoLiberado") : motivoDesabilitado;
   const mostrarCampos = !cadastrado || substituindo;
 
   const enviar = async () => {
@@ -42,7 +48,7 @@ export function SecaoCscNfce({ habilitado, motivoDesabilitado }: SecaoCscNfcePro
     setErros([]);
     try {
       const emissor = await salvar.mutateAsync(r.corpo);
-      if (emissor === "pendente") toast.warning(t("nfse.cscPendente"));
+      if (emissor === "pendente") toast.warning(t(producao ? "nfse.produtosProducao.cscNaoEnviado" : "nfse.cscPendente"));
       else toast.success("CSC salvo.");
       setSubstituindo(false);
       setCscId("");
@@ -58,7 +64,7 @@ export function SecaoCscNfce({ habilitado, motivoDesabilitado }: SecaoCscNfcePro
     <Card className="rounded-2xl" data-testid="secao-csc-nfce">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
-          <KeyRound className="h-5 w-5" aria-hidden="true" /> CSC da NFC-e
+          <KeyRound className="h-5 w-5" aria-hidden="true" /> {producao ? t("nfse.produtosProducao.cscTitulo") : "CSC da NFC-e"}
         </CardTitle>
         <CardDescription>
           Código de segurança do contribuinte, gerado no site da Secretaria da Fazenda do seu estado. Só é usado na
@@ -66,12 +72,16 @@ export function SecaoCscNfce({ habilitado, motivoDesabilitado }: SecaoCscNfcePro
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {!habilitado && motivoDesabilitado && <p className="text-sm text-muted-foreground">{motivoDesabilitado}</p>}
+        {!habilitado && motivo && <p className="text-sm text-muted-foreground" data-testid="csc-motivo">{motivo}</p>}
+        {producao && habilitado && <p className="text-sm font-medium" data-testid="csc-producao-ajuda">{t("nfse.produtosProducao.cscAjuda")}</p>}
+        {producao && cadastrado && real.dados?.nfce_serie && !real.dados.csc_enviado && (
+          <p className="text-sm text-destructive" data-testid="csc-nao-enviado">{t("nfse.produtosProducao.cscNaoEnviado")}</p>
+        )}
 
         {habilitado && configurado.isLoading && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Conferindo...</p>
         )}
-        {habilitado && configurado.data === null && (
+        {habilitado && !producao && configurado.data === null && (
           <p className="text-sm text-muted-foreground">Não foi possível conferir se há CSC cadastrado.</p>
         )}
         {cadastrado && (

@@ -39,6 +39,7 @@ import { ErroDocumentoTomador, useSalvarDocumentoTomador } from "@/hooks/useSalv
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { useNotaProdutosOS } from "@/hooks/useNotaProdutosOS";
 import { useNotaProdutosEmissao } from "@/hooks/useNotaProdutosEmissao";
+import { useProducaoProdutos } from "@/hooks/useProducaoProdutos";
 import {
   modeloNotaProdutos,
   osTemItensNotaProdutos,
@@ -74,6 +75,8 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const [baixando, setBaixando] = useState<TipoArquivoNota | null>(null);
   const [separando, setSeparando] = useState(false);
   const [cancelandoAberto, setCancelandoAberto] = useState(false);
+  const [confirmandoProdutos, setConfirmandoProdutos] = useState(false);
+  const [cancelandoProdutos, setCancelandoProdutos] = useState(false);
   const [itemDadosFiscais, setItemDadosFiscais] = useState<ItemNotaProdutosOS | null>(null);
   const [itemSt, setItemSt] = useState<ItemNotaProdutosOS | null>(null);
   const separar = useSepararPecaOS(ordemId);
@@ -93,7 +96,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   // Resumo da nota real: só em produção e só com o diálogo aberto. Nada disso vai para log.
   const resumo = useQuery({
     queryKey: ["nfse-resumo-real", ordemId],
-    enabled: habilitado && ambiente === "producao" && confirmando,
+    enabled: habilitado && ambiente === "producao" && (confirmando || confirmandoProdutos),
     staleTime: 0,
     queryFn: async (): Promise<ResumoNotaReal> => {
       const { data, error } = await supabase
@@ -132,8 +135,9 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const avariasAtuais = avariasOS.isSuccess ? avariasOS.data : avarias;
   const comProdutos = osTemItensNotaProdutos(avariasAtuais);
   const notaProdutos = useNotaProdutosOS(ordemId, avariasAtuais, habilitado && comProdutos);
-  // 5C: emissão só em homologação (o servidor também recusa produção).
   const emissaoProdutos = useNotaProdutosEmissao(ordemId, habilitado && comProdutos);
+  // Fiscal 8: em produção valem o CSC e as séries de PRODUÇÃO, e só com a loja liberada.
+  const producaoProdutos = useProducaoProdutos(habilitado && comProdutos && ambiente === "producao");
 
   const copiasNfse = useCopiasNota(nota, habilitado);
   const copiasProdutos = useCopiasNota(emissaoProdutos.nota, habilitado && comProdutos);
@@ -178,6 +182,11 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       const codigo = err instanceof ErroSepararPecaOS ? err.codigo : "desconhecido";
       toast.error(t(`nfse.os.separar.falha.${codigo}`));
     }
+  };
+
+  const abrirConfirmacaoProdutos = (aberto: boolean) => {
+    if (aberto) setEntendeNotaReal(false);
+    setConfirmandoProdutos(aberto);
   };
 
   const abrirConfirmacao = (aberto: boolean) => {
@@ -226,9 +235,12 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   };
 
   const emitirProdutos = async () => {
-    if (ambiente !== "homologacao") return;
+    if (!podeConfirmarEmissao(ambiente, entendeNotaReal) || (ambiente === "producao" && !producaoProdutos.liberada)) return;
+    const corpo = corpoEmissaoNfse(ordemId, ambiente, entendeNotaReal);
+    setConfirmandoProdutos(false);
+    setEntendeNotaReal(false);
     try {
-      const r = await emissaoProdutos.emitir.mutateAsync();
+      const r = await emissaoProdutos.emitir.mutateAsync(corpo);
       if (r.aviso) toast.warning(r.aviso);
       else toast.success(t("nfse.os.produtos.enviada"));
       if (r.nota.status === "processando") setTimeout(() => emissaoProdutos.atualizar.mutate(r.nota.id), 4000);
@@ -237,6 +249,17 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       // Cadastro, cliente ou pagamento podem ter mudado em outra aba: confere de novo.
       void notaProdutos.refetch();
       void avariasOS.refetch();
+    }
+  };
+
+  const confirmarCancelamentoProdutos = async (motivo: string) => {
+    if (!emissaoProdutos.nota) return;
+    try {
+      const r = await emissaoProdutos.cancelar.mutateAsync(corpoCancelamentoNfse(emissaoProdutos.nota.id, motivo));
+      setCancelandoProdutos(false);
+      toast.success(t(`nfse.os.produtos.cancelamento.${r?.cancelamento === "cancelada" ? "concluido" : "solicitado"}`));
+    } catch (err) {
+      mostrarErro(err);
     }
   };
 
@@ -271,12 +294,12 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       comXmlEntrada: notaProdutos.data.comXmlEntrada,
       config: {
         regime_tributario: config?.regime_tributario,
-        serie_nfce: config?.serie_nfce,
-        serie_nfe: config?.serie_nfe,
+        serie_nfce: ambiente === "producao" ? producaoProdutos.dados?.nfce_serie : config?.serie_nfce,
+        serie_nfe: ambiente === "producao" ? producaoProdutos.dados?.nfe_serie : config?.serie_nfe,
         exigir_nota_entrada: exigirNotaEntrada,
       },
       loja: notaProdutos.data.loja,
-      cscConfigurado: notaProdutos.data.cscConfigurado,
+      cscConfigurado: ambiente === "producao" ? producaoProdutos.dados?.csc_salvo ?? null : notaProdutos.data.cscConfigurado,
       emissao: {
         perfis: notaProdutos.data.perfis,
         ufLoja: notaProdutos.data.loja?.estado ?? null,
@@ -358,6 +381,15 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               onInformarDadosFiscais={setItemDadosFiscais}
               onInformarSt={setItemSt}
               ambiente={ambiente}
+              producaoLiberada={producaoProdutos.liberada}
+              confirmando={confirmandoProdutos}
+              onConfirmando={abrirConfirmacaoProdutos}
+              entendeNotaReal={entendeNotaReal}
+              onEntendeNotaReal={setEntendeNotaReal}
+              resumoReal={resumo.data ?? null}
+              carregandoResumo={resumo.isLoading}
+              onCancelar={() => setCancelandoProdutos(true)}
+              cancelando={emissaoProdutos.cancelar.isPending}
               nota={emissaoProdutos.nota}
               carregandoNota={emissaoProdutos.carregando}
               erroNota={!!emissaoProdutos.erro}
@@ -371,6 +403,16 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               onGuardarCopia={() =>
                 emissaoProdutos.nota && emissaoProdutos.atualizar.mutate(emissaoProdutos.nota.id, { onSuccess: aposGuardar, onError: mostrarErro })}
             />
+            {emissaoProdutos.nota?.status === "autorizada" && (
+              <DialogCancelarNfse
+                open={cancelandoProdutos}
+                onOpenChange={setCancelandoProdutos}
+                ambiente={emissaoProdutos.nota.ambiente === "producao" ? "producao" : "homologacao"}
+                cancelando={emissaoProdutos.cancelar.isPending}
+                onConfirmar={(motivo) => void confirmarCancelamentoProdutos(motivo)}
+                produtos={emissaoProdutos.nota.tipo === "nfe" ? "NF-e" : "NFC-e"}
+              />
+            )}
             <DialogDadosFiscaisItemAvulso ordemId={ordemId} item={itemDadosFiscais} onFechar={() => setItemDadosFiscais(null)} />
             <DialogIcmsStItem ordemId={ordemId} item={itemSt} onFechar={() => setItemSt(null)} />
           </TabsContent>

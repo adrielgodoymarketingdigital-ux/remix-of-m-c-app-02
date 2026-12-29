@@ -48,7 +48,8 @@ export const MSG_PRODUTOS = {
   configurar: "Não foi possível preparar a empresa no emissor agora. Nada foi enviado. Tente de novo em instantes.",
   ambienteInesperado:
     "Ambiente inesperado: o emissor devolveu a nota fora da homologação. Ela não vale como teste; confira o painel do emissor.",
-  incerto: "O emissor não respondeu a tempo. A nota ficou em conferência: clique em Atualizar status em alguns minutos.",
+  incerto: "O emissor não respondeu a tempo. A nota ficou em conferência: clique em Consultar situação em alguns minutos.",
+  arquivosPendentes: "Nota autorizada, mas o XML/PDF ainda não foi guardado. Clique em Consultar situação.",
 } as const;
 
 /** Textos curtos do que falta (a tela mostra a lista completa, com o que fazer). */

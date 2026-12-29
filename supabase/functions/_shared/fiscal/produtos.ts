@@ -235,8 +235,8 @@ export const MOTIVO_GENERICO_PRODUTOS =
 /** A primeira regra que casar vence. Ampliar com rejeições reais da homologação. */
 const REGRAS: { codigo?: string; palavras?: RegExp; mensagem: string; producao?: string }[] = [
   { codigo: "SPD003", mensagem: "O emissor recusou os dados antes de enviar. Confira os dados fiscais dos itens e do cliente." },
-  { codigo: "SPD004", mensagem: "Esta nota já estava autorizada no emissor. Clique em Atualizar status." },
-  { codigo: "SPD999", mensagem: "O emissor não conseguiu falar com a Secretaria da Fazenda. Clique em Atualizar status em alguns minutos." },
+  { codigo: "SPD004", mensagem: "Esta nota já estava autorizada no emissor. Clique em Consultar situação." },
+  { codigo: "SPD999", mensagem: "O emissor não conseguiu falar com a Secretaria da Fazenda. Clique em Consultar situação em alguns minutos." },
   { palavras: /\bcsc\b|qr-?\s?code|tokenid/, mensagem: "O CSC da NFC-e foi recusado. Confira o ID e o código do ambiente de teste (homologação) na tela Fiscal.",
     producao: "O CSC da NFC-e foi recusado. Confira o ID e o código do ambiente de PRODUÇÃO na tela Fiscal, iguais aos do portal da Sefaz." },
   { palavras: /certificad/, mensagem: "Houve um problema com o certificado digital. Confira o certificado na tela Fiscal." },
