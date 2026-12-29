@@ -66,6 +66,12 @@ verify_jwt = true
 [functions.fiscal-csc-salvar]
 verify_jwt = true
 
+[functions.fiscal-produtos-emitir]
+verify_jwt = true
+
+[functions.fiscal-produtos-consultar]
+verify_jwt = true
+
 [functions.fiscal-termos-aceitar]
 verify_jwt = true
 

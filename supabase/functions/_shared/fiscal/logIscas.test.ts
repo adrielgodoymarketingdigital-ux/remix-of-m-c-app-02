@@ -27,6 +27,10 @@ import { criarHandler as hCancelar } from "../../fiscal-nfse-cancelar/cancelarNf
 import { criarHandler as hInfo } from "../../fiscal-nfse-info/infoNfse.ts";
 import { criarHandler as hCsc } from "../../fiscal-csc-salvar/salvarCsc.ts";
 import { criarHandler as hAtivar } from "../../fiscal-producao-ativar/ativar.ts";
+import { criarHandler as hEmitirProdutos } from "../../fiscal-produtos-emitir/emitirProdutos.ts";
+import { criarHandler as hConsultarProdutos } from "../../fiscal-produtos-consultar/consultarProdutos.ts";
+import type { DependenciasProdutos } from "./produtosAcesso.ts";
+import { criarSpedyProdutos } from "./spedyProdutos.ts";
 import type { BancoAtivacao } from "../../fiscal-producao-ativar/banco.ts";
 import { configurarNfseProducao } from "./configurarNfseProducao.ts";
 import { pfxFake } from "../testes/pfxFake.ts";
@@ -49,7 +53,7 @@ function rede(modoPedido: Rede, so?: string) {
     const env = prod ? "production" : "development";
     const c = new URL(url).pathname;
     const r = (o: unknown) => Promise.resolve(new Response(typeof o === "string" ? o : JSON.stringify(o)));
-    if (c.endsWith("/settings")) return r({ serviceInvoice: { environmentType: env, issueType: "annfs", series: "1", nextNumber: 1 } });
+    if (c.endsWith("/settings")) return r({ serviceInvoice: { environmentType: env, issueType: "annfs", series: "1", nextNumber: 1 }, consumerInvoice: { environmentType: env, series: "1", tokenId: "1", csc: ISCAS.csc }, productInvoice: { environmentType: env, series: "1" } });
     if (c.endsWith("/certificates")) return r([{ kind: "own", isDefault: true, expirationAt: "2028-01-01T12:00:00Z" }]);
     if (c.endsWith("/companies") && init.method !== "POST") return r({ items: [], hasNext: false });
     if (c.endsWith("/companies")) return r({ id: "emp-nova", apiCredentials: { apiKey: prod ? ISCAS.chaveReal : ISCAS.chaveTeste } });
@@ -82,6 +86,18 @@ async function montar(modo: Rede, ambienteConfig: "producao" | "homologacao", ex
     empresa: criarSpedyLeituraEmpresa({ fetch: f, ambiente: "producao" }),
   });
   return { l, f };
+}
+
+/** 5C: a mesma loja com CSC, produto com perfil validado e OS paga em pix. */
+async function lojaProdutos(l: Awaited<ReturnType<typeof montar>>["l"], f: typeof fetch): Promise<DependenciasProdutos> {
+  const perfil = "ffffffff-0000-4000-8000-000000000001";
+  l.tabelas.fiscal_segredos[1].csc_id = "1";
+  l.tabelas.fiscal_segredos[1].csc_token_cifrado = await cifrar(ISCAS.csc, await importarChaveMestra(CHAVE_MESTRA_TESTE), CFG_LOJA);
+  Object.assign(l.tabelas.configuracoes_loja[1], { estado: "SP", inscricao_estadual: "110042490114" });
+  l.tabelas.produtos = [{ id: "p", user_id: DONO_LIBERADO, ncm: "85177900", unidade: "UN", perfil_tributario_id: perfil, tem_nota_entrada: true }];
+  l.tabelas.fiscal_perfis_tributarios = [{ id: perfil, ativo: true, validado_em: "2027-01-01", cfop: "5102", csosn_cst: "102", origem: "0", pis_cofins: "49", uf: "SP", tipo_item: "produto" }];
+  l.tabelas.ordens_servico[1].avarias = { produtos_utilizados: [{ id: "p", nome: ISCAS.descricao, tipo: "produto", quantidade: 1, preco_total: 10 }], dados_pagamento: { forma: "pix" } };
+  return { ...l.deps, produtos: criarSpedyProdutos({ fetch: f }) };
 }
 
 function pedidoCertificado() {
@@ -146,8 +162,19 @@ async function rodarTudo(): Promise<{ saidas: [string, string][]; status: Record
       passos.push(
         ["certificado", "homologacao", {}, ({ l }) => hCertificado(l.deps)(pedidoCertificado())],
         ["certificado sem formulário", "homologacao", {}, ({ l }) => hCertificado(l.deps)(postJson("token-dono", { senha: ISCAS.senha }))],
-        ["csc", "homologacao", {}, ({ l }) => hCsc({ ...l.deps, usuariosLiberados: () => "" })(postJson("token-dono", { csc_id: "1", csc_token: ISCAS.csc }))],
-        ["csc inválido", "homologacao", {}, ({ l }) => hCsc({ ...l.deps, usuariosLiberados: () => "" })(postJson("token-dono", { csc_id: "x", csc_token: ISCAS.csc }))],
+        ["csc", "homologacao", {}, ({ l, f }) => hCsc({ ...l.deps, usuariosLiberados: () => "", produtos: criarSpedyProdutos({ fetch: f }) })(postJson("token-dono", { csc_id: "1", csc_token: ISCAS.csc }))],
+        ["csc inválido", "homologacao", {}, ({ l, f }) => hCsc({ ...l.deps, usuariosLiberados: () => "", produtos: criarSpedyProdutos({ fetch: f }) })(postJson("token-dono", { csc_id: "x", csc_token: ISCAS.csc }))],
+        ["produtos emitir", "homologacao", { serie_nfce: "1" }, async ({ l, f }) => hEmitirProdutos(await lojaProdutos(l, f))(postJson("token-dono", { ordem_servico_id: OS_LOJA }))],
+        ["produtos emitir empresa", "homologacao", { serie_nfe: "1" }, async ({ l, f }) => {
+          const deps = await lojaProdutos(l, f);
+          Object.assign(l.tabelas.clientes[1], { cpf: null, cnpj: "11222333000181", endereco: "Rua", numero: "1", bairro: "B", cidade: "Araras", estado: "SP", cep: "13600000" });
+          return hEmitirProdutos(deps)(postJson("token-dono", { ordem_servico_id: OS_LOJA }));
+        }],
+        ["produtos consultar", "homologacao", {}, async ({ l, f }) => {
+          const deps = await lojaProdutos(l, f);
+          l.tabelas.notas_fiscais.push({ ...notaTeste(), id: OS_LOJA, tipo: "nfce", status: "processando", xml_url: null, pdf_url: null });
+          return hConsultarProdutos(deps)(postJson("token-dono", { nota_id: OS_LOJA }));
+        }],
         ["conectar", "homologacao", { spedy_company_id: null }, ({ l, f }) => {
           l.tabelas.fiscal_segredos.splice(1, 1);
           return hCriar({
@@ -219,7 +246,7 @@ Deno.test("LOG: nenhuma isca no log, no console ou na resposta, em nenhuma funç
   const vazou = saidas.map(([onde, t]) => [onde, iscasEm(t).join(",")]).filter(([, v]) => v);
   assertEquals(vazou, [], "vazamento");
   // Os cenários rodaram mesmo (não passou por recusar tudo na porta).
-  for (const nome of ["emitir producao", "emitir homologacao", "consultar producao", "cancelar producao", "status producao", "info producao", "conectar homologacao", "certificado homologacao", "csc homologacao"]) {
+  for (const nome of ["emitir producao", "emitir homologacao", "consultar producao", "cancelar producao", "status producao", "info producao", "conectar homologacao", "certificado homologacao", "csc homologacao", "produtos emitir homologacao", "produtos emitir empresa homologacao", "produtos consultar homologacao"]) {
     assertEquals(status[`${nome} rede=ok`], 200, nome);
   }
   assertEquals([status["ativar rede=ok"], status["renovar rede=ok"], status["ativar com senha errada"]], [200, 200, 400]);
@@ -240,6 +267,8 @@ const VAZAMENTOS: { nome: string; arquivo: string; de: string; para: string }[] 
   { nome: "ativação: corpo da criação (razão social)", arquivo: "_shared/fiscal/spedy.ts", de: "    if (!chave) throw erroProvedor(\"nao_configurado\", false);", para: "    if (!chave) throw erroProvedor(\"nao_configurado\", false);\n    console.info(corpo);" },
   { nome: "ativação: chave da titular na configuração", arquivo: "_shared/fiscal/configurarNfseProducao.ts", de: "  const lido = await ler();", para: "  console.warn(op);\n  const lido = await ler();" },
   { nome: "CSC", arquivo: "fiscal-csc-salvar/salvarCsc.ts", de: "  const token = c.csc_token.trim();", para: "  const token = c.csc_token.trim();\n  console.debug(token);" },
+  { nome: "produtos: corpo da nota", arquivo: "fiscal-produtos-emitir/emitirProdutos.ts", de: "    let remota: NotaProdutosEmissor;", para: "    console.log(corpo);\n    let remota: NotaProdutosEmissor;" },
+  { nome: "produtos: CSC aberto para o envio", arquivo: "_shared/fiscal/cscEmissor.ts", de: "  if (r === \"producao\") return r;", para: "  console.log(token);\n  if (r === \"producao\") return r;" },
 ];
 
 const pode = async (name: "read" | "write" | "run") => (await Deno.permissions.query({ name })).state === "granted";

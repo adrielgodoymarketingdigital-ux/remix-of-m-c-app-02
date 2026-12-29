@@ -10,6 +10,7 @@
 //     produção recusada mesmo estando em FISCAL_PRODUCAO_USER_IDS, com
 //     confirmarNotaReal e com os secrets;
 //   - admin: igual a antes (inclusive com o secret de emergência ligado).
+import { criarSpedyProdutos } from "./spedyProdutos.ts";
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   autenticarDonoLiberado,
@@ -290,7 +291,7 @@ const FUNCOES: Record<string, (l: L, token: string, alvo?: "admin" | "dono") => 
     hEmitir(l.deps)(postJson(t, { ordem_servico_id: alvo === "dono" ? OS_DONO : OS_ID, confirmarNotaReal: true })),
   "fiscal-nfse-consultar": (l, t, alvo = "dono") => hConsultar(l.deps)(postJson(t, { nota_id: alvo === "dono" ? NOTA_DONO : NOTA_ADMIN })),
   "fiscal-csc-salvar": (l, t) =>
-    hCsc({ ...l.deps, usuariosLiberados: () => l.deps.producao!.usuariosLiberados(), agora: () => "2026-12-27T12:00:00Z" })(
+    hCsc({ ...l.deps, produtos: criarSpedyProdutos({ fetch: () => Promise.reject(new Error("não era para chamar o emissor")) }), usuariosLiberados: () => l.deps.producao!.usuariosLiberados(), agora: () => "2026-12-27T12:00:00Z" })(
       postJson(t, { csc_id: "1", csc_token: "CSC-FALSO-0123456789ABCDEF" }),
     ),
   "fiscal-nfse-cancelar": (l, t, alvo = "dono") =>
@@ -416,7 +417,7 @@ Deno.test("dono liberado salva o CSC da NFC-e (homologação): só na linha DELE
   const l = await lojas();
   const segAdmin = JSON.stringify(l.tabelas.fiscal_segredos[0]);
   const r = await FUNCOES["fiscal-csc-salvar"](l, "token-dono");
-  assertEquals([r.status, await r.json()], [200, { csc_configurado: true }]);
+  assertEquals([r.status, await r.json()], [200, { csc_configurado: true, emissor: "pendente" }]);
   const seg = l.tabelas.fiscal_segredos.find((x) => x.config_id === CFG_DONO)!;
   assertEquals(seg.csc_id, "1");
   assert(!JSON.stringify(l.tabelas).includes("CSC-FALSO-0123456789ABCDEF"));
@@ -615,6 +616,8 @@ Deno.test("nenhuma função fiscal ainda usa autenticarAdmin, e todas chamam aut
     "fiscal-csc-salvar/salvarCsc.ts",
     "fiscal-termos-aceitar/aceitarTermos.ts",
     "fiscal-producao-ativar/ativar.ts",
+    "fiscal-produtos-emitir/emitirProdutos.ts",
+    "fiscal-produtos-consultar/consultarProdutos.ts",
   ];
   for (const a of arquivos) {
     const fonte = await Deno.readTextFile(new URL(a, raiz));
