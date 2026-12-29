@@ -6815,6 +6815,23 @@ export type Database = {
           usadas: number
         }[]
       }
+      fiscal_admin_definir_produtos_producao: {
+        Args: { p_decisao: string; p_user_id: string }
+        Returns: string
+      }
+      fiscal_admin_produtos_producao: {
+        Args: never
+        Returns: {
+          csc_enviado: boolean
+          decisao: string
+          empresa_ativa: boolean
+          nfce_numerada: boolean
+          nfe_numerada: boolean
+          nome_loja: string | null
+          titular: boolean
+          user_id: string
+        }[]
+      }
       fiscal_admin_producao_lojas_v2: {
         Args: never
         Returns: {
@@ -6848,6 +6865,18 @@ export type Database = {
           aceito_em: string
           hash_sha256: string
           versao: string
+        }[]
+      }
+      fiscal_minha_producao_produtos: {
+        Args: never
+        Returns: {
+          csc_enviado: boolean
+          csc_salvo: boolean
+          decisao: string
+          nfce_proximo: number | null
+          nfce_serie: string | null
+          nfe_proximo: number | null
+          nfe_serie: string | null
         }[]
       }
       fiscal_minha_producao: {

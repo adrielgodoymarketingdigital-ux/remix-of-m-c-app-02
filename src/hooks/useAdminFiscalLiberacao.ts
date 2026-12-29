@@ -74,6 +74,17 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     },
   });
 
+  // Nota de produtos em produção (Fiscal 8). Leitura própria: se falhar, o resto do painel continua.
+  const produtosProducao = useQuery({
+    queryKey: [CHAVE, "produtos-producao"],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fiscal_admin_produtos_producao");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   const definirGlobal = useMutation({
     mutationFn: async (ligada: boolean) => {
       const { error } = await supabase.rpc("fiscal_admin_definir_global", { p_ligada: ligada });
@@ -138,6 +149,14 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     onSettled: recarregar,
   });
 
+  const definirProdutosProducao = useMutation({
+    mutationFn: async (v: { userId: string; decisao: DecisaoProducao }) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_produtos_producao", { p_user_id: v.userId, p_decisao: v.decisao });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
   const definirVagas = useMutation({
     mutationFn: async (v: { teto: number; externas: number }) => {
       const { error } = await supabase.rpc("fiscal_admin_definir_vagas", { p_teto: v.teto, p_externas: v.externas });
@@ -158,6 +177,7 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
   return {
     estado, lojas, uso, historico, definirGlobal, liberarLoja, definirLimite, definirLimitePadrao, definirSemLimite,
     producao, producaoLojas, definirProducaoAutomatica, definirProducaoLoja, definirVagas, devolverVaga,
+    produtosProducao, definirProdutosProducao,
   };
 }
 

@@ -64,6 +64,9 @@ export function avisoLimiteProprio(quantas: number): string | null {
 /** O que o banco grava em `detalhe` ao marcar "sem limite" (migration 20270101120000). */
 const DETALHE_SEM_LIMITE = "sem limite";
 
+/** O que o banco grava em `detalhe` ao decidir a nota de produtos (migration 20270105120000). */
+const DETALHE_PRODUTOS = "produtos: ";
+
 /** Texto do histórico, em palavras simples. */
 export function descreverEvento(e: {
   tipo: string; ligada: boolean; limite: number | null; nome_loja: string | null; assunto?: string; detalhe?: string | null;
@@ -71,6 +74,11 @@ export function descreverEvento(e: {
   const loja = e.nome_loja ?? "loja sem nome";
   // Produção (D3): o assunto manda; o tipo só diz se é geral ou de uma loja.
   if (e.assunto === "producao_automatica") return e.ligada ? "Produção automática LIGADA" : "Produção automática desligada";
+  // Fiscal 8: nota de produtos usa o mesmo assunto, com "produtos: <decisão>" no detalhe.
+  if (e.assunto === "producao_loja" && e.detalhe?.startsWith(DETALHE_PRODUTOS)) {
+    const decisao = e.detalhe.slice(DETALHE_PRODUTOS.length);
+    return `${loja}: nota de produtos em produção ${(ROTULO_DECISAO[decisao as DecisaoProducao] ?? decisao).toLowerCase()}`;
+  }
   if (e.assunto === "producao_loja") return `${loja}: produção ${(ROTULO_DECISAO[e.detalhe as DecisaoProducao] ?? e.detalhe ?? "alterada").toLowerCase()}`;
   if (e.assunto === "producao_vagas") {
     return e.tipo === "loja" ? `${loja}: ${e.detalhe ?? "vaga alterada"}` : `Teto de vagas: ${e.limite ?? "—"}${e.detalhe ? ` (${e.detalhe})` : ""}`;
@@ -135,3 +143,29 @@ export const emiteProducao = (l: LojaProducao): boolean =>
 /** Só vaga sem empresa salva e sem ativação em andamento (o banco confere de novo). */
 export const vagaDevolvivel = (l: LojaProducao): boolean =>
   (l.vaga_estado === "incerta" || l.vaga_estado === "reservada") && !l.empresa_criada && !l.em_andamento;
+
+// ── Nota de produtos (NFC-e/NF-e) em produção (Fiscal 8) ──
+
+export const AJUDA_PRODUTOS_PRODUCAO =
+  "Libera NFC-e/NF-e com valor fiscal para esta loja. Só libere depois de testar em homologação.";
+
+export interface LojaProdutosProducao {
+  user_id: string;
+  nome_loja: string | null;
+  decisao: string;
+  titular: boolean;
+  empresa_ativa: boolean;
+  csc_enviado: boolean;
+  nfce_numerada: boolean;
+  nfe_numerada: boolean;
+}
+
+/** O que ainda falta para a loja emitir, em palavras simples. Vazio = nada (o servidor confere o resto). */
+export function faltaProdutosProducao(l: LojaProdutosProducao): string[] {
+  const falta: string[] = [];
+  if (!l.empresa_ativa) falta.push("ativar a produção da loja");
+  if (!l.csc_enviado) falta.push("CSC de produção (NFC-e)");
+  if (!l.nfce_numerada) falta.push("numeração da NFC-e");
+  if (!l.nfe_numerada) falta.push("numeração da NF-e");
+  return falta;
+}

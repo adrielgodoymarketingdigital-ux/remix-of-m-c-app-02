@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
+import { ProdutosProducaoLoja } from "@/components/admin/ProdutosProducaoLoja";
 import type { useAdminFiscalLiberacao } from "@/hooks/useAdminFiscalLiberacao";
 import {
   type DecisaoProducao,
@@ -194,8 +195,10 @@ function CardProducaoGeral({ painel }: { painel: Painel }) {
 }
 
 function CardProducaoLojas({ painel }: { painel: Painel }) {
-  const { producaoLojas, definirProducaoLoja } = painel;
+  const { producaoLojas, definirProducaoLoja, produtosProducao } = painel;
   const lojas = producaoLojas.data ?? [];
+  // A loja titular não tem linha na lista da NFS-e: aparece só com a decisão da nota de produtos.
+  const soProdutos = (produtosProducao.data ?? []).filter((p) => !lojas.some((l) => l.user_id === p.user_id));
   const [liberando, setLiberando] = useState<Loja | null>(null);
   const [devolvendo, setDevolvendo] = useState<Loja | null>(null);
 
@@ -219,7 +222,7 @@ function CardProducaoLojas({ painel }: { painel: Painel }) {
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : producaoLojas.isError ? (
           <p className="text-sm text-destructive">Não foi possível ler as lojas.</p>
-        ) : lojas.length === 0 ? (
+        ) : lojas.length === 0 && soProdutos.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhuma loja. Primeiro libere a loja em "Liberar uma loja", acima.</p>
         ) : (
           <ul className="divide-y">
@@ -227,11 +230,19 @@ function CardProducaoLojas({ painel }: { painel: Painel }) {
               <LinhaProducao
                 key={l.user_id}
                 loja={l}
+                painel={painel}
                 ocupado={definirProducaoLoja.isPending}
                 onLiberar={() => setLiberando(l)}
                 onDecidir={(d) => decidir(l, d)}
                 onDevolver={() => setDevolvendo(l)}
               />
+            ))}
+            {soProdutos.map((p) => (
+              <li key={p.user_id} className="space-y-2 py-3" data-testid="linha-so-produtos">
+                <span className="font-medium">{p.nome_loja ?? "(loja sem nome)"}</span>
+                {p.titular && <Badge variant="outline" className="ml-2">Titular</Badge>}
+                <ProdutosProducaoLoja painel={painel} userId={p.user_id} />
+              </li>
             ))}
           </ul>
         )}
@@ -260,8 +271,9 @@ function CardProducaoLojas({ painel }: { painel: Painel }) {
   );
 }
 
-function LinhaProducao({ loja: l, ocupado, onLiberar, onDecidir, onDevolver }: {
+function LinhaProducao({ loja: l, painel, ocupado, onLiberar, onDecidir, onDevolver }: {
   loja: Loja;
+  painel: Painel;
   ocupado: boolean;
   onLiberar: () => void;
   onDecidir: (d: DecisaoProducao) => void;
@@ -303,6 +315,7 @@ function LinhaProducao({ loja: l, ocupado, onLiberar, onDecidir, onDevolver }: {
           <Button type="button" variant="outline" className="h-10" onClick={onDevolver}>{incerta ? "Resolver vaga incerta" : "Devolver vaga"}</Button>
         )}
       </div>
+      <ProdutosProducaoLoja painel={painel} userId={l.user_id} />
     </li>
   );
 }
