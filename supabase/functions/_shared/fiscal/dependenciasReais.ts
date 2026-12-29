@@ -32,7 +32,7 @@ export function dependenciasReais(nome: string): DependenciasFiscais {
     // has_role, fiscal_acesso_dono e o secret FISCAL_ATIVACAO_DESLIGADA (Parte D).
     ...acessoReal(supabase, log),
     db: supabase,
-    provedor: criarSpedy({ fetch: (...a) => fetch(...a), chaveTitular: chaveTitular() }),
+    provedor: criarSpedy({ fetch: (...a) => fetch(...a), chaveTitular: chaveTitular(), log }),
     chaveMestra: () => importarChaveMestra(Deno.env.get("FISCAL_CIPHER_KEY")),
     chaveTitular,
     titularId: () => Deno.env.get("SPEDY_SANDBOX_TITULAR_ID") ?? "",

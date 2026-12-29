@@ -37,7 +37,7 @@ import {
   type ProvedorFiscal,
   type RegimeTributario,
 } from "./provedor.ts";
-import { chaveParaCertificado } from "./chaveCertificado.ts";
+import { comPlanoBDoCertificado } from "./chaveCertificado.ts";
 import { APURACAO_IBS_CBS_NOVA_EMPRESA, regimeMeEpp } from "./reformaTributaria.ts";
 
 export const SPEDY_SANDBOX_URL = "https://sandbox-api.spedy.com.br/v1";
@@ -203,6 +203,8 @@ export interface OpcoesSpedy {
   /** Chave da empresa titular (secret SPEDY_SANDBOX_API_KEY). Usada por criarEmpresa e lerEmpresaTitular. */
   chaveTitular: string;
   tempoLimiteMs?: number;
+  /** Só avisa que o certificado foi repetido com a chave da titular (chaveCertificado.ts). */
+  log?: (passo: string) => void;
 }
 
 export type ClienteEmpresa = ProvedorFiscal & {
@@ -288,13 +290,19 @@ export function criarClienteEmpresa(base: string, op: OpcoesSpedy): ClienteEmpre
       form.append("password", senha);
       form.append("kind", "own");
       // Sem Content-Type manual: o fetch monta o boundary do multipart.
-      const chave = chaveParaCertificado({ empresa: chaveEmpresa, titular: op.chaveTitular });
-      await chamar("POST", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave, form, undefined, true);
+      await comPlanoBDoCertificado(
+        { empresa: chaveEmpresa, titular: op.chaveTitular },
+        (chave) => chamar("POST", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave, form, undefined, true),
+        op.log,
+      );
     },
 
     async lerEmpresa(empresaId, chaveEmpresa): Promise<EstadoEmpresa> {
-      const chave = chaveParaCertificado({ empresa: chaveEmpresa, titular: op.chaveTitular });
-      const json = await chamar("GET", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave);
+      const json = await comPlanoBDoCertificado(
+        { empresa: chaveEmpresa, titular: op.chaveTitular },
+        (chave) => chamar("GET", `/companies/${encodeURIComponent(empresaId)}/certificates`, chave),
+        op.log,
+      );
       return { certificado: escolherCertificado(listaDeCertificados(json)) };
     },
 

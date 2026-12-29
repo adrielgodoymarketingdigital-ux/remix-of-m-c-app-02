@@ -20,7 +20,7 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("
 serve(criarHandler({
   ...deps,
   // Troca o provedor e a titular do sandbox pelos de produção: nada do sandbox sobra aqui.
-  provedor: criarSpedyEmpresaProducao({ fetch: (...a) => fetch(...a), chaveTitular: chaveTitular() }),
+  provedor: criarSpedyEmpresaProducao({ fetch: (...a) => fetch(...a), chaveTitular: chaveTitular(), log: deps.log }),
   chaveTitular,
   titularId,
   banco: bancoAtivacaoReal(supabase),

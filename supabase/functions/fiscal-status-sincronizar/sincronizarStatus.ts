@@ -13,7 +13,7 @@ import {
   hojeBrasilia,
   json,
 } from "../_shared/fiscal/acesso.ts";
-import { chaveParaCertificado } from "../_shared/fiscal/chaveCertificado.ts";
+import { comPlanoBDoCertificado } from "../_shared/fiscal/chaveCertificado.ts";
 import { type AcessoProducaoNfse, chaveDaEmpresaNoAmbiente, matrizParaLeitura } from "../_shared/fiscal/nfseAcesso.ts";
 import { ErroProvedor, statusDoCertificado } from "../_shared/fiscal/provedor.ts";
 
@@ -29,11 +29,13 @@ export function criarHandler(deps: Dependencias) {
     const { config, ambiente, amb, loja } = await matrizParaLeitura(deps, acesso, "fiscal-status-sincronizar");
     const configId = String(config.id);
     const daEmpresa = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
-    const chave = loja ? chaveParaCertificado({ empresa: daEmpresa, titular: amb.chaveTitular() }) : daEmpresa;
+    const ler = (chave: string) => amb.provedor.lerEmpresa(String(config.spedy_company_id), chave);
 
     let estado;
     try {
-      estado = await amb.provedor.lerEmpresa(String(config.spedy_company_id), chave);
+      estado = loja
+        ? await comPlanoBDoCertificado({ empresa: daEmpresa, titular: amb.chaveTitular() }, ler, log)
+        : await ler(daEmpresa);
     } catch (err) {
       if (!(err instanceof ErroProvedor)) throw err;
       log("leitura no emissor falhou", { configId, ambiente, motivo: err.motivo, status: err.status });
