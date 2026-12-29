@@ -24,6 +24,8 @@ import {
   type StatusNfse,
 } from "@/lib/fiscal/nfse";
 import type { AvisoReformaNfse, SituacaoTomadorNfse } from "@/lib/fiscal/reformaTributaria";
+import { arquivosParaBaixar, copiaPendente, type CopiaNota, type TipoArquivoNota } from "@/lib/fiscal/copiaNota";
+import { CopiaNotaFiscal } from "@/components/fiscal/CopiaNotaFiscal";
 import { AvisoTomadorNfse } from "@/components/fiscal/AvisoTomadorNfse";
 import type { SituacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { AvisoPecaSeparadaConteudo } from "@/components/ordens/AvisoPecaSeparadaConteudo";
@@ -43,12 +45,12 @@ export interface PainelNfseOSProps {
   erroCarregar: boolean;
   emitindo: boolean;
   atualizando: boolean;
-  baixando: "xml" | "pdf" | null;
+  baixando: TipoArquivoNota | null;
   confirmando: boolean;
   onConfirmando: (aberto: boolean) => void;
   onConfirmarEmissao: () => void;
   onAtualizar: () => void;
-  onBaixar: (tipo: "xml" | "pdf") => void;
+  onBaixar: (tipo: TipoArquivoNota) => void;
   /** Padrão homologação (tela de teste, igual a antes). "producao" = NFS-e REAL. */
   ambiente?: AmbienteNfse;
   /** Só produção: resumo do diálogo (documento JÁ mascarado). */
@@ -77,6 +79,10 @@ export interface PainelNfseOSProps {
   cancelando?: boolean;
   /** Instante atual em ms (só os testes trocam); decide o aviso de 24 horas sem confirmação. */
   agora?: number;
+  /** Cópias guardadas do XML/PDF. null/undefined = carregando ou erro: só os arquivos antigos. */
+  copias?: CopiaNota[] | null;
+  /** "Guardar cópia agora": só consulta a nota (não emite). Ausente = sem o bloco da cópia. */
+  onGuardarCopia?: () => void;
 }
 
 export interface ResumoNotaReal {
@@ -96,8 +102,6 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
   const acoes = acoesNfse(p.nota);
   const cancelamento = estadoCancelamentoNfse(p.nota);
   const ocupado = p.emitindo || p.atualizando || p.cancelando === true;
-  // Cancelada (ou aguardando o emissor): XML/PDF continuam disponíveis.
-  const baixar = acoes.baixar || (cancelamento === "cancelada" && (!!p.nota?.xml_url || !!p.nota?.pdf_url));
   // Pedido feito: "Atualizar" confere no emissor até ele confirmar.
   const atualizar = acoes.atualizar || cancelamento === "aguardando";
   const dataCancelada = dataCancelamentoNfse(p.nota?.cancelada_em);
@@ -210,18 +214,12 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
             {p.atualizando ? t("nfse.os.atualizando") : t("nfse.os.atualizar")}
           </Button>
         )}
-        {baixar && p.nota?.pdf_url && (
-          <Button type="button" size="sm" variant="outline" disabled={p.baixando !== null} onClick={() => p.onBaixar("pdf")}>
-            {p.baixando === "pdf" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            {t("nfse.os.baixarPdf")}
+        {arquivosParaBaixar(p.nota, p.copias).map((tipo) => (
+          <Button key={tipo} type="button" size="sm" variant="outline" disabled={p.baixando !== null} onClick={() => p.onBaixar(tipo)}>
+            {p.baixando === tipo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+            {t(tipo === "pdf" ? "nfse.os.baixarPdf" : tipo === "xml" ? "nfse.os.baixarXml" : "nfse.os.copia.baixarXmlCancelamento")}
           </Button>
-        )}
-        {baixar && p.nota?.xml_url && (
-          <Button type="button" size="sm" variant="outline" disabled={p.baixando !== null} onClick={() => p.onBaixar("xml")}>
-            {p.baixando === "xml" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            {t("nfse.os.baixarXml")}
-          </Button>
-        )}
+        ))}
         {cancelamento === "pode_cancelar" && p.onCancelar && (
           <Button type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
             disabled={ocupado} onClick={p.onCancelar} data-testid="nfse-os-cancelar">
@@ -230,6 +228,15 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
           </Button>
         )}
       </div>
+
+      {p.onGuardarCopia && (p.nota?.status === "autorizada" || p.nota?.status === "cancelada") && (
+        <CopiaNotaFiscal
+          pendente={copiaPendente(p.nota, p.copias)}
+          guardando={p.atualizando === true}
+          desabilitado={ocupado}
+          onGuardar={p.onGuardarCopia}
+        />
+      )}
 
       {real
         ? (

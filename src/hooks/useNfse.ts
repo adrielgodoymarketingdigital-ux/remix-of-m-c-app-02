@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { corpoDoErroFiscal } from "@/hooks/useConfigFiscal";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
+import { CHAVE_COPIAS_NOTA } from "@/hooks/useCopiasNota";
+import type { TipoArquivoNota } from "@/lib/fiscal/copiaNota";
 import type { NotaNfseOS } from "@/lib/fiscal/nfse";
 
 export interface InfoNfse {
@@ -13,6 +15,11 @@ export interface InfoNfse {
     provedores: { codigo: string; nome: string; regimes: string[]; metodoEmissao: string | null; autenticacao: string | null }[];
   } | null;
   erros: { empresa?: string; municipio?: string };
+}
+
+/** Resultado da cópia privada do XML/PDF feita pela consulta e pelo cancelamento. */
+export interface CopiaDaConsulta {
+  copia?: { pendentes: TipoArquivoNota[]; sem_xml_cancelamento: boolean };
 }
 
 /** Chama a Edge Function fiscal e traduz a recusa em ErroFiscal (também usado na nota de produtos). */
@@ -62,7 +69,8 @@ export function useNfseOS(ordemId: string | null | undefined, habilitado: boolea
     },
   });
 
-  const recarregar = () => queryClient.invalidateQueries({ queryKey: chave });
+  const recarregar = () =>
+    Promise.all([chave, [CHAVE_COPIAS_NOTA]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   /** corpo: corpoEmissaoNfse (src/lib/fiscal/nfse.ts); sem corpo = homologação ({ ordem_servico_id }). */
   const emitir = useMutation({
@@ -73,7 +81,7 @@ export function useNfseOS(ordemId: string | null | undefined, habilitado: boolea
 
   const atualizar = useMutation({
     mutationFn: (notaId: string) =>
-      invocar<{ nota: NotaNfseOS }>("fiscal-nfse-consultar", { nota_id: notaId }, "Não foi possível atualizar o status."),
+      invocar<{ nota: NotaNfseOS } & CopiaDaConsulta>("fiscal-nfse-consultar", { nota_id: notaId }, "Não foi possível atualizar o status."),
     onSettled: recarregar,
   });
 
@@ -91,9 +99,9 @@ export function useNfseOS(ordemId: string | null | undefined, habilitado: boolea
   return { nota: nota.data ?? null, carregando: nota.isLoading, erro: nota.error, emitir, atualizar, cancelar };
 }
 
-/** URL assinada de validade curta (60 s) para baixar o XML ou o PDF do bucket privado. */
-export async function urlAssinadaNota(caminho: string): Promise<string> {
-  const { data, error } = await supabase.storage.from("notas-fiscais").createSignedUrl(caminho, 60, { download: true });
+/** URL assinada de validade curta (60 s) para baixar um arquivo da nota do bucket privado. */
+export async function urlAssinadaNota(bucket: string, caminho: string, nomeArquivo: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(caminho, 60, { download: nomeArquivo });
   if (error || !data?.signedUrl) throw error ?? new Error("sem URL");
   return data.signedUrl;
 }

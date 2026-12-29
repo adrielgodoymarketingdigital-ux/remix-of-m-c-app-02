@@ -15,7 +15,10 @@
 //   - Cancelada ("canceled"): status 'cancelada' + cancelada_em; motivo_cancelamento,
 //     travas e arquivos ficam como estão. Cancelamento pedido (fiscal-nfse-cancelar)
 //     e nota ainda autorizada no emissor: nada muda, a tela mostra "aguardando o emissor".
+//   - Autorizada ou cancelada: guarda também a cópia privada (copiaNotas.ts). Vale para nota
+//     antiga, já completa, quando alguém a consulta. Falhar aqui não muda nada na nota.
 import { autenticarDonoLiberado, comTratamento, hojeBrasilia, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { guardarCopias, type TipoCopia } from "../_shared/fiscal/copiaNotas.ts";
 import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, integrationIdDaNota, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
@@ -63,9 +66,40 @@ export function criarHandler(deps: Dependencias) {
     const loja = ambiente === "producao"
       ? await autorizarProducao(deps, acesso, "ler", { configId, hoje: deps.hoje ?? hojeBrasilia, contexto: { nota_id: notaId } })
       : null;
-    if (FINAIS.includes(String(nota.status))) return json({ nota: notaPublica(nota) });
+    // Admin/titular: a chave sai da configuração da loja e só serve se ela estiver no mesmo ambiente da nota.
+    const outroAmbiente = ambiente !== ambienteConfig && acesso.papel === "admin";
+    const abrirEmissor = async () => {
+      const amb = await depsDoAmbiente(deps, ambiente, { nota_id: notaId });
+      return { amb, chave: await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja) };
+    };
+    const baixados: Partial<Record<TipoCopia, Uint8Array>> = {};
+    /** Resposta com a nota; autorizada ou cancelada, guarda antes a cópia que faltar. */
+    const responder = async (extra: Linha = {}) => {
+      const copiar = deps.copias && nota.spedy_id && ["autorizada", "cancelada"].includes(String(nota.status));
+      if (!copiar) return json({ nota: notaPublica(nota), ...extra });
+      const copia = await guardarCopias({
+        copias: deps.copias!,
+        nota,
+        userId,
+        baixados,
+        log,
+        evento: (tipo, payload) => registrarEvento(deps, notaId, `nfse.${tipo}`, payload),
+        fontes: async () => {
+          if (outroAmbiente) throw new Error("nota de outro ambiente");
+          const { amb, chave } = await abrirEmissor();
+          const id = String(nota.spedy_id);
+          return {
+            xml: () => amb.nfse.baixarXml(chave, id),
+            pdf: () => amb.nfse.baixarPdf(chave, id),
+            xml_cancelamento: amb.nfse.baixarXmlCancelamento && (() => amb.nfse.baixarXmlCancelamento!(chave, id)),
+          };
+        },
+      });
+      return json({ nota: notaPublica(nota), ...extra, copia });
+    };
+    if (FINAIS.includes(String(nota.status))) return await responder();
     // Com cancelamento pedido, a nota autorizada continua sendo conferida até o emissor confirmar.
-    if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url && !nota.motivo_cancelamento) return json({ nota: notaPublica(nota) });
+    if (nota.status === "autorizada" && nota.xml_url && nota.pdf_url && !nota.motivo_cancelamento) return await responder();
 
     const salvar = async (campos: Linha) => {
       const up = await deps.db.from("notas_fiscais").update(campos).eq("id", notaId);
@@ -73,11 +107,9 @@ export function criarHandler(deps: Dependencias) {
       Object.assign(nota, campos);
     };
 
-    // Admin/titular: a chave sai da configuração da loja e só serve se ela estiver no mesmo ambiente da nota.
-    if (ambiente !== ambienteConfig && acesso.papel === "admin") return json({ error: MSG.consultaOutroAmbiente, nota: notaPublica(nota) }, 409);
-    const amb = await depsDoAmbiente(deps, ambiente, { nota_id: notaId });
+    if (outroAmbiente) return json({ error: MSG.consultaOutroAmbiente, nota: notaPublica(nota) }, 409);
+    const { amb, chave } = await abrirEmissor();
     const ambienteEsperado = AMBIENTE_EMISSOR_ESPERADO[ambiente];
-    const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
     let remota: NotaServicoEmissor | null;
     try {
       remota = nota.spedy_id
@@ -114,12 +146,12 @@ export function criarHandler(deps: Dependencias) {
       // Mantém motivo_cancelamento (se pedido pelo MecApp) e os arquivos já guardados.
       await salvar({ ...base, status: "cancelada", cancelada_em: nota.cancelada_em ?? agora(), motivo_erro: null });
       await registrarEvento(deps, notaId, "nfse.cancelada", { spedy_status: remota.status });
-      return json({ nota: notaPublica(nota) });
+      return await responder();
     }
     // Cancelamento pedido e o emissor ainda mostra autorizada: aguardando (sem mudar status nem repetir eventos).
     if (st === "autorizada" && nota.motivo_cancelamento && nota.xml_url && nota.pdf_url) {
       await salvar(base);
-      return json({ nota: notaPublica(nota), cancelamento: "aguardando" });
+      return await responder({ cancelamento: "aguardando" });
     }
     if (st !== "autorizada") {
       const semTomador = !((nota.payload_enviado as Linha | null)?.receiver);
@@ -153,6 +185,7 @@ export function criarHandler(deps: Dependencias) {
         const baixado = tipo === "xml" ? await amb.nfse.baixarXml(chave, remota.id) : await amb.nfse.baixarPdf(chave, remota.id);
         const real = arquivoReal(baixado.bytes, tipo);
         if (!real) throw new Error(`arquivo ${tipo} irreconhecível`);
+        baixados[tipo] = real;
         await deps.armazenamento.gravar(caminho, real, tipo === "xml" ? "application/xml" : "application/pdf");
         await salvar({ [coluna]: caminho });
       } catch (err) {
@@ -171,6 +204,6 @@ export function criarHandler(deps: Dependencias) {
     } else {
       await registrarEvento(deps, notaId, "nfse.autorizada", { numero: remota.numero });
     }
-    return json({ nota: notaPublica(nota) });
+    return await responder();
   });
 }

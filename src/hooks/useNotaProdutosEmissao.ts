@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { invocar } from "@/hooks/useNfse";
+import { CHAVE_COPIAS_NOTA } from "@/hooks/useCopiasNota";
+import { type CopiaDaConsulta, invocar } from "@/hooks/useNfse";
 import type { ModeloNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
 import type { NotaNfseOS } from "@/lib/fiscal/nfse";
 
@@ -33,7 +34,8 @@ export function useNotaProdutosEmissao(ordemId: string, habilitado: boolean) {
     },
   });
 
-  const recarregar = () => queryClient.invalidateQueries({ queryKey: chave });
+  const recarregar = () =>
+    Promise.all([chave, [CHAVE_COPIAS_NOTA]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const emitir = useMutation({
     mutationFn: () =>
@@ -43,7 +45,7 @@ export function useNotaProdutosEmissao(ordemId: string, habilitado: boolean) {
 
   const atualizar = useMutation({
     mutationFn: (notaId: string) =>
-      invocar<{ nota: NotaProdutosOS }>("fiscal-produtos-consultar", { nota_id: notaId }, "Não foi possível atualizar o status."),
+      invocar<{ nota: NotaProdutosOS } & CopiaDaConsulta>("fiscal-produtos-consultar", { nota_id: notaId }, "Não foi possível atualizar o status."),
     onSettled: recarregar,
   });
 

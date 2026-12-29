@@ -3,6 +3,7 @@
 // limite, chave da empresa e evento são os mesmos da NFS-e (acesso.ts, nfseAcesso.ts,
 // limiteNotas.ts); nada daqui muda aquelas funções.
 import type { DependenciasFiscais, Linha } from "./acesso.ts";
+import type { ArmazenamentoCopias } from "./copiaNotas.ts";
 import type { LeiturasLimite } from "./limiteNotas.ts";
 import type { Armazenamento } from "./nfseAcesso.ts";
 import {
@@ -24,6 +25,8 @@ import { aceiteVale, hashTermos, TEXTO_TERMOS_FISCAIS, VERSAO_TERMOS_FISCAIS } f
 export type DependenciasProdutos = DependenciasFiscais & LeiturasLimite & {
   produtos: ProvedorProdutos;
   armazenamento: Armazenamento;
+  /** Cópia privada de XML/PDF (Fiscal 7, D). Ausente = não copia. */
+  copias?: ArmazenamentoCopias;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
 };

@@ -65,6 +65,8 @@ export interface ProvedorProdutos {
   buscarPorIntegracao(modelo: ModeloNotaProdutos, chaveEmpresa: string, integrationId: string): Promise<NotaProdutosEmissor | null>;
   baixarXml(modelo: ModeloNotaProdutos, chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
   baixarPdf(modelo: ModeloNotaProdutos, chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
+  /** XML do evento de cancelamento; null se o emissor não tiver (Fiscal 7, D). */
+  baixarXmlCancelamento?(modelo: ModeloNotaProdutos, chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado | null>;
 }
 
 // ---------------------------------------------------------------------------

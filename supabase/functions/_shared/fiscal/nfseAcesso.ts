@@ -13,6 +13,7 @@ import {
   MSG as MSG_ACESSO,
   RespostaPronta,
 } from "./acesso.ts";
+import type { ArmazenamentoCopias } from "./copiaNotas.ts";
 import type { UsoNotas } from "./limiteNotas.ts";
 import type { ProvedorNfse } from "./nfse.ts";
 import {
@@ -64,6 +65,8 @@ export type DependenciasNfse = DependenciasFiscais & {
   /** Ausente = produção bloqueada (falha fechada). */
   producao?: AcessoProducaoNfse;
   armazenamento: Armazenamento;
+  /** Cópia privada de XML/PDF (Fiscal 7, D). Ausente = não copia. */
+  copias?: ArmazenamentoCopias;
   /**
    * Uso e limite de notas do mês do dono (RPC fiscal_uso_e_limite_v2; Parte D, D6).
    * Só consultado para dono liberado (o admin nunca). Lança se a leitura falhar.

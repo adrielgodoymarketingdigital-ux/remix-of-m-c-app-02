@@ -16,6 +16,7 @@
 //   FISCAL_PRODUCAO_DESLIGADA opcional; qualquer valor diferente de vazio ou "0" é o
 //                             FREIO: nenhum dono emite nota real (admin continua)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { copiasReais } from "./copiaNotasReal.ts";
 import { dependenciasReais } from "./dependenciasReais.ts";
 import type { DependenciasNfse } from "./nfseAcesso.ts";
 import { freioProducaoLigado } from "./producaoLoja.ts";
@@ -62,6 +63,7 @@ export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean
       if (error) throw new Error("fiscal_loja_sem_limite indisponível");
       return data === true;
     },
+    copias: copiasReais(supabase),
     armazenamento: {
       gravar: async (caminho, bytes, tipo) => {
         const { error } = await supabase.storage.from(BUCKET_NOTAS).upload(caminho, bytes, { contentType: tipo, upsert: true });

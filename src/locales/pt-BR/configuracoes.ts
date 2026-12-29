@@ -872,6 +872,15 @@ const configuracoes = {
       tentarDeNovo: "Tentar de novo",
       baixarPdf: "Baixar PDF",
       baixarXml: "Baixar XML",
+      copia: {
+        baixarXmlCancelamento: "Baixar XML do cancelamento",
+        pendente: "Cópia ainda não guardada",
+        guardar: "Guardar cópia agora",
+        guardando: "Guardando...",
+        guardada: "Cópia do XML e do PDF guardada.",
+        falhou: "Ainda não foi possível guardar a cópia. Tente de novo em alguns minutos.",
+        ajuda: "O MecApp guarda uma cópia privada do XML e do PDF. Guarde também no seu contador: a guarda fiscal é sua obrigação.",
+      },
       status: {
         processando: "Processando",
         autorizada: "Autorizada",

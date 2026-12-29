@@ -1,11 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CircleAlert, Download, FilePen, FileText, FlaskConical, Loader2, RefreshCw, RotateCcw, ShoppingBag } from "lucide-react";
+import { CopiaNotaFiscal } from "@/components/fiscal/CopiaNotaFiscal";
 import { COR_STATUS } from "@/components/fiscal/PainelNfseOS";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { acoesNfse, type AmbienteNfse } from "@/lib/fiscal/nfse";
 import type { NotaProdutosOS } from "@/hooks/useNotaProdutosEmissao";
 import type { ItemNotaProdutosOS, SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
+import { arquivosParaBaixar, copiaPendente, type CopiaNota, type TipoArquivoNota } from "@/lib/fiscal/copiaNota";
 import { textoAliquota } from "@/lib/fiscal/perfilFiscalLoja";
 import { formatCurrency } from "@/lib/formatters";
 
@@ -28,10 +30,14 @@ export interface PainelNotaProdutosOSProps {
   erroNota?: boolean;
   emitindo?: boolean;
   atualizando?: boolean;
-  baixando?: "xml" | "pdf" | null;
+  baixando?: TipoArquivoNota | null;
   onEmitir?: () => void;
   onAtualizar?: () => void;
-  onBaixar?: (tipo: "xml" | "pdf") => void;
+  onBaixar?: (tipo: TipoArquivoNota) => void;
+  /** Cópias guardadas do XML/PDF. null/undefined = carregando ou erro: só os arquivos antigos. */
+  copias?: CopiaNota[] | null;
+  /** "Guardar cópia agora": só consulta a nota (não emite). Ausente = sem o bloco da cópia. */
+  onGuardarCopia?: () => void;
 }
 
 /**
@@ -220,13 +226,22 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
             {p.atualizando ? t("nfse.os.atualizando") : t("nfse.os.produtos.atualizarStatus")}
           </Button>
         )}
-        {(["pdf", "xml"] as const).map((tipo) => nota?.[`${tipo}_url`] && (
+        {arquivosParaBaixar(nota, p.copias).map((tipo) => (
           <Button key={tipo} type="button" size="sm" variant="outline" disabled={!!p.baixando} onClick={() => p.onBaixar?.(tipo)} data-testid={`nota-produtos-${tipo}`}>
             {p.baixando === tipo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            {t(tipo === "pdf" ? "nfse.os.baixarPdf" : "nfse.os.baixarXml")}
+            {t(tipo === "pdf" ? "nfse.os.baixarPdf" : tipo === "xml" ? "nfse.os.baixarXml" : "nfse.os.copia.baixarXmlCancelamento")}
           </Button>
         ))}
       </div>
+
+      {p.onGuardarCopia && (nota?.status === "autorizada" || nota?.status === "cancelada") && (
+        <CopiaNotaFiscal
+          pendente={copiaPendente(nota, p.copias)}
+          guardando={p.atualizando === true}
+          desabilitado={ocupado}
+          onGuardar={p.onGuardarCopia}
+        />
+      )}
     </div>
   );
 }

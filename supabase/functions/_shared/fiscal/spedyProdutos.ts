@@ -11,7 +11,7 @@ import { AMBIENTE_HOMOLOGACAO, AMBIENTE_PRODUCAO } from "./nfse.ts";
 import type { ModeloNotaProdutos } from "./notaProdutosOS.ts";
 import type { AjusteProdutos, ConfigProdutosEmpresa, NotaProdutosEmissor, ProvedorProdutos } from "./produtos.ts";
 import { ErroProvedor } from "./provedor.ts";
-import { criarChamada, erroNfse, notaDoEmissor } from "./spedyNfse.ts";
+import { criarChamada, erroNfse, notaDoEmissor, xmlDoCancelamento } from "./spedyNfse.ts";
 
 type Bloco = Record<string, unknown>;
 const ROTA: Record<ModeloNotaProdutos, string> = { nfce: "/consumer-invoices", nfe: "/product-invoices" };
@@ -111,5 +111,6 @@ export function criarSpedyProdutos(op: { fetch: typeof fetch; tempoLimiteMs?: nu
     async baixarPdf(modelo, chave, notaId) {
       return { bytes: (await chamar("GET", `${ROTA[modelo]}/${id(notaId)}/pdf`, chave, undefined, true)).bytes! };
     },
+    baixarXmlCancelamento: (modelo, chave, notaId) => xmlDoCancelamento(chamar, `${ROTA[modelo]}/${id(notaId)}`, chave),
   };
 }

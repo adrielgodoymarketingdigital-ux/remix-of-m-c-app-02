@@ -22,7 +22,9 @@ import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
 import { useProducaoLoja } from "@/hooks/useProducaoLoja";
-import { urlAssinadaNota, useNfseOS } from "@/hooks/useNfse";
+import { useCopiasNota } from "@/hooks/useCopiasNota";
+import { type CopiaDaConsulta, urlAssinadaNota, useNfseOS } from "@/hooks/useNfse";
+import { type CopiaNota, nomeArquivoNota, origemArquivoNota, type TipoArquivoNota } from "@/lib/fiscal/copiaNota";
 import {
   ambienteNfseOS,
   corpoCancelamentoNfse,
@@ -69,7 +71,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const { nota, carregando, erro, emitir, atualizar, cancelar } = useNfseOS(ordemId, habilitado);
   const [confirmando, setConfirmando] = useState(false);
   const [entendeNotaReal, setEntendeNotaReal] = useState(false);
-  const [baixando, setBaixando] = useState<"xml" | "pdf" | null>(null);
+  const [baixando, setBaixando] = useState<TipoArquivoNota | null>(null);
   const [separando, setSeparando] = useState(false);
   const [cancelandoAberto, setCancelandoAberto] = useState(false);
   const [itemDadosFiscais, setItemDadosFiscais] = useState<ItemNotaProdutosOS | null>(null);
@@ -132,6 +134,9 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const notaProdutos = useNotaProdutosOS(ordemId, avariasAtuais, habilitado && comProdutos);
   // 5C: emissão só em homologação (o servidor também recusa produção).
   const emissaoProdutos = useNotaProdutosEmissao(ordemId, habilitado && comProdutos);
+
+  const copiasNfse = useCopiasNota(nota, habilitado);
+  const copiasProdutos = useCopiasNota(emissaoProdutos.nota, habilitado && comProdutos);
 
   if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
@@ -235,17 +240,23 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
     }
   };
 
-  const baixar = async (tipo: "xml" | "pdf", deQual: Pick<NotaNfseOS, "xml_url" | "pdf_url"> | null = nota) => {
-    const caminho = tipo === "xml" ? deQual?.xml_url : deQual?.pdf_url;
-    if (!caminho) return;
+  const baixar = async (tipo: TipoArquivoNota, deQual: NotaNfseOS | null, copias: CopiaNota[] | null, documento: string) => {
+    const origem = origemArquivoNota(deQual, copias, tipo);
+    if (!origem) return;
     setBaixando(tipo);
     try {
-      window.open(await urlAssinadaNota(caminho), "_blank", "noopener");
+      window.open(await urlAssinadaNota(origem.bucket, origem.caminho, nomeArquivoNota(documento, deQual?.numero, tipo)), "_blank", "noopener");
     } catch {
       toast.error(t("nfse.os.erroDownload"));
     } finally {
       setBaixando(null);
     }
+  };
+
+  /** Só consulta a nota: o servidor guarda o que falta. Nada é emitido. */
+  const aposGuardar = (r: CopiaDaConsulta) => {
+    if (r?.copia?.pendentes.length === 0) toast.success(t("nfse.os.copia.guardada"));
+    else toast.warning(t("nfse.os.copia.falhou"));
   };
 
   // Coluna da 5A (fora dos tipos gerados): ausente = regra desligada.
@@ -296,10 +307,12 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       salvandoDocumento={salvarDocumento.isPending}
       onConfirmarEmissao={() => void confirmarEmissao()}
       onAtualizar={() => nota && atualizar.mutate(nota.id, { onError: mostrarErro })}
-      onBaixar={(tipo) => void baixar(tipo)}
+      onBaixar={(tipo) => void baixar(tipo, nota, copiasNfse, "NFS-e")}
       pecaEmbutida={pecaEmbutida}
       onSepararPeca={() => setSeparando(true)}
       pecaSeparada={osTemPecaSeparada(avariasOS.isSuccess ? avariasOS.data : avarias)}
+      copias={copiasNfse}
+      onGuardarCopia={() => nota && atualizar.mutate(nota.id, { onSuccess: aposGuardar, onError: mostrarErro })}
       onCancelar={() => setCancelandoAberto(true)}
       cancelando={cancelar.isPending}
     />
@@ -353,7 +366,10 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               baixando={baixando}
               onEmitir={() => void emitirProdutos()}
               onAtualizar={() => emissaoProdutos.nota && emissaoProdutos.atualizar.mutate(emissaoProdutos.nota.id, { onError: mostrarErro })}
-              onBaixar={(tipo) => void baixar(tipo, emissaoProdutos.nota)}
+              onBaixar={(tipo) => void baixar(tipo, emissaoProdutos.nota, copiasProdutos, emissaoProdutos.nota?.tipo === "nfe" ? "NF-e" : "NFC-e")}
+              copias={copiasProdutos}
+              onGuardarCopia={() =>
+                emissaoProdutos.nota && emissaoProdutos.atualizar.mutate(emissaoProdutos.nota.id, { onSuccess: aposGuardar, onError: mostrarErro })}
             />
             <DialogDadosFiscaisItemAvulso ordemId={ordemId} item={itemDadosFiscais} onFechar={() => setItemDadosFiscais(null)} />
             <DialogIcmsStItem ordemId={ordemId} item={itemSt} onFechar={() => setItemSt(null)} />

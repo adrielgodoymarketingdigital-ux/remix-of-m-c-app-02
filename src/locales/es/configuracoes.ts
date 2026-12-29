@@ -861,6 +861,15 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
       tentarDeNovo: "Intentar de nuevo",
       baixarPdf: "Descargar PDF",
       baixarXml: "Descargar XML",
+      copia: {
+        baixarXmlCancelamento: "Descargar XML de la cancelación",
+        pendente: "Copia aún no guardada",
+        guardar: "Guardar copia ahora",
+        guardando: "Guardando...",
+        guardada: "Copia del XML y del PDF guardada.",
+        falhou: "Todavía no fue posible guardar la copia. Inténtalo de nuevo en unos minutos.",
+        ajuda: "MecApp guarda una copia privada del XML y del PDF. Guárdala también con tu contador: la conservación fiscal es tu obligación.",
+      },
       status: {
         processando: "Procesando",
         autorizada: "Autorizada",

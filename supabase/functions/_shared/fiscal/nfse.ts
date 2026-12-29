@@ -63,6 +63,8 @@ export interface ProvedorNfse {
   buscarPorIntegracao(chaveEmpresa: string, integrationId: string): Promise<NotaServicoEmissor | null>;
   baixarXml(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
   baixarPdf(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado>;
+  /** XML do evento de cancelamento; null se o emissor não tiver (Fiscal 7, D). */
+  baixarXmlCancelamento?(chaveEmpresa: string, notaId: string): Promise<ArquivoBaixado | null>;
   /**
    * Pede o cancelamento (DELETE /v1/service-invoices/{id} com { reason }). A Spedy
    * processa de forma ASSÍNCRONA até "canceled": a nota devolvida pode ainda vir

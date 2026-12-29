@@ -7,6 +7,8 @@
 //   GET  /service-invoices/{id}                   -> ServiceInvoiceDto
 //   GET  /service-invoices?integrationId=...      -> ServiceInvoiceDtoPagedList (items)
 //   GET  /service-invoices/{id}/xml | /pdf        -> application/xml | application/pdf, "format: byte"
+//   GET  /service-invoices/{id}/events            -> InvoiceEventResultDto[] (type, hasXml); o XML de cada
+//                                                    evento em /events/{eventId}/xml (lido em 2026-12-29)
 //   DELETE /service-invoices/{id} { reason }      -> 200 ServiceInvoiceDto (cancelamento assíncrono até "canceled";
 //                                                    400/403/429 sem schema de erro; lido em 2026-12-22)
 //   GET  /service-invoices/cities/{ibge}/settings -> CityServiceInvoiceSettingsDto (público; 404 = não integrado)
@@ -133,6 +135,38 @@ export interface OpcoesSpedyNfse {
   ambiente?: AmbienteSpedy;
 }
 
+/** Teto do que se baixa do emissor: 10 MB de arquivo, com folga para vir em base64. */
+export const LIMITE_DOWNLOAD_BYTES = 14 * 1024 * 1024;
+
+/** Lê o corpo com teto de tamanho (não confia só no Content-Length). Passou do teto: null. */
+async function lerComTeto(resp: Response, limite: number): Promise<Uint8Array | null> {
+  if (Number(resp.headers.get("Content-Length") ?? "0") > limite) {
+    await resp.body?.cancel();
+    return null;
+  }
+  if (!resp.body) return new Uint8Array(0);
+  const leitor = resp.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.length;
+    if (total > limite) {
+      await leitor.cancel();
+      return null;
+    }
+    partes.push(value);
+  }
+  const tudo = new Uint8Array(total);
+  let pos = 0;
+  for (const parte of partes) {
+    tudo.set(parte, pos);
+    pos += parte.length;
+  }
+  return tudo;
+}
+
 /** Chamada HTTP à Spedy no ambiente de `op` (URL resolvida uma vez, por urlSpedy). */
 export function criarChamada(op: OpcoesSpedyNfse) {
   const tempo = op.tempoLimiteMs ?? TEMPO_LIMITE_PADRAO_MS;
@@ -143,11 +177,14 @@ export function criarChamada(op: OpcoesSpedyNfse) {
     const controle = new AbortController();
     const timer = setTimeout(() => controle.abort(), tempo);
     let resp: Response;
+    let arquivo: Uint8Array | null = null;
     try {
       const headers: Record<string, string> = { Accept: binario ? "*/*" : "application/json" };
       if (chave) headers["X-Api-Key"] = chave;
       if (corpo) headers["Content-Type"] = "application/json";
       resp = await op.fetch(`${base}${caminho}`, { method: metodo, headers, body: corpo, signal: controle.signal });
+      // Dentro do tempo limite: o corpo do arquivo também conta.
+      if (resp.ok && binario) arquivo = await lerComTeto(resp, LIMITE_DOWNLOAD_BYTES);
     } catch (err) {
       const abortou = controle.signal.aborted || (err instanceof DOMException && err.name === "AbortError");
       throw erro(abortou ? "tempo_esgotado" : "rede", true);
@@ -155,7 +192,10 @@ export function criarChamada(op: OpcoesSpedyNfse) {
       clearTimeout(timer);
     }
 
-    if (resp.ok && binario) return { status: resp.status, json: null, bytes: new Uint8Array(await resp.arrayBuffer()) };
+    if (resp.ok && binario) {
+      if (!arquivo) throw erro("resposta_invalida", false, resp.status);
+      return { status: resp.status, json: null, bytes: arquivo };
+    }
     let json: unknown = null;
     try {
       const t = await resp.text();
@@ -171,6 +211,19 @@ export function criarChamada(op: OpcoesSpedyNfse) {
     if (s >= 500) throw erro("indisponivel", true, s, detalhe);
     throw erro("validacao", false, s, detalhe);
   };
+}
+
+/**
+ * XML do evento de cancelamento de uma nota (`rota` = /service-invoices/{id} etc.).
+ * null = não há evento de cancelamento com XML (nem todo município devolve).
+ */
+export async function xmlDoCancelamento(chamar: ReturnType<typeof criarChamada>, rota: string, chave: string): Promise<ArquivoBaixado | null> {
+  const r = semEnvelope((await chamar("GET", `${rota}/events`, chave)).json);
+  const lista = Array.isArray(r) ? r : (r as { items?: unknown } | null)?.items;
+  if (!Array.isArray(lista)) throw erro("resposta_invalida", false);
+  const evento = (lista as (Record<string, unknown> | null)[]).find((e) => e?.type === "cancellation" && e.hasXml === true && texto(e.id));
+  if (!evento) return null;
+  return { bytes: (await chamar("GET", `${rota}/events/${encodeURIComponent(String(evento.id))}/xml`, chave, undefined, true)).bytes! };
 }
 
 /**
@@ -224,6 +277,7 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
     async baixarPdf(chave, notaId): Promise<ArquivoBaixado> {
       return { bytes: (await chamar("GET", `/service-invoices/${id(notaId)}/pdf`, chave, undefined, true)).bytes! };
     },
+    baixarXmlCancelamento: (chave, notaId) => xmlDoCancelamento(chamar, `/service-invoices/${id(notaId)}`, chave),
     async cancelar(chave, notaId, motivo) {
       let r: { json: unknown };
       try {

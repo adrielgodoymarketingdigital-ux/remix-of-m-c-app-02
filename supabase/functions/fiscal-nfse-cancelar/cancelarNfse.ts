@@ -21,6 +21,7 @@
 // O texto do motivo é da loja: vai para notas_fiscais.motivo_cancelamento e para o
 // emissor, NUNCA para log nem para notas_fiscais_eventos (pode ter dado pessoal).
 import { autenticarDonoLiberado, comTratamento, hojeBrasilia, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { guardarCopias } from "../_shared/fiscal/copiaNotas.ts";
 import { type NotaServicoEmissor, statusDaNota, validarMotivoCancelamento } from "../_shared/fiscal/nfse.ts";
 import {
   ambienteDaNota,
@@ -135,6 +136,21 @@ export function criarHandler(deps: Dependencias) {
     const marcarCancelada = async (remota: NotaServicoEmissor) => {
       await salvar({ status: "cancelada", spedy_status: remota.status, cancelada_em: nota.cancelada_em ?? agora(), motivo_erro: null });
       await registrarEvento(deps, notaId, "nfse.cancelada", { spedy_status: remota.status });
+      // Cópia privada, com o XML do cancelamento se o emissor tiver. Falhar não muda o cancelamento.
+      if (deps.copias) {
+        await guardarCopias({
+          copias: deps.copias,
+          nota,
+          userId,
+          log,
+          evento: (tipo, payload) => registrarEvento(deps, notaId, `nfse.${tipo}`, payload),
+          fontes: () => Promise.resolve({
+            xml: () => amb.nfse.baixarXml(chave, spedyId),
+            pdf: () => amb.nfse.baixarPdf(chave, spedyId),
+            xml_cancelamento: amb.nfse.baixarXmlCancelamento && (() => amb.nfse.baixarXmlCancelamento!(chave, spedyId)),
+          }),
+        });
+      }
       return responder("cancelada");
     };
 
