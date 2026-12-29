@@ -80,11 +80,12 @@ export type ErroItemFiscal =
   | "ncm_invalido"
   | "unidade_invalida"
   | "perfil_invalido"
+  | "st_invalido"
   | "desconhecido";
 
 const CODIGOS: ErroItemFiscal[] = [
   "nao_autenticado", "os_nao_encontrada", "nota_existente", "item_nao_encontrado", "item_nao_avulso",
-  "dados_invalidos", "peca_invalida", "ncm_invalido", "unidade_invalida", "perfil_invalido",
+  "dados_invalidos", "peca_invalida", "ncm_invalido", "unidade_invalida", "perfil_invalido", "st_invalido",
 ];
 
 /** Código "os_item_fiscal:<código>" da mensagem do banco; função ausente/outros = "desconhecido". Texto: i18n dadosFiscais.erros.* */

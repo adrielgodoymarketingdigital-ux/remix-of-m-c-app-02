@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import type { IcmsStItem } from "@/lib/fiscal/notaProdutosOS";
 import { codigoErroItemFiscal, type DadosItemAvulso, type ErroItemFiscal } from "@/lib/fiscal/itemAvulsoFiscal";
 
 /** Erro da gravação com o código da função SQL (o diálogo traduz). */
@@ -21,6 +22,26 @@ export function useDadosFiscaisItemAvulso(ordemId: string) {
     mutationFn: async ({ itemId, dados }: { itemId: string; dados: DadosItemAvulso }): Promise<void> => {
       // RPC fora dos tipos gerados até regenerar types.ts.
       const { error } = await supabase.rpc("os_item_avulso_dados_fiscais" as never, {
+        p_ordem_id: ordemId,
+        p_item_id: itemId,
+        p_dados: dados as unknown as Json,
+      } as never);
+      if (error) throw new ErroDadosFiscaisItem(codigoErroItemFiscal(error.message));
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["nfse-os-avarias", ordemId] });
+      void queryClient.invalidateQueries({ queryKey: ["nota-produtos-os", ordemId] });
+    },
+  });
+}
+
+/** Fase 6: grava o ICMS-ST informado para UM item da OS (avulso ou de estoque). Só o dono (RPC os_item_icms_st). */
+export function useIcmsStItem(ordemId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ itemId, dados }: { itemId: string; dados: IcmsStItem }): Promise<void> => {
+      // RPC fora dos tipos gerados até regenerar types.ts.
+      const { error } = await supabase.rpc("os_item_icms_st" as never, {
         p_ordem_id: ordemId,
         p_item_id: itemId,
         p_dados: dados as unknown as Json,

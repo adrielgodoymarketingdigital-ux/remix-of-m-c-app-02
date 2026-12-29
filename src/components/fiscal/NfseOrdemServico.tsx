@@ -6,6 +6,7 @@ import { PainelNfseOS, type ResumoNotaReal } from "@/components/fiscal/PainelNfs
 import { PainelNotaProdutosOS } from "@/components/fiscal/PainelNotaProdutosOS";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
 import { DialogDadosFiscaisItemAvulso } from "@/components/fiscal/DialogDadosFiscaisItemAvulso";
+import { DialogIcmsStItem } from "@/components/fiscal/DialogIcmsStItem";
 import type { ItemNotaProdutosOS } from "@/lib/fiscal/notaProdutosOS";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DialogSepararPecaOS } from "@/components/fiscal/DialogSepararPecaOS";
@@ -65,6 +66,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const [separando, setSeparando] = useState(false);
   const [cancelandoAberto, setCancelandoAberto] = useState(false);
   const [itemDadosFiscais, setItemDadosFiscais] = useState<ItemNotaProdutosOS | null>(null);
+  const [itemSt, setItemSt] = useState<ItemNotaProdutosOS | null>(null);
   const separar = useSepararPecaOS(ordemId);
   const salvarDocumento = useSalvarDocumentoTomador(ordemId);
 
@@ -247,6 +249,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       cliente: notaProdutos.data.cliente,
       cadastros: notaProdutos.data.cadastros,
       perfisValidados: notaProdutos.data.perfisValidados,
+      perfisPendentes: notaProdutos.data.perfisPendentes,
       comXmlEntrada: notaProdutos.data.comXmlEntrada,
       config: {
         regime_tributario: config?.regime_tributario,
@@ -322,6 +325,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               carregando={notaProdutos.isLoading}
               erroCarregar={notaProdutos.isError}
               onInformarDadosFiscais={setItemDadosFiscais}
+              onInformarSt={setItemSt}
               ambiente={ambiente}
               nota={emissaoProdutos.nota}
               carregandoNota={emissaoProdutos.carregando}
@@ -334,6 +338,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               onBaixar={(tipo) => void baixar(tipo, emissaoProdutos.nota)}
             />
             <DialogDadosFiscaisItemAvulso ordemId={ordemId} item={itemDadosFiscais} onFechar={() => setItemDadosFiscais(null)} />
+            <DialogIcmsStItem ordemId={ordemId} item={itemSt} onFechar={() => setItemSt(null)} />
           </TabsContent>
         </Tabs>
       )

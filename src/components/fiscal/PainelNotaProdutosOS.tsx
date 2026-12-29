@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { acoesNfse, type AmbienteNfse } from "@/lib/fiscal/nfse";
 import type { NotaProdutosOS } from "@/hooks/useNotaProdutosEmissao";
 import type { ItemNotaProdutosOS, SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
+import { textoAliquota } from "@/lib/fiscal/perfilFiscalLoja";
 import { formatCurrency } from "@/lib/formatters";
 
 export interface PainelNotaProdutosOSProps {
@@ -15,6 +16,8 @@ export interface PainelNotaProdutosOSProps {
   erroCarregar: boolean;
   /** 5B: abre "Informar dados fiscais" de um item avulso pendente. Ausente = sem botão. */
   onInformarDadosFiscais?: (item: ItemNotaProdutosOS) => void;
+  /** Fase 6: abre "Informar ICMS-ST" de um item com perfil 201/202. Ausente = sem botão. */
+  onInformarSt?: (item: ItemNotaProdutosOS) => void;
   /** 5C: só "homologacao" habilita o Emitir. Ausente = desabilitado, como em produção. */
   ambiente?: AmbienteNfse;
   /** Nota de produtos mais recente da OS (NFC-e ou NF-e). */
@@ -97,7 +100,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
             <div className="space-y-1">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("nfse.os.produtos.itens")}</p>
               <ul className="divide-y rounded-lg border text-sm" data-testid="nota-produtos-itens">
-                {s.itens.map((item) => (
+                {s.itens.map((item, i) => (
                   <li key={item.id} className="flex items-start justify-between gap-3 px-3 py-2">
                     <span className="min-w-0 break-words">
                       {item.nome}
@@ -105,6 +108,30 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
                         {t("nfse.os.produtos.quantidade", { n: item.quantidade })}
                         {item.origem === "peca_separada" && ` · ${t("nfse.os.produtos.pecaSeparada")}`}
                       </span>
+                      {s.creditos[i] && (
+                        <span className="block text-xs text-muted-foreground" data-testid="nota-produtos-credito">
+                          {t("nfse.os.produtos.creditoIcms", {
+                            aliquota: textoAliquota(s.creditos[i]!.aliquota),
+                            valor: formatCurrency(s.creditos[i]!.valor),
+                          })}
+                        </span>
+                      )}
+                      {s.exigeSt[i] && item.icmsSt && (
+                        <span className="block text-xs text-muted-foreground" data-testid="nota-produtos-st">
+                          {t("nfse.os.produtos.icmsSt.linha", {
+                            base: formatCurrency(item.icmsSt.base),
+                            aliquota: textoAliquota(item.icmsSt.aliquota),
+                            valor: formatCurrency(item.icmsSt.valor),
+                          })}
+                        </span>
+                      )}
+                      {podeEmitir && s.exigeSt[i] && p.onInformarSt && (
+                        <Button type="button" variant="outline" size="sm" className="mt-1.5 h-8"
+                          onClick={() => p.onInformarSt?.(item)} data-testid="nota-produtos-informar-st">
+                          <FilePen className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                          {t(item.icmsSt ? "nfse.os.produtos.icmsSt.alterar" : "nfse.os.produtos.icmsSt.informar")}
+                        </Button>
+                      )}
                       {onInformarDadosFiscais && s.avulsosPendentes.includes(item.id) && (
                         <Button
                           type="button"
@@ -141,7 +168,12 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
                       <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="min-w-0 break-words">
                         <span className="block font-medium">{t(`nfse.os.produtos.pendencias.${p.codigo}.motivo`)}</span>
-                        {p.itens && p.itens.length > 0 && <span className="block">{p.itens.join(", ")}</span>}
+                        {p.itens && p.itens.length > 0 && !p.faltas && <span className="block">{p.itens.join(", ")}</span>}
+                        {p.faltas && p.itens?.map((nome, i) => (
+                          <span key={nome} className="block" data-testid="nota-produtos-perfil-falta">
+                            {nome}{p.faltas![i].length > 0 && `: ${p.faltas![i].map((f) => t(`perfisFiscais.faltas.${f}`)).join(", ")}`}
+                          </span>
+                        ))}
                         <span className="block">{t(`nfse.os.produtos.pendencias.${p.codigo}.acao`, { modelo: modeloNome })}</span>
                       </span>
                     </li>
@@ -149,6 +181,13 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
                 </ul>
               )}
           </div>}
+
+          {podeEmitir && s.avisoDestinatario.length > 0 && (
+            <p className="flex items-start gap-1.5 rounded-lg border p-2 text-sm text-muted-foreground" data-testid="nota-produtos-aviso-destinatario">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">{t("nfse.os.produtos.avisoDestinatario", { itens: s.avisoDestinatario.join(", ") })}</span>
+            </p>
+          )}
 
           {podeEmitir && s.avisoSemNotaEntrada.length > 0 && (
             <p className="flex items-start gap-1.5 rounded-lg border p-2 text-sm text-muted-foreground" data-testid="nota-produtos-aviso-entrada">

@@ -13,6 +13,7 @@ import { AVISO_RESPONSABILIDADE_FISCAL } from "@/components/fiscal/SecaoDadosFis
 import { AmbienteStatusFiscal } from "@/components/fiscal/AmbienteStatusFiscal";
 import { AvisoCidadeAtendida } from "@/components/fiscal/AvisoCidadeAtendida";
 import { SecaoCscNfce } from "@/components/fiscal/SecaoCscNfce";
+import { SecaoPerfisFiscais } from "@/components/fiscal/SecaoPerfisFiscais";
 import { ConexaoEmissor, type ErroConexao } from "@/components/fiscal/ConexaoEmissor";
 import { EmpresaPeloCnpj } from "@/components/fiscal/EmpresaPeloCnpj";
 import { AvisoPerfilCpf } from "@/components/fiscal/AvisoPerfilCpf";
@@ -384,6 +385,11 @@ export default function ConfiguracaoFiscal() {
           <SecaoCscNfce
             habilitado={!motivoCscDesabilitado && !carregandoIdentidade && !carregando}
             motivoDesabilitado={motivoCscDesabilitado}
+          />
+
+          <SecaoPerfisFiscais
+            habilitado={!bloqueadoFilial && !carregandoIdentidade}
+            motivoDesabilitado={bloqueadoFilial ? t("perfisFiscais.soMatriz") : null}
           />
         </div>
       </main>
