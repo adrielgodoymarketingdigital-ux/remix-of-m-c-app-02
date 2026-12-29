@@ -280,6 +280,14 @@ function pedidoCertificado(token: string) {
   return new Request("http://local/fiscal-certificado-enviar", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
 }
 
+const naoUsado = () => Promise.reject(new Error("não era para chamar"));
+/** Fiscal 8: nota de produtos em produção NÃO liberada para ninguém. */
+const SEM_PRODUTOS = {
+  produtos: criarSpedyProdutos({ fetch: naoUsado, ambiente: "producao" }),
+  decisaoProdutos: () => Promise.resolve("nao_decidida"),
+  numeracao: { iniciar: naoUsado, encerrar: naoUsado },
+};
+
 /** Cada função fiscal, chamada por `token` sobre a OS/nota da loja `alvo`. */
 const FUNCOES: Record<string, (l: L, token: string, alvo?: "admin" | "dono") => Promise<Response>> = {
   "fiscal-config-salvar": (l, t) => hSalvar(l.depsSalvar)(postJson(t, { regime_tributario: "mei", cnae: "9511-8/00", codigo_ibge_municipio: "3550308" })),
@@ -291,7 +299,7 @@ const FUNCOES: Record<string, (l: L, token: string, alvo?: "admin" | "dono") => 
     hEmitir(l.deps)(postJson(t, { ordem_servico_id: alvo === "dono" ? OS_DONO : OS_ID, confirmarNotaReal: true })),
   "fiscal-nfse-consultar": (l, t, alvo = "dono") => hConsultar(l.deps)(postJson(t, { nota_id: alvo === "dono" ? NOTA_DONO : NOTA_ADMIN })),
   "fiscal-csc-salvar": (l, t) =>
-    hCsc({ ...l.deps, produtos: criarSpedyProdutos({ fetch: () => Promise.reject(new Error("não era para chamar o emissor")) }), usuariosLiberados: () => l.deps.producao!.usuariosLiberados(), agora: () => "2026-12-27T12:00:00Z" })(
+    hCsc({ ...l.deps, produtos: criarSpedyProdutos({ fetch: () => Promise.reject(new Error("não era para chamar o emissor")) }), producao: { ...l.deps.producao!, ...SEM_PRODUTOS }, agora: () => "2026-12-27T12:00:00Z" })(
       postJson(t, { csc_id: "1", csc_token: "CSC-FALSO-0123456789ABCDEF" }),
     ),
   "fiscal-nfse-cancelar": (l, t, alvo = "dono") =>
@@ -526,7 +534,7 @@ Deno.test("PRODUÇÃO: dono liberado com config em produção, na lista FISCAL_P
     "fiscal-nfse-emitir": [409, "producao_nao_liberada"],
     "fiscal-nfse-consultar": [409, "producao_nao_liberada"],
     "fiscal-nfse-cancelar": [409, "producao_nao_liberada"],
-    "fiscal-csc-salvar": [403, "producao_nao_liberada"],
+    "fiscal-csc-salvar": [409, "producao_nao_liberada"],
   };
   for (const [nome, chamar] of Object.entries(FUNCOES)) {
     const l = await lojas({ ambienteDono: "producao", notaDono: nome === "fiscal-nfse-cancelar" ? { ...notaProdDono, status: "autorizada" } : notaProdDono });
@@ -536,10 +544,11 @@ Deno.test("PRODUÇÃO: dono liberado com config em produção, na lista FISCAL_P
     assertEquals([r.status, corpo.motivo], esperado[nome], `${nome}: ${JSON.stringify(corpo)}`);
     assertEquals(l.chamadasEmissor(), 0, `${nome}: chamou o emissor`);
     assertEquals(JSON.stringify([l.tabelas.fiscal_config, l.tabelas.fiscal_segredos, l.tabelas.notas_fiscais]), configsAntes, nome);
-    if (esperado[nome][0] === 409) { // trava comum das NFS-e (o CSC tem a própria, sem evento)
+    if (esperado[nome][0] === 409) { // trava comum
+      // Fiscal 8: o CSC de produção passa pelas travas de emissão.
       // D3: o dono agora tem trava própria. Continua recusado com o MESMO status e motivo; só o
       // evento ficou mais preciso: emitir = loja não liberada; ler/cancelar = sem empresa real ativa.
-      const evento = nome === "fiscal-nfse-emitir" ? "producao_nao_liberada" : "producao_sem_empresa";
+      const evento = nome === "fiscal-nfse-emitir" || nome === "fiscal-csc-salvar" ? "producao_nao_liberada" : "producao_sem_empresa";
       assertEquals(l.tabelas.notas_fiscais_eventos.map((e) => (e.payload as Linha).motivo), [evento], nome);
     }
   }
@@ -583,14 +592,16 @@ Deno.test("PRODUÇÃO (regressão): admin com config em produção continua recu
   }
 });
 
-Deno.test("PRODUÇÃO (regressão): admin na lista salva o CSC em produção como antes; fora da lista, 403", async () => {
+Deno.test("PRODUÇÃO (regressão): sem conseguir ler o freio, nem o admin da lista salva o CSC de produção (Fiscal 8)", async () => {
   const l = await lojas();
   l.tabelas.fiscal_config[0] = configNfse({ ambiente: "producao", spedy_company_id: PROD_TITULAR_ID });
-  assertEquals((await FUNCOES["fiscal-csc-salvar"](l, "token-admin")).status, 200);
+  const antes = JSON.stringify(l.tabelas.fiscal_segredos);
+  const r1 = await FUNCOES["fiscal-csc-salvar"](l, "token-admin");
+  assertEquals([r1.status, (await r1.json()).motivo, JSON.stringify(l.tabelas.fiscal_segredos)], [503, "producao_desligada", antes]);
   const l2 = await lojas({ liberadosProducao: DONO_LIBERADO });
   l2.tabelas.fiscal_config[0] = configNfse({ ambiente: "producao", spedy_company_id: PROD_TITULAR_ID });
   const r2 = await FUNCOES["fiscal-csc-salvar"](l2, "token-admin");
-  assertEquals([r2.status, (await r2.json()).motivo], [403, "producao_nao_liberada"]);
+  assertEquals([r2.status, (await r2.json()).motivo], [503, "producao_desligada"]);
 });
 
 Deno.test("PRODUÇÃO (regressão): admin salva a config da loja em produção como antes (ambiente não muda)", async () => {
@@ -618,6 +629,8 @@ Deno.test("nenhuma função fiscal ainda usa autenticarAdmin, e todas chamam aut
     "fiscal-producao-ativar/ativar.ts",
     "fiscal-produtos-emitir/emitirProdutos.ts",
     "fiscal-produtos-consultar/consultarProdutos.ts",
+    "fiscal-produtos-numeracao/gravarNumeracao.ts",
+    "fiscal-produtos-cancelar/cancelarProdutos.ts",
   ];
   for (const a of arquivos) {
     const fonte = await Deno.readTextFile(new URL(a, raiz));

@@ -4,7 +4,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { Linha } from "../_shared/fiscal/acesso.ts";
 import { integrationIdProdutos } from "../_shared/fiscal/produtos.ts";
-import { MSG_PRODUTOS } from "../_shared/fiscal/produtosAcesso.ts";
 import { ADMIN, CHAVE_EMPRESA_FALSA, CHAVE_TITULAR_FALSA, DONO_LIBERADO, postJson } from "../_shared/testes/fiscalFake.ts";
 import { clienteCnpj, CNPJ_CLIENTE, CPF_CLIENTE, CSC_FALSO, itemEstoque, loja5c, OS, PERFIL, spedyFalsa } from "../_shared/testes/produtosFake.ts";
 import { criarHandler } from "./emitirProdutos.ts";
@@ -115,13 +114,12 @@ Deno.test("nota de entrada exigida: sem marca no cadastro bloqueia; XML importad
   assertEquals([await com(null), await com({}), await com({ status: "cancelada" }), await com({ user_id: ADMIN })], [422, 200, 422, 422]);
 });
 
-Deno.test("PRODUÇÃO: recusa em português, sem chamar o emissor (dono e admin)", async () => {
+Deno.test("PRODUÇÃO sem as dependências de produção: recusa, sem chamar o emissor (dono e admin)", async () => {
   const r = await emitir({ config: { ambiente: "producao" } });
-  assertEquals([r.status, r.corpo.motivo, r.corpo.error], [409, "producao_nao_liberada", MSG_PRODUTOS.producao]);
-  assert(/em produção ainda não liberada/.test(String(r.corpo.error)));
+  assertEquals([r.status, r.corpo.motivo], [409, "producao_nao_liberada"]);
   assertEquals([r.spedy.pedidos.length, r.tabelas.notas_fiscais.length, r.eventos()], [0, 0, ["producao_nao_liberada"]]);
   const l = await loja5c({ config: { ambiente: "producao", user_id: ADMIN } });
-  assertEquals([(await pedir(l, {}, "token-admin")).status, l.spedy.pedidos.length], [409, 0]);
+  assertEquals([(await pedir(l, {}, "token-admin")).status, l.spedy.pedidos.length], [503, 0]);
 });
 
 Deno.test("acesso: sem token, dono não liberado, funcionário e gerente não emitem; OS de outro usuário não é achada", async () => {

@@ -17,16 +17,21 @@ import {
   segredoCifrado,
 } from "../_shared/testes/fiscalFake.ts";
 import { CSC_FALSO, spedyFalsa } from "../_shared/testes/produtosFake.ts";
+import { AGORA, lojaProdutosReal, spedyReal } from "../_shared/testes/produtosProducaoFake.ts";
 import { criarSpedyProdutos } from "../_shared/fiscal/spedyProdutos.ts";
 import { criarHandler, type Dependencias, MSG_CSC, validarCsc } from "./salvarCsc.ts";
 
 const TOKEN_CSC = "TOKEN-CSC-FALSO-0123456789-abcdef";
 const OUTRO_TOKEN = "OUTRO-CSC-FALSO-9876543210-zyxw";
 
+/** Só a emissão usa; aqui não podem ser chamadas. */
+const nunca = () => Promise.reject(new Error("não usado"));
+const DE_EMISSAO = { usoNotasMes: nunca, lojaSemLimite: nunca, armazenamento: { gravar: nunca } };
+
 function montar(tabelas: Record<string, Linha[]>, extra: Partial<Dependencias> = {}, spedy = spedyFalsa()) {
   const p = provedorFake();
   const { deps, logs } = montarDeps(tabelas, p.provedor);
-  const completo: Dependencias = { ...deps, usuariosLiberados: () => "", produtos: criarSpedyProdutos({ fetch: spedy.fetch }), agora: () => "2026-12-27T12:00:00Z", ...extra };
+  const completo: Dependencias = { ...deps, ...DE_EMISSAO, produtos: criarSpedyProdutos({ fetch: spedy.fetch }), agora: () => "2026-12-27T12:00:00Z", ...extra };
   return { handler: criarHandler(completo), chamadas: p.chamadas, logs, spedy };
 }
 
@@ -120,33 +125,43 @@ Deno.test("linha existente: troca só o CSC; api_key_cifrada intacta (substituir
   semVazamento([texto, ...logs], tabelas, [TOKEN_CSC, OUTRO_TOKEN]);
 });
 
-Deno.test("produção SEM liberação: 403 em português, nada gravado; lista vazia também bloqueia", async () => {
-  for (const lista of ["", "outro-user-id", ` ${ADMIN}x `]) {
-    const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz({ ambiente: "producao" })], fiscal_segredos: [] };
-    const { handler, logs } = montar(tabelas, { usuariosLiberados: () => lista });
-    const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+Deno.test("produção sem as camadas liberadas (dono e admin): recusa, nada gravado nem enviado", async () => {
+  const casos: [Parameters<typeof lojaProdutosReal>[0], string][] = [
+    [{ decisaoProdutos: "nao_decidida" }, "produtos_producao_nao_liberada"],
+    [{ decisaoProdutos: "bloqueada" }, "produtos_producao_nao_liberada"],
+    [{ situacao: "nao_liberada" }, "producao_nao_liberada"],
+    [{ freio: true }, "producao_desligada"],
+  ];
+  for (const [op, motivo] of casos) {
+    const l = await lojaProdutosReal(op);
+    const antes = JSON.stringify(l.tabelas.fiscal_segredos);
+    const r = await criarHandler(l.deps)(postJson("token-dono", { csc_id: "1", csc_token: TOKEN_CSC }));
     const texto = await r.text();
-    const corpo = JSON.parse(texto);
-    assertEquals([r.status, corpo.error, corpo.motivo], [403, MSG_CSC.producaoNaoLiberada, "producao_nao_liberada"]);
-    assertEquals(tabelas.fiscal_segredos.length, 0);
-    semVazamento([texto, ...logs], tabelas);
+    assertEquals([JSON.parse(texto).motivo, JSON.stringify(l.tabelas.fiscal_segredos) === antes, l.real.pedidos.length], [motivo, true, 0]);
+    semVazamento([texto, ...l.logs], l.tabelas);
   }
 });
 
-Deno.test("produção COM liberação (FISCAL_PRODUCAO_USER_IDS): grava, api_key_cifrada intacta", async () => {
-  const tabelas: Record<string, Linha[]> = {
-    fiscal_config: [configMatriz({ ambiente: "producao", spedy_company_id: "titular-prod" })],
-    fiscal_segredos: [{ id: "seg-1", config_id: CONFIG_ID, api_key_cifrada: "titular:v1" }],
-  };
-  const { handler, chamadas, logs, spedy } = montar(tabelas, { usuariosLiberados: () => ` outro , ${ADMIN} ` });
-  const r = await handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
+Deno.test("produção liberada: CSC em colunas próprias, ID como digitado, o de teste intacto; já numerada envia sem mexer no número", async () => {
+  const l = await lojaProdutosReal({ segredo: { csc_id: "7", csc_token_cifrado: "cifrado-de-teste", csc_enviado_em: "2027-01-01" } });
+  const r = await criarHandler(l.deps)(postJson("token-dono", { csc_id: "0002", csc_token: TOKEN_CSC }));
   const texto = await r.text();
-  assertEquals([r.status, JSON.parse(texto)], [200, { csc_configurado: true, emissor: "depois" }]);
-  assertEquals(spedy.pedidos.length, 0, "produção: não envia ao emissor (5D)");
-  assertEquals(tabelas.fiscal_segredos[0].api_key_cifrada, "titular:v1");
-  assertEquals(await abrir(tabelas.fiscal_segredos[0].csc_token_cifrado), TOKEN_CSC);
-  assertEquals(chamadas.length, 0);
-  semVazamento([texto, ...logs], tabelas);
+  assertEquals([r.status, JSON.parse(texto)], [200, { csc_configurado: true, emissor: "enviado" }]);
+  const s = l.tabelas.fiscal_segredos[0];
+  assertEquals([s.csc_id, s.csc_token_cifrado, s.csc_enviado_em, s.csc_producao_id, s.csc_producao_enviado_em], ["7", "cifrado-de-teste", "2027-01-01", "0002", AGORA]);
+  assertEquals(l.real.settings.consumerInvoice, { environmentType: "production", series: "1", nextNumber: 100, tokenId: "0002", csc: TOKEN_CSC });
+  assertEquals([l.sandbox.pedidos.length, l.numeracao().nfce.tentativa_ate], [0, null]);
+  semVazamento([texto, ...l.logs], l.tabelas);
+});
+
+Deno.test("produção: sem numeração fica para depois; falha do emissor fica pendente e a NFC-e real não sai", async () => {
+  const sem = await lojaProdutosReal({ numeracao: {} });
+  const r1 = await (await criarHandler(sem.deps)(postJson("token-dono", { csc_id: "1", csc_token: TOKEN_CSC }))).json();
+  assertEquals([r1.emissor, sem.real.pedidos.length], ["depois", 0]);
+  const l = await lojaProdutosReal({ real: spedyReal({ falhar: (p) => (p.metodo === "PUT" ? new Response(TOKEN_CSC, { status: 400 }) : null) }) });
+  const texto = await (await criarHandler(l.deps)(postJson("token-dono", { csc_id: "1", csc_token: TOKEN_CSC }))).text();
+  assertEquals([JSON.parse(texto).emissor, l.tabelas.fiscal_segredos[0].csc_producao_enviado_em], ["pendente", null]);
+  semVazamento([texto, ...l.logs], l.tabelas);
 });
 
 Deno.test("sem config, ambiente desconhecido, corpo inválido/grande: recusa sem gravar nem vazar", async () => {
@@ -154,7 +169,7 @@ Deno.test("sem config, ambiente desconhecido, corpo inválido/grande: recusa sem
   const r0 = await semConfig.handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }));
   assertEquals([r0.status, (await r0.json()).error], [400, MSG.semConfig]);
 
-  const outro = montar({ fiscal_config: [configMatriz({ ambiente: "teste" })], fiscal_segredos: [] }, { usuariosLiberados: () => ADMIN });
+  const outro = montar({ fiscal_config: [configMatriz({ ambiente: "teste" })], fiscal_segredos: [] });
   assertEquals((await outro.handler(postJson("token-admin", { csc_id: "1", csc_token: TOKEN_CSC }))).status, 403);
 
   const tabelas: Record<string, Linha[]> = { fiscal_config: [configMatriz()], fiscal_segredos: [] };
@@ -191,7 +206,7 @@ Deno.test("erro do banco ao gravar: 500 genérico, sem o token na resposta nem n
   const { deps, logs } = montarDeps(tabelas, p.provedor);
   const { bancoFake } = await import("../_shared/testes/bancoFake.ts");
   deps.db = bancoFake(tabelas, (t, op) => (t === "fiscal_segredos" && op === "insert" ? "falha simulada" : null));
-  const handler = criarHandler({ ...deps, usuariosLiberados: () => "", produtos: criarSpedyProdutos({ fetch: spedyFalsa().fetch }) });
+  const handler = criarHandler({ ...deps, ...DE_EMISSAO, produtos: criarSpedyProdutos({ fetch: spedyFalsa().fetch }) });
   const espia = espiarConsole();
   let texto: string;
   try {

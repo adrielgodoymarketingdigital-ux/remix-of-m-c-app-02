@@ -1,6 +1,6 @@
 // deno test --no-check scripts/testes-fiscal/painelAdminFiscal.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { avisoLimiteProprio, descreverEvento, emiteProducao, estadoDaEmpresa, formatarCnpj, lojasComLimiteProprio, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
+import { avisoLimiteProprio, descreverEvento, emiteProducao, estadoDaEmpresa, faltaProdutosProducao, formatarCnpj, lojasComLimiteProprio, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
 
 Deno.test("podeLigar: só com LIGAR digitado (maiúsculas; espaços nas pontas tudo bem)", () => {
   assertEquals(podeLigar("LIGAR"), true);
@@ -70,4 +70,12 @@ Deno.test("sem limite: histórico claro e aviso de quem continua com limite pró
   assertEquals(lojasComLimiteProprio([{ limite_notas_mes: 0 }, { limite_notas_mes: null }, { limite_notas_mes: 7 }]), 2);
   assertEquals([avisoLimiteProprio(0), avisoLimiteProprio(1), avisoLimiteProprio(2)],
     [null, "1 loja tem limite próprio e continua limitada.", "2 lojas têm limite próprio e continuam limitadas."]);
+});
+
+Deno.test("Fiscal 8: o que falta para a nota de produtos e o texto do histórico", () => {
+  const l = { user_id: "u", nome_loja: "Maria", decisao: "liberada", titular: false, empresa_ativa: true, csc_enviado: true, nfce_numerada: true, nfe_numerada: true };
+  assertEquals(faltaProdutosProducao(l), []);
+  assertEquals(faltaProdutosProducao({ ...l, empresa_ativa: false, csc_enviado: false, nfce_numerada: false, nfe_numerada: false }).length, 4);
+  const t = descreverEvento({ tipo: "loja", ligada: true, limite: null, nome_loja: "Maria", assunto: "producao_loja", detalhe: "produtos: liberada" });
+  assert(t.startsWith("Maria") && /produtos/.test(t), t);
 });

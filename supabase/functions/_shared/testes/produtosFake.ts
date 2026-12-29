@@ -22,13 +22,20 @@ export const CNPJ_CLIENTE = "11.222.333/0001-81";
 
 export interface Pedido { metodo: string; caminho: string; chave: string | null; corpo: Record<string, unknown> | null }
 
-/** Sandbox da Spedy em memória. `falhar` devolve uma resposta (ou lança) no lugar da normal. */
+/** Spedy em memória: sandbox ou, com `producao`, a API de produção (só o NOME do host; nada sai daqui). `falhar` devolve uma resposta (ou lança) no lugar da normal. */
 export function spedyFalsa(op: {
   settings?: Record<string, unknown>;
   falhar?: (p: Pedido) => Response | null | Promise<Response | null>;
   statusAoEmitir?: string;
   ambienteDaNota?: string;
+  producao?: { chaveTitular: string; chaveEmpresa: string };
+  /** O que o DELETE faz com a nota. Padrão: aceita e a nota segue autorizada (cancelamento assíncrono). */
+  aoCancelar?: Record<string, unknown>;
 } = {}) {
+  const host = op.producao ? "api.spedy.com.br" : "sandbox-api.spedy.com.br";
+  const chaveTitular = op.producao?.chaveTitular ?? CHAVE_TITULAR_FALSA;
+  const chaveEmpresa = op.producao?.chaveEmpresa ?? CHAVE_EMPRESA_FALSA;
+  const ambiente = op.producao ? "production" : "development";
   const pedidos: Pedido[] = [];
   const settings: Record<string, Record<string, unknown>> = {
     serviceInvoice: { environmentType: "development", issueType: "annfs", series: "1", nextNumber: 9 },
@@ -46,34 +53,36 @@ export function spedyFalsa(op: {
       chave: (init.headers as Record<string, string> | undefined)?.["X-Api-Key"] ?? null,
       corpo: init.body ? JSON.parse(String(init.body)) : null,
     };
-    if (u.host !== "sandbox-api.spedy.com.br") throw new Error(`fora do sandbox: ${u.host}`);
+    if (u.host !== host) throw new Error(`host errado: ${u.host}`);
     pedidos.push(p);
     const falha = await op.falhar?.(p);
     if (falha) return falha;
     const [, recurso, id, resto] = u.pathname.replace(/^\/v1/, "").split("/");
     if (recurso === "companies" && resto === "settings") {
-      if (p.chave !== CHAVE_TITULAR_FALSA) return j({}, 403);
+      if (p.chave !== chaveTitular) return j({}, 403);
       if (p.metodo === "PUT") Object.assign(settings, p.corpo);
       return j(settings);
     }
-    if (p.chave !== CHAVE_EMPRESA_FALSA) return j({}, 401);
+    if (p.chave !== chaveEmpresa) return j({}, 401);
     if (p.metodo === "POST") {
       let n = notas.find((x) => x.integrationId === p.corpo?.integrationId && x.recurso === recurso);
       if (!n) notas.push(n = { id: `${recurso}-${notas.length + 1}`, recurso, integrationId: p.corpo?.integrationId, number: null, series: 1 });
-      Object.assign(n, { status: op.statusAoEmitir ?? "enqueued", environmentType: op.ambienteDaNota ?? "development" });
+      Object.assign(n, { status: op.statusAoEmitir ?? "enqueued", environmentType: op.ambienteDaNota ?? ambiente });
       return j(n);
     }
     if (!id) return j({ items: notas.filter((n) => n.recurso === recurso && n.integrationId === u.searchParams.get("integrationId")) });
     const n = notas.find((x) => x.id === id && x.recurso === recurso);
     if (!n) return j({}, 404);
+    if (p.metodo === "DELETE") return j(Object.assign(n, op.aoCancelar ?? {}));
     if (resto === "xml") return new Response("<?xml version=\"1.0\"?><nfeProc/>");
     if (resto === "pdf") return new Response("%PDF-1.4 teste");
     return j(n);
   };
   const emissoes = () => pedidos.filter((p) => p.metodo === "POST");
+  const cancelamentos = () => pedidos.filter((p) => p.metodo === "DELETE");
   const autorizar = (extra: Record<string, unknown> = {}) =>
     notas.forEach((n) => Object.assign(n, { status: "authorized", number: 41, accessKey: "3".repeat(44), authorization: { protocol: "prot-5c" }, ...extra }));
-  return { fetch: f as unknown as typeof fetch, pedidos, settings, notas, emissoes, autorizar };
+  return { fetch: f as unknown as typeof fetch, pedidos, settings, notas, emissoes, cancelamentos, autorizar };
 }
 
 export const itemEstoque = (extra: Linha = {}): Linha => ({ id: PRODUTO, nome: "Película 3D", tipo: "produto", quantidade: 2, preco_unitario: 20, preco_total: 40, ...extra });

@@ -94,8 +94,9 @@ Deno.test("isolamento: nota de outro usuário, NFS-e e nota de produção não s
   assertEquals((await consultar(l)).status, 404);
   Object.assign(n, { tipo: "nfce", ambiente: "producao" });
   assertEquals((await consultar(l)).status, 409);
+  assertEquals(l.spedy.pedidos.length, antes);
+  // Loja já em produção: a nota de TESTE dela continua consultável, no sandbox.
   n.ambiente = "homologacao";
   l.tabelas.fiscal_config[0].ambiente = "producao";
-  assertEquals((await consultar(l)).status, 409);
-  assertEquals(l.spedy.pedidos.length, antes);
+  assertEquals([(await consultar(l)).status, l.spedy.pedidos.length], [200, antes + 1]);
 });

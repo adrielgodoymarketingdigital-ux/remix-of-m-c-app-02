@@ -91,21 +91,24 @@ async function* fontes(pasta: URL): AsyncGenerator<[string, string]> {
 }
 
 Deno.test({
-  name: "código: NENHUMA exclusão de empresa na Spedy; o único DELETE fiscal é o cancelamento de nota",
+  name: "código: NENHUMA exclusão de empresa na Spedy; os únicos DELETE fiscais são os cancelamentos de nota",
   ignore: !leitura,
   fn: async () => {
     const achados: string[] = [];
     for (const raiz of ["../../", "../../../../src/"]) {
       for await (const [arquivo, fonte] of fontes(new URL(raiz, import.meta.url))) {
-        if (!/spedy/i.test(fonte)) continue;
+        if (!/spedy/i.test(fonte) || arquivo.includes("/testes/")) continue;
         // Qualquer texto DELETE usado como método HTTP (os comentários ficam de fora).
         for (const linha of fonte.split("\n").filter((x) => /["'`]delete["'`]/i.test(x) && !/^\s*(\/\/|\*)/.test(x))) {
           if (/chamar|method|metodo|fetch/i.test(linha)) achados.push(`${arquivo.split("/").pop()}: ${linha.trim()}`);
         }
       }
     }
-    assertEquals(achados.length, 1, achados.join("\n"));
+    achados.sort();
+    assertEquals(achados.length, 2, achados.join("\n"));
     assert(achados[0].startsWith("spedyNfse.ts") && achados[0].includes("/service-invoices/") && !achados[0].includes("companies"), achados[0]);
+    // Fiscal 8: ROTA só tem /consumer-invoices e /product-invoices.
+    assert(achados[1].startsWith("spedyProdutos.ts") && achados[1].includes("${ROTA[modelo]}/${id(notaId)}") && !achados[1].includes("companies"), achados[1]);
   },
 });
 

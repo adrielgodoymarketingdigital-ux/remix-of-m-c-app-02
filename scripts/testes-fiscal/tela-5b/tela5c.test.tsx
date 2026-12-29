@@ -91,11 +91,11 @@ test("carregando, emitindo ou sem conseguir ler a nota da OS: não deixa emitir"
   }
 });
 
-test("depois de emitir: status e 'Atualizar status', sem Emitir e sem cancelar", () => {
+test("depois de emitir: status e 'Consultar situação', sem Emitir e sem cancelar", () => {
   const html = render({ nota: nota() });
   assert.equal(botao(html, "nota-produtos-emitir"), null);
   assert.match(html, /data-status="processando"/);
-  assert.match(html, /Atualizar status/);
+  assert.match(html, /Consultar situação/);
   assert.doesNotMatch(html, /[Cc]ancelar|nota-produtos-pendencias|nota-produtos-nada-falta/);
 });
 
@@ -109,6 +109,34 @@ test("autorizada: número com o modelo da nota emitida, PDF e XML; rejeitada: mo
   assert.match(ruim, /O NCM de um item foi recusado\./);
   assert.match(ruim, /Tentar de novo/);
   assert.equal(habilitado(ruim), true);
+});
+
+test("8: produção liberada habilita o Emitir com 'NOTA REAL'; pendência continua travando", () => {
+  const html = render({ ambiente: "producao", producaoLiberada: true });
+  assert.equal(habilitado(html), true);
+  assert.match(html, /NOTA REAL, com valor fiscal/);
+  assert.doesNotMatch(html, /NOTA DE TESTE|ainda não está liberada/);
+  assert.equal(habilitado(render({ ambiente: "producao", producaoLiberada: true, situacao: situacao({ cscConfigurado: false }) })), false);
+  assert.equal(habilitado(render({ ambiente: undefined, producaoLiberada: true })), false);
+});
+
+test("8: cancelar só com nota autorizada; aguardando esconde por 10 minutos; recusado mostra de novo", () => {
+  const agora = Date.parse("2027-01-05T12:00:00Z");
+  const tem = (n: Partial<NotaProdutosOS>) => botao(render({ onCancelar: () => {}, agora, nota: nota({ ambiente: "producao", ...n }) }), "nota-produtos-cancelar") !== null;
+  assert.equal(tem({ status: "autorizada" }), true);
+  for (const status of ["processando", "rejeitada", "cancelada", "erro"] as const) assert.equal(tem({ status }), false, status);
+  const pedido = { status: "autorizada", motivo_cancelamento: "Cliente desistiu da compra" } as const;
+  assert.equal(tem({ ...pedido, cancelamento_solicitado_em: "2027-01-05T11:55:00Z" }), false);
+  assert.equal(tem({ ...pedido, cancelamento_solicitado_em: "2027-01-05T11:49:00Z" }), true);
+  assert.equal(tem({ ...pedido, cancelamento_solicitado_em: "2027-01-05T11:59:00Z", motivo_erro: "O prazo já passou." }), true);
+});
+
+test("8: nota real autorizada é sempre consultável; textos novos iguais nos dois idiomas", () => {
+  const html = render({ ambiente: "producao", nota: nota({ ambiente: "producao", status: "autorizada", numero: "9", xml_url: "x", pdf_url: "x" }) });
+  assert.ok(botao(html, "nota-produtos-atualizar"));
+  assert.match(html, /NOTA REAL/);
+  for (const k of ["real", "cancelamento"] as const) assert.deepEqual(Object.keys(configuracoesEs.nfse.os.produtos[k]), Object.keys(configuracoesPtBR.nfse.os.produtos[k]));
+  assert.deepEqual(Object.keys(configuracoesEs.nfse.produtosProducao), Object.keys(configuracoesPtBR.nfse.produtosProducao));
 });
 
 test("toda pendência tem texto em pt-BR e espanhol", () => {
