@@ -1,6 +1,6 @@
 /**
  * Por onde se abre "Personalizar recibo de venda": item nos menus do PDV e de
- * Vendas e atalho na aba Prévia de Configurações. Regra em
+ * Vendas e atalho na seção Recibo de Configurações. Regra em
  * useTelaPersonalizarReciboVisivel (lib/vendas/visibilidadeReciboNovo.ts):
  * admin e dono da loja; funcionário e gerente de filial não veem nada. O
  * diálogo só é baixado (chunk próprio) ao abrir.
@@ -51,7 +51,7 @@ function DialogSeVisivel({ open, onOpenChange }: { open: boolean; onOpenChange: 
   );
 }
 
-/** Atalho na aba Prévia de Configurações. */
+/** Atalho na seção Recibo de Configurações. */
 export function AtalhoPersonalizarReciboVenda() {
   const visivel = useTelaPersonalizarReciboVisivel();
   const { t } = useTranslation("configuracoes");

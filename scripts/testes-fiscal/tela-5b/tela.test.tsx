@@ -61,7 +61,7 @@ test("aba de produtos: peça separada com origem e cadastro completo = sem botã
 test("lista 'O que falta': textos de IE e CSC apontam o lugar certo", () => {
   const s = situacaoNotaProdutosOS(entrada([separada], { loja: { inscricao_estadual: "" }, cscConfigurado: false }));
   const html = renderToStaticMarkup(<PainelNotaProdutosOS situacao={s} carregando={false} erroCarregar={false} />);
-  assert.match(html, /Inscrição Estadual em Configurações, aba Perfil/);
+  assert.match(html, /Inscrição Estadual em Configurações, aba Loja, seção Perfil/);
   assert.match(html, /cadastre na tela Fiscal, em &quot;CSC da NFC-e&quot;/);
 });
 

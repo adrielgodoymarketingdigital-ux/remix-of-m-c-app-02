@@ -487,7 +487,7 @@ const configuracoes = {
     },
   },
   // Diálogo "Personalizar recibo de venda" (components/vendas/recibo-config). Abre pelo PDV,
-  // por Vendas e pela aba Prévia; só para admin e dono da loja (useTelaPersonalizarReciboVisivel).
+  // por Vendas e pela seção Recibo; só para admin e dono da loja (useTelaPersonalizarReciboVisivel).
   // O conteúdo do recibo (prévia) continua em pt-BR, como o recibo impresso.
   reciboVenda: {
     abrir: "Personalizar recibo de venda",
@@ -776,11 +776,11 @@ const configuracoes = {
         },
         loja_sem_uf: {
           motivo: "Estado da loja não preenchido.",
-          acao: "Preencha o estado no endereço da loja em Configurações, aba Perfil.",
+          acao: "Preencha o estado no endereço da loja em Configurações, aba Loja, seção Perfil.",
         },
         loja_sem_ie: {
           motivo: "Loja sem Inscrição Estadual.",
-          acao: "Preencha a Inscrição Estadual em Configurações, aba Perfil.",
+          acao: "Preencha a Inscrição Estadual em Configurações, aba Loja, seção Perfil.",
         },
         loja_sem_serie: {
           motivo: "Série da nota não configurada.",
@@ -1009,7 +1009,7 @@ const configuracoes = {
           },
           loja_sem_uf: {
             motivo: "Estado da loja não preenchido.",
-            acao: "Preencha o estado no endereço da loja em Configurações, aba Perfil.",
+            acao: "Preencha o estado no endereço da loja em Configurações, aba Loja, seção Perfil.",
           },
           pagamento_indefinido: {
             motivo: "A nota precisa de uma única forma de pagamento.",
@@ -1021,7 +1021,7 @@ const configuracoes = {
           },
           loja_sem_ie: {
             motivo: "Loja sem inscrição estadual.",
-            acao: "Preencha a Inscrição Estadual em Configurações, aba Perfil. Seu contador informa o número.",
+            acao: "Preencha a Inscrição Estadual em Configurações, aba Loja, seção Perfil. Seu contador informa o número.",
           },
           loja_sem_serie: {
             motivo: "Série da nota não configurada.",

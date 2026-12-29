@@ -765,11 +765,11 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
         },
         loja_sem_uf: {
           motivo: "Estado de la tienda sin completar.",
-          acao: "Complete el estado en la dirección de la tienda en Configuración, pestaña Perfil.",
+          acao: "Complete el estado en la dirección de la tienda en Configuración, pestaña Tienda, sección Perfil.",
         },
         loja_sem_ie: {
           motivo: "Tienda sin Inscripción Estadual.",
-          acao: "Complete la Inscripción Estadual en Configuración, pestaña Perfil.",
+          acao: "Complete la Inscripción Estadual en Configuración, pestaña Tienda, sección Perfil.",
         },
         loja_sem_serie: {
           motivo: "Serie de la factura sin configurar.",
@@ -998,7 +998,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           },
           loja_sem_uf: {
             motivo: "Estado de la tienda sin completar.",
-            acao: "Complete el estado en la dirección de la tienda en Configuraciones, pestaña Perfil.",
+            acao: "Complete el estado en la dirección de la tienda en Configuración, pestaña Tienda, sección Perfil.",
           },
           pagamento_indefinido: {
             motivo: "La factura necesita una única forma de pago.",
@@ -1010,7 +1010,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           },
           loja_sem_ie: {
             motivo: "Tienda sin inscripción estatal.",
-            acao: "Complete la Inscripción Estatal en Configuración, pestaña Perfil. Su contador le informa el número.",
+            acao: "Complete la Inscripción Estatal en Configuración, pestaña Tienda, sección Perfil. Su contador le informa el número.",
           },
           loja_sem_serie: {
             motivo: "Serie de la factura no configurada.",
