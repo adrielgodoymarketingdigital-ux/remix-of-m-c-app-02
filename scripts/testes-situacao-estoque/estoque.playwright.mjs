@@ -11,7 +11,7 @@
 //            configurado linha do dono com limite_baixo = <limite>
 //   papel    dono | funcionario | gerente (gerente de filial; dados com empresa_id da filial)
 //   telas    lista separada por vírgula; padrão: as 4 telas de estoque. Extras:
-//            configuracoes            Configurações do menu lateral não tem mais aba Estoque
+//            configuracoes            Configurações: seção Estoque baixo só para o dono, com a tabela
 //            produtos-config(-celular) Produtos e Peças > Configurações > aba Estoque (só o dono):
 //                                     grava 7, 0 e vazio pelo simulador; lista, PDF e relatório
 //                                     mudam sem recarregar; 2000 é recusado sem enviar
@@ -338,14 +338,16 @@ const TELAS = {
     await tabela.screenshot({ path: path.join(SAIDA, "relatorio-vendidos-tabela.png"), animations: "disabled" });
     return { texto, html };
   },
-  // Configurações do menu lateral: a aba Estoque saiu de lá (agora fica em Produtos e Peças).
+  // Configurações do menu lateral: "Estoque baixo" fica na aba Vendas e PDV e só o dono a vê
+  // (com a tabela disponível); a aba de Produtos e Peças continua existindo.
   async configuracoes(pg) {
-    await pg.goto(`${base}/configuracoes`);
+    await pg.goto(`${base}/configuracoes?aba=vendas`);
     await esperarRede(pg);
-    await pg.getByRole("tab", { name: "Perfil" }).waitFor({ timeout: 30000 });
+    await pg.getByRole("tab", { name: "Recibo" }).waitFor({ timeout: 30000 });
     await pg.waitForTimeout(1500);
-    const abas = (await pg.locator("[role=tablist]").first().innerText()).trim();
-    conferir((await pg.getByRole("tab", { name: "Estoque" }).count()) === 0, `[configuracoes] ainda tem aba Estoque: ${abas}`);
+    const abas = (await pg.locator("[role=tablist]").nth(1).innerText()).trim();
+    const esperado = papel === "dono" && cenario !== "ausente" ? 1 : 0;
+    conferir((await pg.getByRole("tab", { name: "Estoque baixo" }).count()) === esperado, `[configuracoes] seção Estoque baixo: esperado ${esperado}, seções: ${abas}`);
     conferir((await toastsAbertos(pg)) === 0, "[configuracoes] apareceu toast ao abrir");
     return { texto: abas, html: "" };
   },

@@ -38,6 +38,15 @@ const configuracoes = {
     "ao-fechar": "Ao fechar a venda",
     estoque: "Estoque baixo",
   },
+  // Aba Vendas e PDV: os dois layouts de impressão.
+  layoutImpressao: {
+    pdv: "PDV",
+    pdvDescricao: "Papel, tamanho da letra e o que sai no recibo impresso pelo PDV.",
+    vendas: "Vendas",
+    vendasDescricao: "Papel, tamanho da letra e o que sai no recibo reimpresso pela tela Vendas.",
+    abrir: "Configurar",
+    soMatriz: "O layout é gravado na matriz, mesmo com uma filial selecionada acima.",
+  },
   logoAtualizada: "Logo atualizada",
   logoAtualizadaDescricao: "A logo da loja foi atualizada com sucesso.",
   erroAtualizarLogo: "Erro ao atualizar logo",

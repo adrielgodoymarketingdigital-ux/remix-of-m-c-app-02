@@ -39,6 +39,15 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     "ao-fechar": "Al cerrar la venta",
     estoque: "Inventario bajo",
   },
+  // Aba Vendas e PDV: os dois layouts de impressão.
+  layoutImpressao: {
+    pdv: "Punto de venta",
+    pdvDescricao: "Papel, tamaño de letra y lo que sale en el recibo impreso desde el punto de venta.",
+    vendas: "Ventas",
+    vendasDescricao: "Papel, tamaño de letra y lo que sale en el recibo reimpreso desde la pantalla Ventas.",
+    abrir: "Configurar",
+    soMatriz: "El diseño se guarda en la casa matriz, aunque haya una sucursal seleccionada arriba.",
+  },
   logoAtualizada: "Logo actualizado",
   logoAtualizadaDescricao: "El logo de la tienda se actualizó correctamente.",
   erroAtualizarLogo: "Error al actualizar el logo",

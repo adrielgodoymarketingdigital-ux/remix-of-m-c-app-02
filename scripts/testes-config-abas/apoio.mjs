@@ -15,6 +15,7 @@ const SESSAO = { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub
 const func = (...modulos) => ({ funcionario: Object.fromEntries(modulos.map((m) => [m, true])) });
 export const PAPEIS = {
   admin: { admin: true },
+  "admin com a nota de produtos conectada": { admin: true, nota: true },
   dono: {},
   "dono com fiscal": { fiscal: true },
   "dono plano Free": { plano: "free" },
@@ -40,7 +41,7 @@ function tabelas(p, idioma) {
     empresa_usuarios: p.gerente ? [{ id: "eu1", proprietario_id: DONO, empresa_id: FILIAL, gerente_id: EU }] : [],
     empresas: p.filial ? [{ id: MATRIZ, nome: "Matriz", proprietario_id: EU, tipo: "matriz", ativa: true, created_at: criado }, { id: FILIAL, nome: "Filial Sul", proprietario_id: EU, tipo: "filial", ativa: true, created_at: criado }] : [],
     configuracoes_loja: [loja("c1", EU, null, "Loja Teste"), loja("c2", DONO, null, "Loja do Dono"), ...(p.filial ? [loja("c3", EU, FILIAL, "Filial Sul")] : [])],
-    fiscal_config: [{ id: "fc", user_id: EU, empresa_id: null, ambiente: "homologacao", ativo: false, spedy_company_id: null, regime_tributario: "simples_nacional", cnae: "9511800", codigo_ibge_municipio: "3550308" }],
+    fiscal_config: [{ id: "fc", user_id: EU, empresa_id: null, ambiente: "homologacao", ativo: false, spedy_company_id: null, regime_tributario: "simples_nacional", cnae: "9511800", codigo_ibge_municipio: "3550308", ...(p.nota ? { ativo: true, spedy_company_id: "sp1", certificado_status: "valido", certificado_validade: "2030-12-31", pdv_ao_fechar: "perguntar" } : {}) }],
     configuracao_estoque: [],
     user_onboarding: [{ user_id: EU, completed: true, onboarding_completed: true, step: 99 }],
     produtos: [{ id: "p1", nome: "Película 3D", user_id: EU, sku: "S1", quantidade: 10, custo: 5, preco: 40, lucro: 35, fotos: [], empresa_id: null, deleted_at: null, created_at: criado }],
@@ -77,6 +78,7 @@ export async function abrir(papel, { largura = 1280, altura = 800, idioma = "pt-
     if (url.pathname.startsWith("/auth/v1/")) return r.fulfill({ json: SESSAO, headers });
     const nome = url.pathname.split("/").pop();
     if (url.pathname.includes("/rpc/")) return r.fulfill({ json: nome === "fiscal_meu_acesso" ? !!p.fiscal : nome === "get_next_os_number" ? 101 : null, headers });
+    if (url.pathname.startsWith("/functions/v1/")) gravacoes.push({ metodo, nome, corpo: req.postDataJSON(), busca: "" });
     if (!url.pathname.startsWith("/rest/v1/")) return r.fulfill({ json: {}, headers });
     if (metodo !== "GET" && metodo !== "HEAD") { gravacoes.push({ metodo, nome, corpo: req.postDataJSON(), busca: url.search }); return r.fulfill({ status: metodo === "PATCH" ? 204 : 201, json: [], headers }); }
     const linhas = filtrar(t[nome] ?? [], url.searchParams);

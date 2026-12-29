@@ -19,7 +19,7 @@ async function digitado() {
   ok(await pg.locator("#fiscal-serie-nfse").inputValue() === "77", "o que foi digitado continua ao voltar para Empresa");
   const ids = await pg.evaluate(() => { const t = [...document.querySelectorAll("[id]")].map((e) => e.id); return t.filter((x, i) => t.indexOf(x) !== i); });
   ok(ids.length === 0, "nenhum id repetido na página", ids);
-  ok(gravacoes.filter((g) => /fiscal/.test(g.nome)).length === 0 && erros.length === 0, "nada gravado, sem erro de página", erros);
+  ok(gravacoes.filter((g) => /fiscal/.test(g.nome) && g.nome !== "fiscal-cidade-verificar").length === 0 && erros.length === 0, "nada gravado, sem erro de página", erros);
   await ctx.close();
 }
 async function filial() {

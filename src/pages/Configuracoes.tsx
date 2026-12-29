@@ -10,6 +10,9 @@ import { AtalhoPersonalizarReciboVenda } from "@/components/vendas/recibo-config
 import { SeletorTema } from "@/components/configuracoes/SeletorTema";
 import { SeletorIdioma } from "@/components/configuracoes/SeletorIdioma";
 import { PersonalizacaoCores } from "@/components/configuracoes/PersonalizacaoCores";
+import { ConfiguracaoTaxasCartao } from "@/components/configuracoes/ConfiguracaoTaxasCartao";
+import { SecaoAoFecharVenda, SecaoLayoutImpressao } from "@/components/configuracoes/SecoesVendasPdv";
+import { ConfiguracaoEstoqueBaixo } from "@/components/produtos/ConfiguracaoEstoqueBaixo";
 import { NotificationSettings } from "@/components/pwa/NotificationSettings";
 import { VersaoApp } from "@/components/pwa/VersaoApp";
 import { ConfiguracaoNumeracaoOS } from "@/components/configuracoes/ConfiguracaoNumeracaoOS";
@@ -274,6 +277,26 @@ export default function Configuracoes() {
                       {/* Só admin e dono da loja (useTelaPersonalizarReciboVisivel); para os demais, nada muda. */}
                       <AtalhoPersonalizarReciboVenda />
                       <PreviewRecibo configuracao={config} />
+                    </TabsContent>
+
+                    <TabsContent value="layout" className="space-y-4 mt-0">
+                      <SecaoLayoutImpressao pdv={acessos.pdv} vendas={acessos.vendas} />
+                    </TabsContent>
+
+                    <TabsContent value="taxas" className="space-y-4 mt-0">
+                      <ConfiguracaoTaxasCartao />
+                    </TabsContent>
+
+                    <TabsContent value="ao-fechar" className="space-y-4 mt-0">
+                      <SecaoAoFecharVenda />
+                    </TabsContent>
+
+                    <TabsContent value="estoque" className="space-y-4 mt-0">
+                      <Card className="rounded-2xl">
+                        <CardContent className="max-w-xl pt-4 sm:pt-6">
+                          <ConfiguracaoEstoqueBaixo />
+                        </CardContent>
+                      </Card>
                     </TabsContent>
 
                     <TabsContent value="exportacao" className="space-y-4 mt-0">
