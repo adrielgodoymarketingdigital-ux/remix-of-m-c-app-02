@@ -417,7 +417,7 @@ const pdv: Traducao<typeof pdvPtBR> = {
       desconhecido: "Desconocido",
       saldoContado: "Saldo final contado ({{simbolo}})",
       saldoContadoAjuda: "Indique el monto real que hay ahora en la caja",
-      pixDaAbertura: "El monto sugerido incluye {{valor}} de Pix de la apertura, que no está en el cajón. Verifíquelo antes de confirmar.",
+      pixDaAbertura: "El Pix de la apertura ({{valor}}) no entra en el cajón.",
       observacoes: "Observaciones del cierre (opcional)",
       observacoesPlaceholder: "Ej.: Retiro de 200 realizado",
       cancelar: "Cancelar",

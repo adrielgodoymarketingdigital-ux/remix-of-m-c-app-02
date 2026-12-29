@@ -14,7 +14,7 @@ import { carregarDevolucoesDoCaixa } from "@/lib/caixa/carregarDevolucoesTroca";
 import { mapaStatusContaPorOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
 import { consultarComSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { limiteSuperiorDaSoma } from "@/lib/caixa/janelaFechamento";
-import { ehErroColunaDetalheAusente, type DetalheSaldoInicial } from "@/lib/caixa/aberturaCaixa";
+import { ehErroColunaDetalheAusente, saldoInicialNaGaveta, type DetalheSaldoInicial } from "@/lib/caixa/aberturaCaixa";
 import { relogioServidor } from "@/lib/horaBrasilia/relogioServidor";
 import i18n from "@/lib/i18n/instancia";
 
@@ -81,7 +81,7 @@ export function useCaixa() {
     }
   };
 
-  /** saldoInicial é sempre o total; detalhe (Pix, notas, moedas) é só informação. */
+  /** saldoInicial é sempre o total; detalhe = separação em Pix, notas e moedas (o Pix não conta na gaveta). */
   const abrirCaixa = async (saldoInicial: number, observacoes?: string, detalhe?: DetalheSaldoInicial | null): Promise<Caixa | null> => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
@@ -304,7 +304,7 @@ export function useCaixa() {
       const totais = await calcularTotaisDoCaixa(caixaId);
       if (!totais) return null;
       return calcularDinheiroEsperado({
-        saldoInicial: totais.caixa.saldo_inicial,
+        saldoInicial: saldoInicialNaGaveta(totais.caixa),
         totalDinheiro: totais.total_dinheiro,
         suprimentos: totais.totalSuprimentos,
         sangrias: totais.totalSangrias,
@@ -339,7 +339,7 @@ export function useCaixa() {
     const total_vendas = total_dinheiro + total_pix + total_cartao + total_a_receber;
     const saldo_final = saldoFinalContado !== undefined
       ? saldoFinalContado
-      : calcularDinheiroEsperado({ saldoInicial: caixa.saldo_inicial, totalDinheiro: total_dinheiro, suprimentos: totalSuprimentos, sangrias: totalSangrias, devolucoesDinheiro: devolucoes.dinheiro });
+      : calcularDinheiroEsperado({ saldoInicial: saldoInicialNaGaveta(caixa), totalDinheiro: total_dinheiro, suprimentos: totalSuprimentos, sangrias: totalSangrias, devolucoesDinheiro: devolucoes.dinheiro });
 
     const { data: caixasFechados, error: updateError } = await supabase
       .from("caixas")

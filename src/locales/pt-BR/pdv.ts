@@ -432,7 +432,7 @@ const pdv = {
       desconhecido: "Desconhecido",
       saldoContado: "Saldo Final Contado ({{simbolo}})",
       saldoContadoAjuda: "Informe o valor real que está no caixa físico agora",
-      pixDaAbertura: "O valor sugerido inclui {{valor}} de Pix da abertura, que não está na gaveta. Confira antes de confirmar.",
+      pixDaAbertura: "Pix da abertura ({{valor}}) não entra na gaveta.",
       observacoes: "Observações de fechamento (opcional)",
       observacoesPlaceholder: "Ex: Sangria de R$200 realizada",
       cancelar: "Cancelar",

@@ -1,8 +1,9 @@
 /**
  * Valor inicial do caixa separado em Pix, notas e moedas (caixas.saldo_inicial_detalhe).
  *
- * A separação é só INFORMAÇÃO: caixas.saldo_inicial continua sendo o TOTAL e é
- * o único valor usado nas contas (fechamento, histórico, relatórios).
+ * caixas.saldo_inicial continua sendo o TOTAL. A separação só entra numa conta:
+ * o Pix da abertura não está na gaveta, então sai do dinheiro esperado
+ * (saldoInicialNaGaveta). Caixa sem separação: tudo como sempre foi.
  * Sem imports "@/": o teste roda com `node --test`.
  */
 
@@ -40,6 +41,67 @@ export function lerDetalheSaldoInicial(valor: unknown): DetalheSaldoInicial | nu
   const { pix, notas, moedas } = valor as Record<string, unknown>;
   if (![pix, notas, moedas].every((v) => typeof v === "number" && Number.isFinite(v))) return null;
   return { pix: pix as number, notas: notas as number, moedas: moedas as number };
+}
+
+/** Pix informado na abertura; 0 quando o caixa não tem separação. */
+export function pixDaAbertura(caixa: { saldo_inicial_detalhe?: unknown }): number {
+  return Math.max(0, lerDetalheSaldoInicial(caixa.saldo_inicial_detalhe)?.pix ?? 0);
+}
+
+/**
+ * Parte do saldo inicial que está na gaveta: base do dinheiro esperado no
+ * fechamento, na prévia e na estimativa da gaveta. Sem Pix separado, devolve o
+ * próprio saldo_inicial, sem tocar nele.
+ */
+export function saldoInicialNaGaveta(caixa: { saldo_inicial: number; saldo_inicial_detalhe?: unknown }): number {
+  const pix = pixDaAbertura(caixa);
+  if (pix === 0) return caixa.saldo_inicial;
+  return Math.max(0, Math.round(Number(caixa.saldo_inicial) * 100) - Math.round(pix * 100)) / 100;
+}
+
+/**
+ * Estado do diálogo de abertura. Uma peça só, mudada apenas por
+ * reduzirAbertura: trocar de modo nunca depende de efeito nem de render.
+ */
+export type EstadoAbertura = { modo: ModoAbertura; campos: CamposAbertura; total: number };
+
+export type AcaoAbertura =
+  | { tipo: "campo"; parte: keyof CamposAbertura; valor: string }
+  | { tipo: "total"; valor: string }
+  | { tipo: "modo"; modo: ModoAbertura }
+  | { tipo: "limpar" };
+
+export function estadoInicialAbertura(modo: ModoAbertura): EstadoAbertura {
+  return { modo, campos: CAMPOS_ABERTURA_VAZIOS, total: 0 };
+}
+
+/** O que será gravado agora, no modo em que a pessoa está. */
+export function valorDaAbertura(estado: EstadoAbertura): { total: number; detalhe: DetalheSaldoInicial | null } {
+  return estado.modo === "separado" ? calcularAbertura(estado.campos) : { total: estado.total, detalhe: null };
+}
+
+/**
+ * A troca de modo nunca muda o total:
+ * - 3 campos -> só o total: o total é a soma atual dos campos;
+ * - só o total -> 3 campos: se o total não mudou, os campos voltam como
+ *   estavam; se mudou, o valor inteiro vai para Notas e a pessoa redistribui.
+ */
+export function reduzirAbertura(estado: EstadoAbertura, acao: AcaoAbertura): EstadoAbertura {
+  switch (acao.tipo) {
+    case "campo":
+      return { ...estado, campos: { ...estado.campos, [acao.parte]: acao.valor } };
+    case "total":
+      return { ...estado, total: Number(acao.valor) || 0 };
+    case "limpar":
+      return estadoInicialAbertura(estado.modo);
+    case "modo": {
+      if (acao.modo === estado.modo) return estado;
+      const soma = calcularAbertura(estado.campos).total;
+      if (acao.modo === "total") return { ...estado, modo: "total", total: soma };
+      const campos = estado.total === soma ? estado.campos : { ...CAMPOS_ABERTURA_VAZIOS, notas: estado.total > 0 ? String(estado.total) : "" };
+      return { ...estado, modo: "separado", campos };
+    }
+  }
 }
 
 /** true só quando a coluna do detalhe ainda não existe no banco (migration não aplicada). */

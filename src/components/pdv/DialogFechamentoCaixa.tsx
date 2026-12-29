@@ -29,7 +29,7 @@ import { agregarVendasPorFuncionario, COLUNAS_VENDAS_CAIXA, SEM_FUNCIONARIO, som
 import { limiteSuperiorDaSoma } from "@/lib/caixa/janelaFechamento";
 import { AvisoRelogioAparelho } from "@/components/pdv/AvisoRelogioAparelho";
 import { DetalheSaldoInicialCaixa } from "@/components/pdv/DetalheSaldoInicialCaixa";
-import { lerDetalheSaldoInicial } from "@/lib/caixa/aberturaCaixa";
+import { pixDaAbertura, saldoInicialNaGaveta } from "@/lib/caixa/aberturaCaixa";
 import { relogioServidor } from "@/lib/horaBrasilia/relogioServidor";
 
 interface ResumoFechamento {
@@ -298,7 +298,7 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
       setDevolucoes(devolucoesCaixa);
 
       const total_vendas = total_dinheiro + total_pix + total_cartao + total_a_receber;
-      const saldo_final = calcularDinheiroEsperado({ saldoInicial: caixa.saldo_inicial, totalDinheiro: total_dinheiro, suprimentos, sangrias, devolucoesDinheiro: devolucoesCaixa.dinheiro });
+      const saldo_final = calcularDinheiroEsperado({ saldoInicial: saldoInicialNaGaveta(caixa), totalDinheiro: total_dinheiro, suprimentos, sangrias, devolucoesDinheiro: devolucoesCaixa.dinheiro });
 
       setResumo({ total_dinheiro, total_pix, total_cartao, total_a_receber, total_vendas, total_vendido, saldo_final });
       setSaldoFinalContado(saldo_final);
@@ -338,8 +338,8 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
       ]
     : [];
 
-  // Só aviso: o dinheiro esperado continua saindo do saldo inicial total.
-  const pixDaAbertura = lerDetalheSaldoInicial(caixa.saldo_inicial_detalhe)?.pix ?? 0;
+  // Já fora do dinheiro esperado; o aviso explica por que ele é menor que o saldo inicial + vendas.
+  const pixInicial = pixDaAbertura(caixa);
 
   const temMovimentacoes = totalSangrias > 0 || totalSuprimentos > 0 || devolucoes.dinheiro > 0 || devolucoes.pix > 0;
 
@@ -506,9 +506,9 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
             <p className="text-xs text-muted-foreground">
               {t("caixa.fechamento.saldoContadoAjuda")}
             </p>
-            {pixDaAbertura > 0 && !carregandoResumo && (
-              <p className="text-xs text-amber-700 dark:text-amber-400" data-aviso-pix-abertura>
-                {t("caixa.fechamento.pixDaAbertura", { valor: fmt.moeda(pixDaAbertura) })}
+            {pixInicial > 0 && !carregandoResumo && (
+              <p className="text-xs text-muted-foreground" data-aviso-pix-abertura>
+                {t("caixa.fechamento.pixDaAbertura", { valor: fmt.moeda(pixInicial) })}
               </p>
             )}
           </div>

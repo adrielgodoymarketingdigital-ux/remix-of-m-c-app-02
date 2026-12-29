@@ -5,9 +5,9 @@ export interface Caixa {
   user_id: string;
   data_abertura: string;
   data_fechamento: string | null;
-  /** Total da abertura: o único valor usado nas contas. */
+  /** Total da abertura (Pix, notas e moedas). */
   saldo_inicial: number;
-  /** Separação do saldo_inicial, só informação. null/ausente = aberto só com o total. */
+  /** Separação do saldo_inicial; o Pix não conta como dinheiro da gaveta. null/ausente = aberto só com o total. */
   saldo_inicial_detalhe?: DetalheSaldoInicial | null;
   saldo_final: number | null;
   total_vendas: number;
