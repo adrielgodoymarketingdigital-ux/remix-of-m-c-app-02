@@ -1,9 +1,9 @@
-// Fiscal 7 (D): migration 20270104120000 em PGlite (2 vezes), RLS da tabela e do bucket.
+// Fiscal 7 (D): migration 20270104130000 em PGlite (2 vezes), RLS da tabela e do bucket.
 //   PGLITE_DIR=<pasta com node_modules/@electric-sql/pglite> node scripts/testes-fiscal/notas-arquivos-7-pglite.mjs
 import assert from "node:assert/strict";
 import { A, B, bancoCom, criarRunner, FUNC, lerMigration } from "./baseFiscalPglite.mjs";
 
-const MIGRATION = "20270104120000_fiscal_notas_arquivos.sql";
+const MIGRATION = "20270104130000_fiscal_notas_arquivos.sql";
 const NA = "aaaaaaaa-0000-4000-8000-000000000001";
 const NB = "bbbbbbbb-0000-4000-8000-000000000001";
 const SHA = "a".repeat(64);

@@ -1,6 +1,6 @@
 // Cópia privada do XML e do PDF das notas autorizadas e canceladas (Fiscal 7, D).
 // Bucket privado notas-fiscais-arquivos + tabela notas_fiscais_arquivos (tamanho e
-// SHA-256), migration 20270104120000. A guarda fiscal é obrigação do lojista: esta
+// SHA-256), migration 20270104130000. A guarda fiscal é obrigação do lojista: esta
 // cópia existe porque o emissor só mantém os arquivos enquanto a conta existe.
 //
 // guardarCopias NUNCA lança e NUNCA muda a nota: o que falhou volta em `pendentes`,
