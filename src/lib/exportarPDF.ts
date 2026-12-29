@@ -2,6 +2,8 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { LucroPorItem, ResumoFinanceiro } from "@/types/relatorio";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
+import { adicionarMovimentosFinanceirosPDF } from "@/lib/financeiro/movimentosPdf";
+import type { TotaisMovimentos } from "@/lib/financeiro/movimentosDono";
 import {
   formatCurrencyPDF,
   adicionarCabecalhoPDF,
@@ -15,7 +17,9 @@ export const exportarRelatorioPDF = async (
   lucros: LucroPorItem[],
   dataInicio: string,
   dataFim: string,
-  config?: ConfiguracaoLoja | null
+  config?: ConfiguracaoLoja | null,
+  /** Só com movimento no período; sem isto o PDF é o de sempre. */
+  movimentos?: TotaisMovimentos | null
 ) => {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const margin = 15;
@@ -116,6 +120,8 @@ export const exportarRelatorioPDF = async (
   });
 
   y = (doc as any).lastAutoTable.finalY + 10;
+
+  if (movimentos) y = adicionarMovimentosFinanceirosPDF(doc, y, movimentos);
 
   // Lucro por Item
   if (y > doc.internal.pageSize.getHeight() - 50) {

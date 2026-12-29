@@ -1,3 +1,5 @@
+import { adicionarMovimentosFinanceirosPDF } from "@/lib/financeiro/movimentosPdf";
+import type { TotaisMovimentos } from "@/lib/financeiro/movimentosDono";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
@@ -226,6 +228,8 @@ export interface DREExportData {
   taxasCartao: number;
   margemLucroMedia: number;
   evolucaoMensal: Array<{ mes: string; receita: number; custo: number; lucro: number }>;
+  /** Só com movimento no período; sem isto o PDF é o de sempre. */
+  movimentos?: TotaisMovimentos | null;
 }
 
 export async function gerarRelatorioFinanceiroPDF(
@@ -279,6 +283,8 @@ export async function gerarRelatorioFinanceiroPDF(
   });
 
   y = (doc as any).lastAutoTable.finalY + 10;
+
+  if (dados.movimentos) y = adicionarMovimentosFinanceirosPDF(doc, y, dados.movimentos);
 
   if (dados.evolucaoMensal.length > 0) {
     y = adicionarTituloSecao(doc, y, "Evolução Mensal");

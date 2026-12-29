@@ -8,6 +8,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useRelatorios } from "@/hooks/useRelatorios";
+import { useMovimentosDoPeriodo } from "@/hooks/useMovimentosDoPeriodo";
+import { useTranslation } from "react-i18next";
 import { useContas } from "@/hooks/useContas";
 import { useCategoriasDespesas } from "@/hooks/useCategoriasDespesas";
 import { SecaoContasPagarReceber } from "@/components/financeiro/SecaoContasPagarReceber";
@@ -52,6 +54,8 @@ export default function Financeiro() {
   } = useContas();
   const { todasCategorias } = useCategoriasDespesas();
   const { config: configLoja } = useConfiguracaoLoja();
+  const buscarMovimentos = useMovimentosDoPeriodo();
+  const { t } = useTranslation("financeiro");
 
   // Track the current filter from the analysis section
   const [filtroAtual, setFiltroAtual] = useState<FiltrosPeriodo>({ dataInicio: "", dataFim: "" });
@@ -117,6 +121,7 @@ export default function Financeiro() {
 
       const resumo = await calcularResumo(filtros);
       const lucros = await calcularLucroPorItem(filtros);
+      const movimentos = await buscarMovimentos({ dataInicio: filtros.dataInicio, dataFim: filtros.dataFim });
 
       const formatarData = (d: string) => {
         if (!d) return "início";
@@ -128,11 +133,12 @@ export default function Financeiro() {
         lucros,
         formatarData(filtros.dataInicio),
         formatarData(filtros.dataFim),
-        configLoja
+        configLoja,
+        movimentos.totais
       );
       toast({
         title: "PDF exportado com sucesso!",
-        description: "O relatório foi baixado.",
+        description: movimentos.falhou ? t("relatorio.erroPdf") : "O relatório foi baixado.",
       });
     } catch (error: any) {
       console.error("Erro ao exportar PDF:", error);

@@ -14,6 +14,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { useRelatoriosVendas } from "@/hooks/useRelatoriosVendas";
 import { useRelatorios } from "@/hooks/useRelatorios";
+import { useMovimentosDoPeriodo } from "@/hooks/useMovimentosDoPeriodo";
+import i18n from "@/lib/i18n/instancia";
+import { toast } from "sonner";
 import { AvisoCustoNaoConfirmado } from "@/components/financeiro/AvisoCustoNaoConfirmado";
 import { RelatorioDispositivosComponent } from "@/components/relatorios/RelatorioDispositivos";
 import { RelatorioProdutosComponent } from "@/components/relatorios/RelatorioProdutos";
@@ -113,6 +116,7 @@ export default function Relatorios() {
   } = useRelatoriosVendas();
 
   const { calcularResumo, calcularEvolucaoMensal } = useRelatorios();
+  const buscarMovimentos = useMovimentosDoPeriodo();
   const { config } = useConfiguracaoLoja();
   // Loja da visão (filtroLeituraLoja): filial = só a loja; matriz = matriz + sem loja.
   const { userId: identidadeUserId, empresaId: empresaFiltro, isFilial } = useIdentidadeLeitura();
@@ -344,15 +348,17 @@ export default function Relatorios() {
     setExportandoTipo("financeiro");
     try {
       const filtros = getFiltrosRelatorio();
-      const [resumo, evolucao] = await Promise.all([
+      const [resumo, evolucao, movimentos] = await Promise.all([
         calcularResumo(filtros),
         calcularEvolucaoMensal(filtros),
+        buscarMovimentos({ dataInicio: filtros.dataInicio, dataFim: filtros.dataFim }),
       ]);
       await gerarRelatorioFinanceiroPDF(
-        { ...resumo, evolucaoMensal: evolucao },
+        { ...resumo, evolucaoMensal: evolucao, movimentos: movimentos.totais },
         config,
         getPeriodoTexto()
       );
+      if (movimentos.falhou) toast.warning(i18n.t("relatorio.erroPdf", { ns: "financeiro" }));
     } finally {
       setExportandoTipo(null);
     }

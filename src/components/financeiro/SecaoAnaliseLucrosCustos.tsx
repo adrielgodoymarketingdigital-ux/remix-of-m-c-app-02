@@ -11,6 +11,7 @@ import { GraficoRanking } from "./GraficoRanking";
 import { TabelaLucros } from "./TabelaLucros";
 import { AnalistaFinanceiro } from "./AnalistaFinanceiro";
 import { DetalhesCardLucros } from "./DetalhesCardLucros";
+import { BlocoMovimentosFinanceiros } from "./BlocoMovimentosFinanceiros";
 import { TabelaVendas } from "@/components/vendas/TabelaVendas";
 import { useVendas } from "@/hooks/useVendas";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
@@ -323,6 +324,8 @@ export function SecaoAnaliseLucrosCustos({
           resumo={resumo}
         />
       )}
+
+      <BlocoMovimentosFinanceiros dataInicio={filtros.dataInicio} dataFim={filtros.dataFim} />
 
       {/* Gráficos */}
       <GraficoEvolucao dados={evolucao} loading={loading} />
