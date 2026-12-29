@@ -8,39 +8,36 @@
 // 5C: em HOMOLOGAÇÃO, com a loja conectada, envia o CSC às configurações da empresa no
 // emissor (cscEmissor.ts, só sandbox) logo depois de gravar. O envio falhar não desfaz
 // o que foi salvo: a resposta diz "pendente" e a emissão da NFC-e envia de novo.
-// Produção: só grava (o envio é a etapa 5D).
+//
+// Fiscal 8: em PRODUÇÃO o CSC é OUTRO e vai para colunas próprias (csc_producao_*); o de
+// teste não é tocado. Se a numeração da NFC-e já foi gravada, envia ao emissor na hora
+// (sem mexer no número); senão, vai junto com ela (fiscal-produtos-numeracao). Falha no
+// envio: "pendente" e a NFC-e real não sai até salvar de novo.
 //
 // O token NUNCA volta ao navegador, NUNCA vai para log, evento, mensagem de erro
 // nem corpo de resposta. A resposta de sucesso é só { csc_configurado: true, emissor }.
 //
 // Acesso: autenticarDonoLiberado (user_id do token; admin do MecApp, ou dono
-// com o fiscal liberado — Parte D), só a matriz. Homologação: grava. Produção:
-// só o ADMIN e só se estiver em FISCAL_PRODUCAO_USER_IDS (a mesma lista da
-// emissão/cancelamento); dono liberado ou fora da lista: 403 em português.
+// com o fiscal liberado — Parte D), só a matriz. Homologação: grava. Produção: as mesmas
+// travas da emissão real de produtos (autorizarProdutosProducao), inclusive a liberação
+// da nota de produtos em produção, para dono e admin.
 import {
-  type AcessoFiscal,
   autenticarDonoLiberado,
   comTratamento,
-  type DependenciasFiscais,
+  hojeBrasilia,
   json,
   type Linha,
   MSG,
-  RespostaPronta,
 } from "../_shared/fiscal/acesso.ts";
 import { cifrar, ErroCifra } from "../_shared/fiscal/cifra.ts";
 import { enviarCscAoEmissor } from "../_shared/fiscal/cscEmissor.ts";
-import type { ProvedorProdutos } from "../_shared/fiscal/produtos.ts";
+import { lerMatrizNfse } from "../_shared/fiscal/nfseAcesso.ts";
+import type { EmpresaProducao } from "../_shared/fiscal/producaoLoja.ts";
+import type { DependenciasProdutos } from "../_shared/fiscal/produtosAcesso.ts";
+import { autorizarProdutosProducao, cifrarCscProducao, configurarProdutosProducao, depsProdutosDoAmbiente } from "../_shared/fiscal/produtosProducao.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
-import { usuarioLiberadoProducao } from "../_shared/fiscal/nfseAcesso.ts";
 
-export type Dependencias = DependenciasFiscais & {
-  /** Secret FISCAL_PRODUCAO_USER_IDS (user_ids separados por vírgula); "" se ausente. Nunca logar. */
-  usuariosLiberados: () => string;
-  /** Emissor de NFC-e (só sandbox). */
-  produtos: ProvedorProdutos;
-  /** ISO do instante atual (injetável nos testes). */
-  agora?: () => string;
-};
+export type Dependencias = DependenciasProdutos;
 
 /** JSON pequeno: dois campos curtos. */
 export const LIMITE_CORPO_BYTES = 2 * 1024;
@@ -49,8 +46,6 @@ export const MSG_CSC = {
   formato: "Envie o ID do CSC e o CSC (código de segurança).",
   idInvalido: "O ID do CSC deve ter só números (de 1 a 6 dígitos).",
   tokenInvalido: "O CSC deve ter de 16 a 64 caracteres, sem espaços.",
-  producaoNaoLiberada:
-    "Esta loja está em produção e o cadastro do CSC em produção ainda não está liberado para o seu usuário. Fale com o suporte.",
 } as const;
 
 /**
@@ -100,27 +95,25 @@ async function lerTextoLimitado(req: Request, limite: number): Promise<string> {
   return new TextDecoder().decode(tudo);
 }
 
-/** fiscal_config da matriz; homologação passa, produção só admin com liberação por usuário. */
-async function lerMatrizParaCsc(deps: Dependencias, acesso: AcessoFiscal): Promise<Linha> {
-  const userId = acesso.userId;
-  const r = await deps.db.from("fiscal_config").select("*").eq("user_id", userId).is("empresa_id", null).maybeSingle();
-  if (r.error) throw new Error(r.error.message);
-  if (!r.data) throw new RespostaPronta(json({ error: MSG.semConfig }, 400));
-  const config = r.data as Linha;
-  if (config.ambiente === "homologacao") return config;
-  if (config.ambiente === "producao") {
-    if (acesso.papel === "admin" && usuarioLiberadoProducao(deps.usuariosLiberados(), userId)) return config;
-    deps.log?.("bloqueio: produção não liberada para o CSC", { configId: config.id, papel: acesso.papel });
-    throw new RespostaPronta(json({ error: MSG_CSC.producaoNaoLiberada, motivo: "producao_nao_liberada" }, 403));
-  }
-  throw new RespostaPronta(json({ error: MSG.soHomologacao }, 403));
-}
-
 export function criarHandler(deps: Dependencias) {
   const log = deps.log ?? (() => {});
   const agora = deps.agora ?? (() => new Date().toISOString());
 
-  /** Nunca lança: o CSC já está salvo. "depois" = loja não conectada ou em produção (nada a enviar agora). */
+  /** Produção. Nunca lança: o CSC já está salvo. "depois" = vai junto com a numeração, ainda não informada. */
+  const enviarProducao = async (userId: string, config: Linha, loja: EmpresaProducao | null): Promise<"enviado" | "pendente" | "depois"> => {
+    try {
+      const amb = await depsProdutosDoAmbiente(deps, "producao", { funcao: "csc" });
+      const r = await configurarProdutosProducao(amb, { userId, config, loja, modelo: "nfce" });
+      if (r.ok) return "enviado";
+      if (r.motivo === "sem_numeracao") return "depois";
+      log("CSC de produção não enviado", { configId: config.id, motivo: r.motivo });
+    } catch (err) {
+      log("CSC de produção não enviado", { configId: config.id, motivo: err instanceof ErroProvedor ? err.motivo : "interno" });
+    }
+    return "pendente";
+  };
+
+  /** Nunca lança: o CSC já está salvo. "depois" = loja não conectada (nada a enviar agora). */
   const enviar = async (config: Linha, segredo: Linha): Promise<"enviado" | "pendente" | "depois"> => {
     if (config.ambiente !== "homologacao" || !config.spedy_company_id) return "depois";
     try {
@@ -134,8 +127,12 @@ export function criarHandler(deps: Dependencias) {
 
   return comTratamento("fiscal-csc-salvar", deps, async (req) => {
     const acesso = await autenticarDonoLiberado(req, deps);
-    const config = await lerMatrizParaCsc(deps, acesso);
+    const { config, ambiente } = await lerMatrizNfse(deps, acesso.userId);
     const configId = String(config.id);
+    const real = ambiente === "producao";
+    const loja = real
+      ? await autorizarProdutosProducao(deps, acesso, { configId, hoje: deps.hoje ?? hojeBrasilia, contexto: { funcao: "csc" } })
+      : null;
 
     let corpo: unknown;
     try {
@@ -150,15 +147,16 @@ export function criarHandler(deps: Dependencias) {
 
     let cifrado: string;
     try {
-      cifrado = await cifrar(v.token, await deps.chaveMestra(), configId);
+      const mestra = await deps.chaveMestra();
+      cifrado = real ? await cifrarCscProducao(v.token, mestra, configId) : await cifrar(v.token, mestra, configId);
     } catch (err) {
       if (err instanceof ErroCifra) return json({ error: MSG.cifraServidor }, 500);
       throw err;
     }
 
-    // Só csc_id, csc_token_cifrado e updated_at: api_key_cifrada nunca é tocada.
-    // csc_enviado_em NULL: este CSC ainda não foi ao emissor.
-    const campos = { csc_id: v.cscId, csc_token_cifrado: cifrado, csc_enviado_em: null, updated_at: agora() };
+    // Só as colunas do CSC DESTE ambiente e updated_at: api_key_cifrada nunca é tocada.
+    // enviado_em NULL: este CSC ainda não foi ao emissor.
+    const campos = real ? { csc_producao_id: v.cscId, csc_producao_token_cifrado: cifrado, csc_producao_enviado_em: null, updated_at: agora() } : { csc_id: v.cscId, csc_token_cifrado: cifrado, csc_enviado_em: null, updated_at: agora() };
     const existente = await deps.db.from("fiscal_segredos").select("id").eq("config_id", configId).maybeSingle();
     if (existente.error) throw new Error("fiscal_segredos: leitura falhou");
     if (existente.data) {
@@ -174,7 +172,8 @@ export function criarHandler(deps: Dependencias) {
       }
     }
 
-    log("CSC salvo", { configId, ambiente: config.ambiente });
+    log("CSC salvo", { configId, ambiente });
+    if (real) return json({ csc_configurado: true, emissor: await enviarProducao(acesso.userId, config, loja) });
     return json({ csc_configurado: true, emissor: await enviar(config, { csc_id: v.cscId, csc_token_cifrado: cifrado }) });
   });
 }

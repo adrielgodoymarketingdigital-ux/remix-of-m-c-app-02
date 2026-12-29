@@ -279,12 +279,14 @@ export async function autorizarProducao(
  * desligamentos param só a emissão. `autenticar` é o autenticarDonoLiberado de
  * sempre; se ele recusar com 403, a exceção só abre quando TUDO vale: token
  * válido, dono (nunca funcionário nem gerente; dúvida = recusa) e nota_id de uma
- * NFS-e de PRODUÇÃO do próprio usuário. Senão, a recusa original.
+ * nota de PRODUÇÃO do próprio usuário, dos `tipos` pedidos (padrão: só NFS-e).
+ * Senão, a recusa original.
  */
 export async function autenticarOuNotaReal(
   req: Request,
   deps: DependenciasFiscais,
   autenticar: () => Promise<AcessoFiscal>,
+  tipos: string[] = ["nfse"],
 ): Promise<AcessoFiscal> {
   try {
     return await autenticar();
@@ -298,7 +300,7 @@ export async function autenticarOuNotaReal(
       const notaId = await uuidDoCorpo(req.clone(), "nota_id");
       if (!notaId) throw recusa;
       const r = await deps.db.from("notas_fiscais").select("id,ambiente")
-        .eq("id", notaId).eq("user_id", userId).eq("tipo", "nfse").eq("ambiente", "producao").maybeSingle();
+        .eq("id", notaId).eq("user_id", userId).in("tipo", tipos).eq("ambiente", "producao").maybeSingle();
       if (r.error || !r.data) throw recusa;
       return { userId, papel: "dono" };
     } catch {

@@ -1,5 +1,5 @@
-// Partes comuns de fiscal-produtos-emitir e fiscal-produtos-consultar (fase 5C, SÓ
-// homologação): dependências, textos, termos e a leitura dos dados da OS. Acesso,
+// Partes comuns de fiscal-produtos-emitir, -consultar, -cancelar e -numeracao (fase 5C;
+// as travas da produção ficam em produtosProducao.ts): dependências, textos, termos e a leitura dos dados da OS. Acesso,
 // limite, chave da empresa e evento são os mesmos da NFS-e (acesso.ts, nfseAcesso.ts,
 // limiteNotas.ts); nada daqui muda aquelas funções.
 import type { DependenciasFiscais, Linha } from "./acesso.ts";
@@ -20,10 +20,14 @@ import {
   type SituacaoNotaProdutos,
 } from "./notaProdutosOS.ts";
 import type { ClienteProdutos, ProvedorProdutos } from "./produtos.ts";
+import type { AcessoProducaoProdutos } from "./produtosProducao.ts";
 import { aceiteVale, hashTermos, TEXTO_TERMOS_FISCAIS, VERSAO_TERMOS_FISCAIS } from "./termosFiscais.ts";
 
 export type DependenciasProdutos = DependenciasFiscais & LeiturasLimite & {
+  /** Emissor de HOMOLOGAÇÃO (sandbox). */
   produtos: ProvedorProdutos;
+  /** Ausente = nota de produtos em produção bloqueada (falha fechada). */
+  producao?: AcessoProducaoProdutos;
   armazenamento: Armazenamento;
   /** Cópia privada de XML/PDF (Fiscal 7, D). Ausente = não copia. */
   copias?: ArmazenamentoCopias;
@@ -34,7 +38,6 @@ export type DependenciasProdutos = DependenciasFiscais & LeiturasLimite & {
 export const TIPOS_PRODUTOS = ["nfce", "nfe"];
 
 export const MSG_PRODUTOS = {
-  producao: "A emissão de nota de produtos em produção ainda não liberada.",
   termos: "Leia e aceite os termos de responsabilidade fiscal na tela Fiscal antes de emitir.",
   termosIndisponivel: "Não foi possível conferir o aceite dos termos agora. Tente de novo em instantes.",
   faltaConexao: "Faltam dados na tela Fiscal para emitir a nota de produtos.",

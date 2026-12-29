@@ -1,17 +1,27 @@
-// Adaptador da Spedy para NFC-e e NF-e (fase 5C). SÓ SANDBOX: não há opção de
-// ambiente; a produção é a etapa 5D. Rotas (openapi v1, lido em 2026-12-28):
+// Adaptador da Spedy para NFC-e e NF-e (fase 5C; produção no Fiscal 8). Sem a opção
+// `ambiente` é o SANDBOX. Rotas (openapi v1, lido em 2026-12-28 e 2026-12-29):
 //   GET/PUT /companies/{id}/settings            blocos consumerInvoice (NFC-e) e productInvoice (NF-e)
 //   POST    /consumer-invoices | /product-invoices
+//   DELETE  .../{id} { reason }                 cancelamento assíncrono até "canceled"
 //   GET     .../{id} | .../{id}/xml | .../{id}/pdf | ...?integrationId=
 // /companies exige a chave TITULAR; as rotas das notas usam a da própria empresa.
 //
 // "production" no bloco emite nota REAL até dentro do sandbox: configurar() nunca
-// grava esse valor e não mexe num bloco que já esteja assim.
+// grava esse valor e não mexe num bloco que já esteja assim. Só configurarProducao()
+// grava, e só no adaptador criado com ambiente "producao".
 import { AMBIENTE_HOMOLOGACAO, AMBIENTE_PRODUCAO } from "./nfse.ts";
 import type { ModeloNotaProdutos } from "./notaProdutosOS.ts";
-import type { AjusteProdutos, ConfigProdutosEmpresa, NotaProdutosEmissor, ProvedorProdutos } from "./produtos.ts";
+import {
+  type AjusteProdutos,
+  type AjusteProdutosProducao,
+  type ConfigProdutosEmpresa,
+  type NotaProdutosEmissor,
+  type ProvedorProdutos,
+  traduzirRecusaCancelamento,
+} from "./produtos.ts";
 import { ErroProvedor } from "./provedor.ts";
-import { criarChamada, erroNfse, notaDoEmissor, xmlDoCancelamento } from "./spedyNfse.ts";
+import type { AmbienteSpedy } from "./spedy.ts";
+import { criarChamada, ErroNfse, erroNfse, notaDoEmissor, xmlDoCancelamento } from "./spedyNfse.ts";
 
 type Bloco = Record<string, unknown>;
 const ROTA: Record<ModeloNotaProdutos, string> = { nfce: "/consumer-invoices", nfe: "/product-invoices" };
@@ -29,6 +39,7 @@ function notaDeProdutos(corpo: unknown): NotaProdutosEmissor {
     ...base,
     serie: typeof serie === "number" || typeof serie === "string" ? String(serie) : null,
     chave: texto(n.accessKey),
+    protocoloCancelamento: texto((n.cancellation as Bloco | null | undefined)?.protocol),
   };
 }
 
@@ -52,8 +63,19 @@ export function blocoProdutosSandbox(atual: Bloco, ajuste: AjusteProdutos): Bloc
   };
 }
 
-export function criarSpedyProdutos(op: { fetch: typeof fetch; tempoLimiteMs?: number }): ProvedorProdutos {
-  const chamar = criarChamada({ ...op, ambiente: "homologacao" });
+/** Pura. Bloco de PRODUÇÃO: o atual inteiro, com numeração e/ou CSC trocados. */
+export function blocoProdutosProducao(atual: Bloco, ajuste: AjusteProdutosProducao): Bloco {
+  return {
+    ...atual,
+    environmentType: AMBIENTE_PRODUCAO,
+    ...(ajuste.numeracao ? { series: ajuste.numeracao.serie, nextNumber: ajuste.numeracao.proximoNumero } : {}),
+    ...(ajuste.csc ? { tokenId: ajuste.csc.tokenId, csc: ajuste.csc.token } : {}),
+  };
+}
+
+export function criarSpedyProdutos(op: { fetch: typeof fetch; tempoLimiteMs?: number; ambiente?: AmbienteSpedy }): ProvedorProdutos {
+  const producao = op.ambiente === "producao";
+  const chamar = criarChamada({ ...op, ambiente: producao ? "producao" : "homologacao" });
   const id = encodeURIComponent;
   const settings = (empresaId: string) => `/companies/${id(empresaId)}/settings`;
   /** O bloco lido/gravado tem o CSC: o texto de erro do emissor nunca sai daqui. */
@@ -80,12 +102,49 @@ export function criarSpedyProdutos(op: { fetch: typeof fetch; tempoLimiteMs?: nu
       }),
     configurar: (modelo, empresaId, chaveTitular, ajuste) =>
       semDetalhe(async () => {
+        if (producao) throw erroNfse("nao_configurado", false);
         const atual = blocoDoModelo((await chamar("GET", settings(empresaId), chaveTitular)).json, modelo);
         if (atual.environmentType === AMBIENTE_PRODUCAO) return "producao" as const;
         // Só o bloco deste modelo: NFS-e e o outro modelo não são enviados, então não mudam.
         await chamar("PUT", settings(empresaId), chaveTitular, JSON.stringify({ [BLOCO[modelo]]: blocoProdutosSandbox(atual, ajuste) }));
         return "configurada" as const;
       }),
+    configurarProducao: (modelo, empresaId, chaveTitular, ajuste) =>
+      semDetalhe(async () => {
+        if (!producao || !empresaId || (modelo === "nfe" && ajuste.csc)) throw erroNfse("nao_configurado", false);
+        const ler = async () => blocoDoModelo((await chamar("GET", settings(empresaId), chaveTitular)).json, modelo);
+        const numero = (b: Bloco) => (typeof b.nextNumber === "number" ? b.nextNumber : 0);
+        const mesma = (a: unknown, b: unknown) => a !== null && a !== undefined && String(a).trim() !== "" && Number(a) === Number(b);
+        const atual = await ler();
+        const emProducao = atual.environmentType === AMBIENTE_PRODUCAO;
+        const n = ajuste.numeracao;
+        if (!n && !emProducao) return { resultado: "fora_de_producao" as const };
+        // Voltar o número repetiria nota real: nunca.
+        if (n && emProducao && mesma(atual.series, n.serie) && numero(atual) > n.proximoNumero) {
+          return { resultado: "numero_menor" as const, proximo: numero(atual) };
+        }
+        // Só o bloco deste modelo: NFS-e e o outro modelo não são enviados, então não mudam.
+        await chamar("PUT", settings(empresaId), chaveTitular, JSON.stringify({ [BLOCO[modelo]]: blocoProdutosProducao(atual, ajuste) }));
+        const depois = await ler();
+        const certo = depois.environmentType === AMBIENTE_PRODUCAO &&
+          (n ? mesma(depois.series, n.serie) && numero(depois) === n.proximoNumero : mesma(depois.series, atual.series) && numero(depois) >= numero(atual)) &&
+          (!ajuste.csc || (mesma(depois.tokenId, ajuste.csc.tokenId) && texto(depois.csc) !== null));
+        if (!certo) throw erroNfse("resposta_invalida", false);
+        return { resultado: "configurada" as const };
+      }),
+    async cancelar(modelo, chave, notaId, motivo) {
+      let r: { json: unknown };
+      try {
+        r = await chamar("DELETE", `${ROTA[modelo]}/${id(notaId)}`, chave, JSON.stringify({ reason: motivo }));
+      } catch (err) {
+        // Recusa: mensagem própria do cancelamento; o texto bruto segue em `detalhe` (só para o evento).
+        if (err instanceof ErroNfse && err.motivo === "validacao") {
+          throw new ErroNfse("validacao", traduzirRecusaCancelamento(err.detalhe), false, err.status, err.detalhe);
+        }
+        throw err;
+      }
+      return notaDeProdutos(r.json); // 200 sem nota reconhecível: incerto, quem chama confere
+    },
     async emitir(modelo, chave, corpo) {
       return notaDeProdutos((await chamar("POST", ROTA[modelo], chave, JSON.stringify(corpo))).json);
     },

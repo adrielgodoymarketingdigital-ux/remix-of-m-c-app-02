@@ -1,4 +1,4 @@
-// Nota de PRODUTOS da OS (fase 5C, SÓ homologação): contrato do emissor para
+// Nota de PRODUTOS da OS (fase 5C; produção no Fiscal 8): contrato do emissor para
 // NFC-e e NF-e, montagem do corpo e textos em português. Sem rede nem banco.
 //
 // Campos conforme docs.spedy.com.br / openapi v1 (lidos em 2026-12-28):
@@ -41,6 +41,8 @@ export interface NotaProdutosEmissor extends NotaServicoEmissor {
   serie: string | null;
   /** Chave de acesso (44 dígitos). */
   chave: string | null;
+  /** Protocolo do CANCELAMENTO, quando houver (cancellation.protocol). */
+  protocoloCancelamento?: string | null;
 }
 
 export interface AjusteProdutos {
@@ -50,7 +52,20 @@ export interface AjusteProdutos {
   csc?: { tokenId: string; token: string };
 }
 
-/** Emissor de NFC-e/NF-e. Só existe para o SANDBOX nesta fase (spedyProdutos.ts). */
+/** Produção (Fiscal 8): numeração só na primeira configuração; CSC só na NFC-e. */
+export interface AjusteProdutosProducao {
+  numeracao?: { serie: string; proximoNumero: number };
+  csc?: { tokenId: string; token: string };
+}
+
+export type ResultadoProdutosProducao =
+  | { resultado: "configurada" }
+  /** O emissor já está em produção, nesta série, com um número maior: nada foi gravado. */
+  | { resultado: "numero_menor"; proximo: number }
+  /** Pedido só do CSC, mas o bloco não está em produção: nada foi gravado. */
+  | { resultado: "fora_de_producao" };
+
+/** Emissor de NFC-e/NF-e de UM ambiente (spedyProdutos.ts). */
 export interface ProvedorProdutos {
   /** Chave TITULAR (as rotas /companies recusam a da empresa). */
   lerConfig(modelo: ModeloNotaProdutos, empresaId: string, chaveTitular: string): Promise<ConfigProdutosEmpresa>;
@@ -60,6 +75,13 @@ export interface ProvedorProdutos {
    * O erro nunca carrega texto do emissor (poderia repetir o CSC).
    */
   configurar(modelo: ModeloNotaProdutos, empresaId: string, chaveTitular: string, ajuste: AjusteProdutos): Promise<"configurada" | "producao">;
+  /**
+   * Só no adaptador de PRODUÇÃO: põe o bloco do modelo em produção com a numeração e o
+   * CSC, e RELÊ para conferir. Só com a trava de configurarProdutosProducao aberta.
+   */
+  configurarProducao(modelo: ModeloNotaProdutos, empresaId: string, chaveTitular: string, ajuste: AjusteProdutosProducao): Promise<ResultadoProdutosProducao>;
+  /** Pedido de cancelamento (DELETE com { reason }). Assíncrono: pode voltar ainda "authorized". */
+  cancelar(modelo: ModeloNotaProdutos, chaveEmpresa: string, notaId: string, motivo: string): Promise<NotaProdutosEmissor>;
   emitir(modelo: ModeloNotaProdutos, chaveEmpresa: string, corpo: Record<string, unknown>): Promise<NotaProdutosEmissor>;
   consultar(modelo: ModeloNotaProdutos, chaveEmpresa: string, notaId: string): Promise<NotaProdutosEmissor>;
   buscarPorIntegracao(modelo: ModeloNotaProdutos, chaveEmpresa: string, integrationId: string): Promise<NotaProdutosEmissor | null>;
@@ -211,24 +233,57 @@ export const MOTIVO_GENERICO_PRODUTOS =
   "A Secretaria da Fazenda recusou a nota. Confira os dados fiscais dos itens com seu contador e tente de novo.";
 
 /** A primeira regra que casar vence. Ampliar com rejeições reais da homologação. */
-const REGRAS: { codigo?: string; palavras?: RegExp; mensagem: string }[] = [
+const REGRAS: { codigo?: string; palavras?: RegExp; mensagem: string; producao?: string }[] = [
   { codigo: "SPD003", mensagem: "O emissor recusou os dados antes de enviar. Confira os dados fiscais dos itens e do cliente." },
   { codigo: "SPD004", mensagem: "Esta nota já estava autorizada no emissor. Clique em Atualizar status." },
   { codigo: "SPD999", mensagem: "O emissor não conseguiu falar com a Secretaria da Fazenda. Clique em Atualizar status em alguns minutos." },
-  { palavras: /\bcsc\b|qr-?\s?code|tokenid/, mensagem: "O CSC da NFC-e foi recusado. Confira o ID e o código do ambiente de teste (homologação) na tela Fiscal." },
+  { palavras: /\bcsc\b|qr-?\s?code|tokenid/, mensagem: "O CSC da NFC-e foi recusado. Confira o ID e o código do ambiente de teste (homologação) na tela Fiscal.",
+    producao: "O CSC da NFC-e foi recusado. Confira o ID e o código do ambiente de PRODUÇÃO na tela Fiscal, iguais aos do portal da Sefaz." },
   { palavras: /certificad/, mensagem: "Houve um problema com o certificado digital. Confira o certificado na tela Fiscal." },
   { palavras: /\bcest\b/, mensagem: "O CEST de um item foi recusado ou está faltando. Preencha o CEST no cadastro da peça ou do produto com seu contador." },
   { palavras: /\bncm\b/, mensagem: "O NCM de um item foi recusado. Confira o código no cadastro com seu contador." },
   { palavras: /\bcfop\b/, mensagem: "O CFOP do perfil tributário foi recusado para esta venda. Confira o perfil do item com seu contador." },
+  { palavras: /substituicao tributaria|icms.?st\b/, mensagem: "Os valores do ICMS-ST foram recusados. Confira base, alíquota e valor do item com seu contador." },
   { palavras: /csosn|\bcst\b/, mensagem: "O código de imposto do perfil tributário (CSOSN, PIS ou COFINS) foi recusado. Confira o perfil do item com seu contador." },
   { palavras: /duplicidade|duplicad/, mensagem: "A numeração da nota já foi usada. Ajuste a sequência no painel do emissor e tente de novo." },
   { palavras: /(inscricao estadual|\bie\b).*emitente|emitente.*(inscricao estadual|\bie\b|credenciad|habilitad)/, mensagem: "A Inscrição Estadual da loja foi recusada ou não está habilitada para esta nota. Confira com seu contador." },
   { palavras: /destinatari/, mensagem: "Os dados do cliente foram recusados. Confira nome, documento, Inscrição Estadual e endereço no cadastro do cliente." },
+  { palavras: /emitente.*(habilitad|credenciad|autorizad)|nao (habilitad|credenciad)/, mensagem: "A loja não está habilitada na Secretaria da Fazenda para este tipo de nota. Peça ao seu contador para conferir o credenciamento." },
+  { palavras: /\b(gtin|ean)\b/, mensagem: "O código de barras de um item foi recusado. Confira o cadastro do item." },
+  { palavras: /data.*emissao|horario de emissao/, mensagem: "A data ou o horário da nota foi recusado. Tente emitir de novo; se continuar, fale com o suporte." },
+  { palavras: /(total|somatorio).*(difere|diferente|invalid)/, mensagem: "Os valores da nota não fecharam para a Secretaria da Fazenda. Confira os itens e o pagamento da OS." },
   { palavras: /pagamento/, mensagem: "A forma de pagamento da nota foi recusada. Confira o pagamento da OS." },
 ];
 
-export function traduzirMotivoProdutos(m: { codigo?: string | null; mensagem?: string | null }): string {
-  const t = texto(m.mensagem).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const semAcento = (v: unknown) => texto(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export function traduzirMotivoProdutos(m: { codigo?: string | null; mensagem?: string | null; producao?: boolean }): string {
+  const t = semAcento(m.mensagem);
   const codigo = texto(m.codigo).toUpperCase();
-  return REGRAS.find((r) => (r.codigo && r.codigo === codigo) || (r.palavras && t && r.palavras.test(t)))?.mensagem ?? MOTIVO_GENERICO_PRODUTOS;
+  const regra = REGRAS.find((r) => (r.codigo && r.codigo === codigo) || (r.palavras && t && r.palavras.test(t)));
+  return (m.producao && regra?.producao) || regra?.mensagem || MOTIVO_GENERICO_PRODUTOS;
+}
+
+export const MOTIVO_GENERICO_CANCELAMENTO =
+  "O cancelamento foi recusado. O cancelamento tem prazo e regras da Sefaz; se a dúvida continuar, fale com seu contador.";
+
+/** Recusa do CANCELAMENTO, pelo texto devolvido (a Spedy não documenta códigos para cada caso). */
+export function traduzirRecusaCancelamento(mensagem: string | null | undefined): string {
+  const t = semAcento(mensagem);
+  if (/prazo|intempestiv|extemporane/.test(t)) return "O prazo da Sefaz para cancelar esta nota já passou. Fale com seu contador.";
+  if (/contingenc/.test(t)) return "Esta nota ainda está em contingência e só pode ser cancelada depois da autorização definitiva. Consulte a situação mais tarde.";
+  if (/circulacao|mdf-?e|ct-?e|vinculad/.test(t)) return "A Sefaz não deixa cancelar esta nota porque ela já tem outro registro ligado a ela. Fale com seu contador.";
+  if (/justificativa|motivo/.test(t)) return "O motivo do cancelamento foi recusado. Escreva o motivo com mais detalhes e tente de novo.";
+  if (/certificad/.test(t)) return "Houve um problema com o certificado digital. Confira o certificado na tela Fiscal.";
+  return MOTIVO_GENERICO_CANCELAMENTO;
+}
+
+/**
+ * Texto da recusa de um cancelamento já pedido, quando o emissor mantém a nota autorizada
+ * e explica no processamento. null = sem recusa reconhecível (continua aguardando).
+ */
+export function recusaDeCancelamento(r: { codigoProcessamento: string | null; mensagemProcessamento: string | null }): string | null {
+  const t = semAcento(r.mensagemProcessamento);
+  if (texto(r.codigoProcessamento).toUpperCase() === "SPD002" || !/cancel/.test(t) || !/rejei|recusad|prazo|nao (permitid|autorizad)/.test(t)) return null;
+  return traduzirRecusaCancelamento(r.mensagemProcessamento);
 }
