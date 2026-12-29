@@ -75,6 +75,9 @@ verify_jwt = true
 [functions.fiscal-produtos-numeracao]
 verify_jwt = true
 
+[functions.fiscal-produtos-cancelar]
+verify_jwt = true
+
 [functions.fiscal-termos-aceitar]
 verify_jwt = true
 
