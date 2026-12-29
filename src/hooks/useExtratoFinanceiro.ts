@@ -6,6 +6,8 @@ import { useFuncionarioPermissoes } from "./useFuncionarioPermissoes";
 import { resolverEmpresaGravacaoSegura } from "@/lib/multiempresas/identidadeGravacao";
 import type { FiltrosPeriodo } from "@/components/financeiro/FiltroPeriodoAvancado";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
+import { camposDoMovimento, tipoDaNatureza, type MovimentoDono } from "@/lib/financeiro/movimentosDono";
+import i18n from "@/lib/i18n/instancia";
 import type { OrigemEventoExtrato } from "@/lib/financeiro/origensExtrato";
 
 export type { OrigemEventoExtrato };
@@ -53,6 +55,8 @@ export interface NovoLancamentoExtrato {
    * manual ou de balanço pode ter isso mudado depois, ao editar.
    */
   contaNoSaldo?: boolean;
+  /** Movimento do dono (retirada, aplicação, resgate, rendimento). Ausente = lançamento de sempre. */
+  movimento?: MovimentoDono;
 }
 
 /** Edição de um lançamento manual/balanço já gravado: valor, data e se conta no saldo. */
@@ -62,7 +66,20 @@ export interface EdicaoLancamentoExtrato {
   /** YYYY-MM-DD (dia em Brasília). */
   data: string;
   contaNoSaldo: boolean;
+  /** Movimento do dono: também grava observação e período. */
+  movimento?: MovimentoDono;
 }
+
+/** Movimento do dono → lançamento a gravar. */
+export const novoLancamentoDoMovimento = (m: MovimentoDono): NovoLancamentoExtrato => ({
+  tipo: tipoDaNatureza(m.natureza),
+  valor: m.valor,
+  motivo: m.motivo,
+  data: m.data,
+  categoria: "manual",
+  contaNoSaldo: m.contaNoSaldo,
+  movimento: m,
+});
 
 const PAGE_SIZE = 50;
 
@@ -185,10 +202,13 @@ export function useExtratoFinanceiro() {
       data: lancamento.data,
       categoria: lancamento.categoria,
       conta_no_saldo: lancamento.contaNoSaldo ?? true,
+      // Colunas novas só vão no movimento do dono: o lançamento manual e o
+      // balanço gravam igual a antes, com ou sem a migration.
+      ...(lancamento.movimento ? camposDoMovimento(lancamento.movimento) : {}),
     });
     if (error) {
       console.error("Erro ao gravar lançamento do extrato:", error);
-      toast.error("Erro ao gravar o lançamento");
+      toast.error(lancamento.movimento ? i18n.t("mensagens.erroGravar", { ns: "financeiro" }) : "Erro ao gravar o lançamento");
       return false;
     }
     return true;
@@ -203,12 +223,13 @@ export function useExtratoFinanceiro() {
         valor: edicao.valor,
         data: edicao.data,
         conta_no_saldo: edicao.contaNoSaldo,
+        ...(edicao.movimento ? { motivo: edicao.movimento.motivo || null, ...camposDoMovimento(edicao.movimento) } : {}),
       })
       .eq("id", edicao.id)
       .select("id");
     if (error) {
       console.error("Erro ao editar lançamento do extrato:", error);
-      toast.error("Erro ao editar o lançamento");
+      toast.error(edicao.movimento ? i18n.t("mensagens.erroGravar", { ns: "financeiro" }) : "Erro ao editar o lançamento");
       return false;
     }
     if (!data || data.length === 0) {

@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import type { EventoExtrato } from "@/hooks/useExtratoFinanceiro";
+import { naturezaDaOrigem } from "@/lib/financeiro/movimentosDono";
+import { useTranslation } from "react-i18next";
 
 interface DialogExcluirLancamentoExtratoProps {
   /** Lançamento manual/balanço a excluir; null = diálogo fechado. */
@@ -21,13 +23,20 @@ interface DialogExcluirLancamentoExtratoProps {
 
 /** Confirmação antes de excluir um lançamento manual ou de balanço. */
 export function DialogExcluirLancamentoExtrato({ evento, onOpenChange, onConfirmar }: DialogExcluirLancamentoExtratoProps) {
+  const { t } = useTranslation("financeiro");
+  const movimentoDono = !!evento && naturezaDaOrigem(evento.origem) !== null;
   return (
     <AlertDialog open={!!evento} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Excluir lançamento?</AlertDialogTitle>
           <AlertDialogDescription>
-            {evento && (
+            {evento && movimentoDono && (
+              <>
+                {evento.descricao} — <ValorMonetario valor={evento.valor} />. {t("extrato.excluirAviso")}
+              </>
+            )}
+            {evento && !movimentoDono && (
               <>
                 {evento.descricao} — {evento.tipo === "entrada" ? "entrada" : "saída"} de{" "}
                 <ValorMonetario valor={evento.valor} />.{" "}

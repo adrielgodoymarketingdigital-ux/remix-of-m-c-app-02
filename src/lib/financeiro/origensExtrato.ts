@@ -11,7 +11,12 @@ export type OrigemEventoExtrato =
   | "lancamento_manual"
   | "balanco_caixa"
   /** Seção 9: diferença da troca devolvida ao cliente; referencia_id = vendas_trocas.id. */
-  | "devolucao_troca";
+  | "devolucao_troca"
+  /** Movimentos do dono (natureza preenchida): regras em movimentosDono.ts. */
+  | "retirada_dono"
+  | "aplicacao"
+  | "resgate"
+  | "rendimento";
 
 export const LABEL_ORIGEM_EXTRATO: Record<OrigemEventoExtrato, string> = {
   venda_pdv: "Venda",
@@ -25,6 +30,11 @@ export const LABEL_ORIGEM_EXTRATO: Record<OrigemEventoExtrato, string> = {
   lancamento_manual: "Lançamento Manual",
   balanco_caixa: "Balanço do Caixa",
   devolucao_troca: "Devolução de troca",
+  // Rótulo neutro: quem pode ver o tipo recebe o texto de movimentosDono.ts.
+  retirada_dono: "Movimento financeiro",
+  aplicacao: "Movimento financeiro",
+  resgate: "Movimento financeiro",
+  rendimento: "Movimento financeiro",
 };
 
 /** Origens que abrem o popup de detalhes (a devolução abre o detalhe da venda da troca). */

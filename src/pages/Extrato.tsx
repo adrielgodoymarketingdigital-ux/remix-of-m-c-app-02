@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Wallet, TrendingUp, TrendingDown, Store, PlusCircle, Scale, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -10,6 +11,8 @@ import { DialogDetalheExtrato } from "@/components/financeiro/DialogDetalheExtra
 import { DialogLancamentoExtrato } from "@/components/financeiro/DialogLancamentoExtrato";
 import { DialogBalancoCaixa } from "@/components/financeiro/DialogBalancoCaixa";
 import { DialogEditarLancamentoExtrato } from "@/components/financeiro/DialogEditarLancamentoExtrato";
+import { DialogMovimentoDono } from "@/components/financeiro/extrato/DialogMovimentoDono";
+import { PainelAplicacoes } from "@/components/financeiro/extrato/PainelAplicacoes";
 import { DialogExcluirLancamentoExtrato } from "@/components/financeiro/DialogExcluirLancamentoExtrato";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -17,9 +20,13 @@ import {
   EdicaoLancamentoExtrato,
   EventoExtrato,
   NovoLancamentoExtrato,
+  novoLancamentoDoMovimento,
   ORIGENS_PDV,
   useExtratoFinanceiro,
 } from "@/hooks/useExtratoFinanceiro";
+import { useAplicacoes, type MovimentoGravado } from "@/hooks/useAplicacoes";
+import { usePodeVerMovimentosDono } from "@/hooks/usePodeVerMovimentosDono";
+import { apresentarEvento, naturezaDaOrigem, type MovimentoDono, type NaturezaMovimento } from "@/lib/financeiro/movimentosDono";
 import { nowBrasilia } from "@/lib/dataBrasilia";
 import { useOcultarValores } from "@/contexts/OcultarValoresContext";
 import { cn } from "@/lib/utils";
@@ -132,6 +139,44 @@ export default function Extrato() {
     excluirLancamento,
   } = useExtratoFinanceiro();
 
+  // Movimentos do dono (retirada, aplicação, resgate, rendimento): só dono e
+  // admin veem o painel e o tipo; os demais recebem um texto neutro na lista.
+  const { t } = useTranslation("financeiro");
+  const podeVerMovimentos = usePodeVerMovimentosDono();
+  const aplicacoes = useAplicacoes(podeVerMovimentos);
+  const [naturezaAberta, setNaturezaAberta] = useState<NaturezaMovimento | null>(null);
+  const [movimentoEditando, setMovimentoEditando] = useState<MovimentoGravado | null>(null);
+  const eventosDaLista = useMemo(
+    () => eventos.map((e) => apresentarEvento(e, podeVerMovimentos, t)),
+    [eventos, podeVerMovimentos, t],
+  );
+
+  const salvarMovimento = async (m: MovimentoDono) => {
+    const ok = movimentoEditando
+      ? await atualizarLancamento({ id: movimentoEditando.id, valor: m.valor, data: m.data, contaNoSaldo: m.contaNoSaldo, movimento: m })
+      : await criarLancamento(novoLancamentoDoMovimento(m));
+    if (!ok) return false;
+    toast.success(movimentoEditando ? t("mensagens.atualizado") : t("mensagens.salvo", { tipo: t(`tipos.${m.natureza}`) }));
+    carregarResumo(filtro);
+    carregarLista(filtro, 0, origensLista);
+    void aplicacoes.carregar();
+    return true;
+  };
+
+  const editarEvento = async (evento: EventoExtrato) => {
+    if (!naturezaDaOrigem(evento.origem)) {
+      setEventoEditando(evento);
+      return;
+    }
+    const movimento = await aplicacoes.buscarMovimento(evento.referencia_id);
+    if (!movimento) {
+      toast.error(t("mensagens.erroAbrir"));
+      return;
+    }
+    setMovimentoEditando(movimento);
+    setNaturezaAberta(movimento.natureza);
+  };
+
   // Lançamento manual e ajuste de balanço: grava e recarrega cards + lista.
   const salvarLancamento = async (lancamento: NovoLancamentoExtrato) => {
     const ok = await criarLancamento(lancamento);
@@ -160,6 +205,7 @@ export default function Extrato() {
     toast.success("Lançamento excluído");
     carregarResumo(filtro);
     carregarLista(filtro, 0, origensLista);
+    if (naturezaDaOrigem(evento.origem)) void aplicacoes.carregar();
   };
 
   useEffect(() => {
@@ -248,6 +294,20 @@ export default function Extrato() {
             />
           </div>
 
+          {podeVerMovimentos && (
+            <div className="order-4">
+              <PainelAplicacoes
+                status={aplicacoes.status}
+                resumo={aplicacoes.resumo}
+                onLancar={(natureza) => {
+                  setMovimentoEditando(null);
+                  setNaturezaAberta(natureza);
+                }}
+                onTentarDeNovo={() => void aplicacoes.carregar()}
+              />
+            </div>
+          )}
+
           <div className="order-4 flex items-center gap-2">
             <Switch id="extrato-somente-pdv" checked={somentePDV} onCheckedChange={setSomentePDV} />
             <Label htmlFor="extrato-somente-pdv" className="flex items-center gap-1.5 text-sm cursor-pointer">
@@ -259,12 +319,12 @@ export default function Extrato() {
           <div className="order-5 space-y-4">
             <h2 className="text-[21px] font-bold tracking-[-0.5px] text-[#101828] dark:text-foreground">Movimentações</h2>
             <ListaExtrato
-              eventos={eventos}
+              eventos={eventosDaLista}
               carregando={carregandoLista}
               temMais={temMais}
               onCarregarMais={() => carregarMais(filtro, origensLista)}
               onVerDetalhes={setEventoDetalhe}
-              onEditar={setEventoEditando}
+              onEditar={editarEvento}
               onExcluir={setEventoExcluindo}
             mensagemVazio={somentePDV ? "Nenhuma sangria ou suprimento do PDV neste período." : undefined}
             />
@@ -293,6 +353,17 @@ export default function Extrato() {
             onOpenChange={(open) => { if (!open) setEventoEditando(null); }}
             onSalvar={salvarEdicaoLancamento}
           />
+
+          {podeVerMovimentos && (
+            <DialogMovimentoDono
+              natureza={naturezaAberta}
+              movimento={movimentoEditando}
+              saldoAplicado={aplicacoes.resumo.saldoAplicado}
+              temRendimentoNoPeriodo={aplicacoes.temRendimentoNoPeriodo}
+              onOpenChange={(open) => { if (!open) setNaturezaAberta(null); }}
+              onSalvar={salvarMovimento}
+            />
+          )}
 
           <DialogExcluirLancamentoExtrato
             evento={eventoExcluindo}

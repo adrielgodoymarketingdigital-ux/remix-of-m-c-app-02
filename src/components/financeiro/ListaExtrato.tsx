@@ -9,10 +9,12 @@ import { ArrowUpCircle, ArrowDownCircle, Eye, Loader2, MoreVertical, Pencil, Tra
 import { ORIGENS_PDV, ORIGENS_EDITAVEIS, type EventoExtrato } from "@/hooks/useExtratoFinanceiro";
 import { temDetalheExtrato } from "@/hooks/useDetalheExtrato";
 import { LABEL_ORIGEM_EXTRATO as LABEL_ORIGEM } from "@/lib/financeiro/origensExtrato";
+import type { TextosEvento } from "@/lib/financeiro/movimentosDono";
 import { cn } from "@/lib/utils";
 
 interface ListaExtratoProps {
-  eventos: EventoExtrato[];
+  /** Movimento do dono já vem com os textos certos para quem está vendo (apresentarEvento). */
+  eventos: (EventoExtrato & TextosEvento)[];
   carregando: boolean;
   temMais: boolean;
   onCarregarMais: () => void;
@@ -45,7 +47,7 @@ export function ListaExtrato({ eventos, carregando, temMais, onCarregarMais, onV
     );
   }
 
-  const grupos: { data: string; itens: EventoExtrato[] }[] = [];
+  const grupos: { data: string; itens: (EventoExtrato & TextosEvento)[] }[] = [];
   for (const evento of eventos) {
     const ultimoGrupo = grupos[grupos.length - 1];
     if (ultimoGrupo && ultimoGrupo.data === evento.data) {
@@ -66,7 +68,7 @@ export function ListaExtrato({ eventos, carregando, temMais, onCarregarMais, onV
           {grupo.itens.map((evento) => {
             const entrada = evento.tipo === "entrada";
             const temDetalhe = temDetalheExtrato(evento);
-            const editavel = ORIGENS_EDITAVEIS.includes(evento.origem);
+            const editavel = ORIGENS_EDITAVEIS.includes(evento.origem) || evento.movimentoEditavel === true;
             return (
               <div
                 key={`${evento.origem}:${evento.referencia_id}`}
@@ -88,13 +90,13 @@ export function ListaExtrato({ eventos, carregando, temMais, onCarregarMais, onV
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 break-words text-sm font-bold leading-snug text-[#101828] dark:text-foreground">{evento.descricao}</p>
                   <div className="mt-[5px] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>{LABEL_ORIGEM[evento.origem] ?? evento.origem}</span>
+                    <span>{evento.rotuloOrigem ?? LABEL_ORIGEM[evento.origem] ?? evento.origem}</span>
                     {ORIGENS_PDV.includes(evento.origem) && (
                       <span className={cn(SELO, "bg-[#E5EEFF] text-[#246BFF] dark:bg-blue-500/15 dark:text-blue-400")}>PDV</span>
                     )}
                     {!evento.conta_no_saldo && (
                       <span className={cn(SELO, "bg-[#FFF0D6] text-[#A66A00] ring-1 ring-inset ring-[#F5C46B] dark:bg-amber-500/15 dark:text-amber-400 dark:ring-amber-500/40")}>
-                        Fora do caixa
+                        {evento.seloForaDoSaldo ?? "Fora do caixa"}
                       </span>
                     )}
                   </div>
