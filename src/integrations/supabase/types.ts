@@ -393,6 +393,7 @@ export type Database = {
           proprietario_id: string | null
           saldo_final: number | null
           saldo_inicial: number
+          saldo_inicial_detalhe: Json | null
           status: string
           total_a_receber: number | null
           total_cartao: number | null
@@ -413,6 +414,7 @@ export type Database = {
           proprietario_id?: string | null
           saldo_final?: number | null
           saldo_inicial?: number
+          saldo_inicial_detalhe?: Json | null
           status?: string
           total_a_receber?: number | null
           total_cartao?: number | null
@@ -433,6 +435,7 @@ export type Database = {
           proprietario_id?: string | null
           saldo_final?: number | null
           saldo_inicial?: number
+          saldo_inicial_detalhe?: Json | null
           status?: string
           total_a_receber?: number | null
           total_cartao?: number | null

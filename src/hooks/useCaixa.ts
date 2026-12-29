@@ -14,6 +14,7 @@ import { carregarDevolucoesDoCaixa } from "@/lib/caixa/carregarDevolucoesTroca";
 import { mapaStatusContaPorOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
 import { consultarComSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { limiteSuperiorDaSoma } from "@/lib/caixa/janelaFechamento";
+import { ehErroColunaDetalheAusente, type DetalheSaldoInicial } from "@/lib/caixa/aberturaCaixa";
 import { relogioServidor } from "@/lib/horaBrasilia/relogioServidor";
 import i18n from "@/lib/i18n/instancia";
 
@@ -80,7 +81,8 @@ export function useCaixa() {
     }
   };
 
-  const abrirCaixa = async (saldoInicial: number, observacoes?: string): Promise<Caixa | null> => {
+  /** saldoInicial é sempre o total; detalhe (Pix, notas, moedas) é só informação. */
+  const abrirCaixa = async (saldoInicial: number, observacoes?: string, detalhe?: DetalheSaldoInicial | null): Promise<Caixa | null> => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
 
@@ -102,19 +104,22 @@ export function useCaixa() {
       return caixa;
     }
 
-    const { data, error } = await supabase
-      .from("caixas")
-      .insert({
-        user_id: user.id,
-        saldo_inicial: saldoInicial,
-        observacoes: observacoes || null,
-        status: "aberto",
-        empresa_id: null,
-        proprietario_id: proprietarioId, // sempre o dono da loja
-      })
-      .select()
-      .single();
+    const linha = {
+      user_id: user.id,
+      saldo_inicial: saldoInicial,
+      observacoes: observacoes || null,
+      status: "aberto",
+      empresa_id: null,
+      proprietario_id: proprietarioId, // sempre o dono da loja
+    };
+    const inserir = (corpo: typeof linha & { saldo_inicial_detalhe?: DetalheSaldoInicial }) =>
+      supabase.from("caixas").insert(corpo).select().single();
 
+    let resposta = await inserir(detalhe ? { ...linha, saldo_inicial_detalhe: detalhe } : linha);
+    // Banco ainda sem a coluna: o insert foi recusado inteiro; abre só com o total.
+    if (detalhe && ehErroColunaDetalheAusente(resposta.error)) resposta = await inserir(linha);
+
+    const { data, error } = resposta;
     if (error) throw error;
 
     const caixa = data as Caixa;
