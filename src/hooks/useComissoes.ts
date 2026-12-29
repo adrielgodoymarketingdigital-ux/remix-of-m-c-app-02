@@ -10,6 +10,9 @@ import {
   comissaoOsDaParticipacao,
   participacoesDoFuncionario,
 } from "@/lib/comissao/comissaoOsDoSnapshot";
+import { type DetalheComissao, calcularComissaoSistemaA } from "@/lib/comissao/sistemaA";
+import { type ResumoAvulsos, calcularAvulsosDoFuncionario, resumirAvulsos } from "@/lib/comissao/comissaoAvulsos";
+import { buscarAvulsosDoPeriodo } from "@/lib/comissao/consultaAvulsos";
 
 export interface ComissaoFuncionario {
   funcionarioId: string;
@@ -29,117 +32,13 @@ export interface ComissaoFuncionario {
   /** true quando a parte de OS veio do snapshot do Sistema B (tem "Comissão por Tipo de Serviço") */
   comissaoOSViaSnapshot: boolean;
   detalhePorCargo: { cargo: string; comissao: number; base: number }[];
+  /** Vendas avulsas dele no mês (já somadas em totalVendas e quantidadeVendas). */
+  vendasAvulsas: ResumoAvulsos;
+  /** Serviços avulsos dele no mês (já somados em totalServicos; não contam como OS). */
+  servicosAvulsos: ResumoAvulsos;
 }
 
 const ESCOPOS_DE_OS = new Set(["servicos_os", "tudo"]);
-
-function calcularComissaoEscopo(
-  escopo: ComissaoEscopo | string,
-  tipo: ComissaoTipo | string,
-  valor: number,
-  vendasProdutos: number,
-  vendasDispositivos: number,
-  totalServicos: number,
-  qtdVendas: number,
-  qtdOS: number,
-): number {
-  let base = 0;
-  let quantidade = 0;
-
-  switch (escopo) {
-    case "vendas_produtos":
-      base = vendasProdutos;
-      quantidade = qtdVendas;
-      break;
-    case "vendas_dispositivos":
-      base = vendasDispositivos;
-      quantidade = qtdVendas;
-      break;
-    case "vendas_todos":
-      base = vendasProdutos + vendasDispositivos;
-      quantidade = qtdVendas;
-      break;
-    case "servicos_os":
-      base = totalServicos;
-      quantidade = qtdOS;
-      break;
-    case "tudo":
-    default:
-      base = vendasProdutos + vendasDispositivos + totalServicos;
-      quantidade = qtdVendas + qtdOS;
-      break;
-  }
-
-  if (tipo === "porcentagem") {
-    return base * (valor / 100);
-  }
-  return quantidade * valor;
-}
-
-interface DetalheComissao {
-  cargo: string;
-  comissao: number;
-  base: number;
-  escopo: ComissaoEscopo | string;
-}
-
-interface ResultadoSistemaA {
-  total: number;
-  /** parte da comissão que incide só sobre vendas (serviços/OS zerados) */
-  parteVendas: number;
-  /** parte da comissão que incide só sobre serviços/OS (vendas zeradas) */
-  parteOS: number;
-  detalhes: DetalheComissao[];
-}
-
-/**
- * Sistema A (escopo/cargo). Devolve `total` e as duas metades `parteVendas` /
- * `parteOS` — obtidas zerando o outro lado. A separação é algebricamente
- * idêntica ao total: `(vP+vD+tS)×% = vP×% + vD×% + tS×%` e
- * `(qV+qOS)×fixo = qV×fixo + qOS×fixo`. A Fase 2 substitui a `parteOS` pelo
- * snapshot do Sistema B para quem tem "Comissão por Tipo de Serviço".
- */
-function calcularComissaoSistemaA(
-  f: Funcionario,
-  vendasProdutos: number,
-  vendasDispositivos: number,
-  totalServicos: number,
-  qtdVendas: number,
-  qtdOS: number,
-): ResultadoSistemaA {
-  const detalhes: DetalheComissao[] = [];
-
-  const um = (
-    escopo: ComissaoEscopo | string,
-    tipo: ComissaoTipo | string,
-    valor: number,
-    vp: number, vd: number, ts: number, qv: number, qos: number,
-  ) => calcularComissaoEscopo(escopo, tipo, valor, vp, vd, ts, qv, qos);
-
-  // comissões por cargo (formato atual)
-  if (f.comissoes_por_cargo && Object.keys(f.comissoes_por_cargo).length > 0) {
-    let total = 0, parteVendas = 0, parteOS = 0;
-    Object.entries(f.comissoes_por_cargo).forEach(([cargo, config]) => {
-      if (!config.tipo || !config.valor) return;
-      total += um(config.escopo, config.tipo, config.valor, vendasProdutos, vendasDispositivos, totalServicos, qtdVendas, qtdOS);
-      parteVendas += um(config.escopo, config.tipo, config.valor, vendasProdutos, vendasDispositivos, 0, qtdVendas, 0);
-      parteOS += um(config.escopo, config.tipo, config.valor, 0, 0, totalServicos, 0, qtdOS);
-      detalhes.push({ cargo, comissao: um(config.escopo, config.tipo, config.valor, vendasProdutos, vendasDispositivos, totalServicos, qtdVendas, qtdOS), base: config.valor, escopo: config.escopo });
-    });
-    return { total, parteVendas, parteOS, detalhes };
-  }
-
-  // legado: comissão única
-  if (!f.comissao_tipo || !f.comissao_valor) {
-    return { total: 0, parteVendas: 0, parteOS: 0, detalhes: [] };
-  }
-  const escopo = f.comissao_escopo || "tudo";
-  const total = um(escopo, f.comissao_tipo, f.comissao_valor, vendasProdutos, vendasDispositivos, totalServicos, qtdVendas, qtdOS);
-  const parteVendas = um(escopo, f.comissao_tipo, f.comissao_valor, vendasProdutos, vendasDispositivos, 0, qtdVendas, 0);
-  const parteOS = um(escopo, f.comissao_tipo, f.comissao_valor, 0, 0, totalServicos, 0, qtdOS);
-  detalhes.push({ cargo: f.cargo?.split(",")[0]?.trim() || "Geral", comissao: total, base: f.comissao_valor, escopo });
-  return { total, parteVendas, parteOS, detalhes };
-}
 
 // --- shape mínimo das linhas que buscamos ---
 interface OSRow {
@@ -302,9 +201,11 @@ export function useComissoes(funcionarios: Funcionario[], mes?: Date) {
 
       const { data: cfgTipo } = await supabase
         .from("comissoes_tipo_servico")
-        .select("funcionario_id")
+        .select("funcionario_id, tipo_servico_id, comissao_tipo, comissao_valor")
         .in("funcionario_id", funcionarioIds);
       const funcIdsComConfig = new Set((cfgTipo || []).map((c: { funcionario_id: string }) => c.funcionario_id));
+
+      const avulsos = await buscarAvulsosDoPeriodo(user.id, funcionarioIds, inicio, fim);
 
       const tecnicosPorFuncOS = indexarOsTecnicos((osTecnicos || []) as OSTecnicoRow[]);
       const linhasPorOS = indexarOsTecnicosPorOS((osTecnicos || []) as OSTecnicoRow[]);
@@ -345,7 +246,12 @@ export function useComissoes(funcionarios: Funcionario[], mes?: Date) {
         const participacoes = temConfig ? participacoesDoFuncionario(f.id, osDoMes, tecnicosPorFuncOS) : [];
         const quantidadeOS = temConfig ? participacoes.length : osPrincipal.length;
         const comissaoOS = comissaoOSNoPeriodo(temConfig, sa.parteOS, participacoes);
-        const comissaoCalculada = sa.parteVendas + comissaoOS;
+        // Avulsos com funcionário: mesma regra dele (venda / serviço), somados à
+        // parte. Sem avulso tudo abaixo soma zero e o resultado é o de sempre.
+        const itensAvulsos = calcularAvulsosDoFuncionario(f, avulsos, cfgTipo || []);
+        const vendasAvulsas = resumirAvulsos(itensAvulsos, "venda");
+        const servicosAvulsos = resumirAvulsos(itensAvulsos, "servico");
+        const comissaoCalculada = sa.parteVendas + comissaoOS + vendasAvulsas.comissao + servicosAvulsos.comissao;
 
         return {
           funcionarioId: f.id,
@@ -357,13 +263,15 @@ export function useComissoes(funcionarios: Funcionario[], mes?: Date) {
           comissoesPorCargo: f.comissoes_por_cargo,
           totalVendasProdutos,
           totalVendasDispositivos,
-          totalVendas: totalVendasProdutos + totalVendasDispositivos,
-          totalServicos,
-          quantidadeVendas,
+          totalVendas: totalVendasProdutos + totalVendasDispositivos + vendasAvulsas.valor,
+          totalServicos: totalServicos + servicosAvulsos.valor,
+          quantidadeVendas: quantidadeVendas + vendasAvulsas.quantidade,
           quantidadeOS,
           comissaoCalculada,
           comissaoOSViaSnapshot: temConfig,
           detalhePorCargo: ajustarDetalhePorCargo(sa.detalhes, temConfig, comissaoOS),
+          vendasAvulsas,
+          servicosAvulsos,
         } as ComissaoFuncionario;
       });
 
@@ -451,9 +359,11 @@ export function useComissoesSerieMensal(funcionarios: Funcionario[], mesRef: Dat
 
       const { data: cfgTipo } = await supabase
         .from("comissoes_tipo_servico")
-        .select("funcionario_id")
+        .select("funcionario_id, tipo_servico_id, comissao_tipo, comissao_valor")
         .in("funcionario_id", funcionarioIds);
       const funcIdsComConfig = new Set((cfgTipo || []).map((c: { funcionario_id: string }) => c.funcionario_id));
+
+      const avulsos = await buscarAvulsosDoPeriodo(user.id, funcionarioIds, inicioSerie, fimSerie);
 
       const tecnicosPorFuncOS = indexarOsTecnicos((osTecnicos || []) as OSTecnicoRow[]);
       const linhasPorOS = indexarOsTecnicosPorOS((osTecnicos || []) as OSTecnicoRow[]);
@@ -509,8 +419,16 @@ export function useComissoesSerieMensal(funcionarios: Funcionario[], mesRef: Dat
           const participacoes = temConfig ? participacoesDoFuncionario(f.id, osDoMes, tecnicosPorFuncOS) : [];
           const comissaoOS = comissaoOSNoPeriodo(temConfig, sa.parteOS, participacoes);
 
-          totalVendidoMes += totalVendasProdutos + totalVendasDispositivos + totalServicos;
-          totalComissoesMes += sa.parteVendas + comissaoOS;
+          const itensAvulsos = calcularAvulsosDoFuncionario(f, avulsos, cfgTipo || [], (criadoEm) => {
+            const d = new Date(criadoEm);
+            return d >= inicioMes && d <= fimMes;
+          });
+          const vendasAvulsas = resumirAvulsos(itensAvulsos, "venda");
+          const servicosAvulsos = resumirAvulsos(itensAvulsos, "servico");
+
+          totalVendidoMes += totalVendasProdutos + totalVendasDispositivos + totalServicos
+            + vendasAvulsas.valor + servicosAvulsos.valor;
+          totalComissoesMes += sa.parteVendas + comissaoOS + vendasAvulsas.comissao + servicosAvulsos.comissao;
         });
 
         pontos.push({

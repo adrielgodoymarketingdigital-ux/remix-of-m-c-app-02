@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { type LinhaTecnicoComissao, participacaoNaOS } from "@/lib/comissao/comissaoOsDoSnapshot";
+import { type AvulsoComComissao, calcularAvulsosDoFuncionario } from "@/lib/comissao/comissaoAvulsos";
+import { buscarAvulsosDoPeriodo } from "@/lib/comissao/consultaAvulsos";
+import type { ConfigComissaoGeral } from "@/lib/comissao/sistemaA";
 
 /** Colunas da OS lidas no Perfil (principal e por serviço usam as mesmas). */
 const COLUNAS_OS = `
@@ -50,21 +53,23 @@ export interface DesempenhoFuncionario {
   comissoesTipoServico: Record<string, { tipo: string; valor: number }>;
   /** "faturamento" (padrão) | "lucro" — base da Comissão por Tipo de Serviço */
   comissaoCalculo: "faturamento" | "lucro";
+  /** Vendas e serviços avulsos dele no período, já com a comissão. */
+  avulsos: AvulsoComComissao[];
 }
 
 export function useDesempenhoFuncionario(funcionarioId: string | null, dataInicio?: string | null, dataFim?: string | null) {
   return useQuery({
     queryKey: ["desempenho-funcionario", funcionarioId, dataInicio, dataFim],
     queryFn: async (): Promise<DesempenhoFuncionario> => {
-      if (!funcionarioId) return { ordens: [], tiposServico: {}, comissoesTipoServico: {}, comissaoCalculo: "faturamento" };
+      if (!funcionarioId) return { ordens: [], tiposServico: {}, comissoesTipoServico: {}, comissaoCalculo: "faturamento", avulsos: [] };
 
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return { ordens: [], tiposServico: {}, comissoesTipoServico: {}, comissaoCalculo: "faturamento" };
+      if (!user) return { ordens: [], tiposServico: {}, comissoesTipoServico: {}, comissaoCalculo: "faturamento", avulsos: [] };
 
       // Fetch employee's commission date base + calculation base config
       const { data: funcData } = await supabase
         .from("loja_funcionarios")
-        .select("base_comissao, comissao_calculo")
+        .select("base_comissao, comissao_calculo, cargo, comissao_tipo, comissao_valor, comissao_escopo, comissoes_por_cargo")
         .eq("id", funcionarioId)
         .maybeSingle();
 
@@ -151,11 +156,21 @@ export function useDesempenhoFuncionario(funcionarioId: string | null, dataInici
         ? [...ordensComTecnicos, ...extras].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
         : ordensComTecnicos;
 
+      const brutos = await buscarAvulsosDoPeriodo(null, [funcionarioId], dataInicio, dataFim);
+      const avulsos = funcData
+        ? calcularAvulsosDoFuncionario(
+            { ...(funcData as unknown as ConfigComissaoGeral), id: funcionarioId, comissao_calculo: comissaoCalculo },
+            brutos,
+            (comissoes || []).map((c) => ({ ...c, funcionario_id: funcionarioId })),
+          )
+        : [];
+
       return {
         ordens: ordensTodas,
         tiposServico,
         comissoesTipoServico,
         comissaoCalculo,
+        avulsos,
       };
     },
     enabled: !!funcionarioId,

@@ -110,8 +110,11 @@ async function rodarConsulta(chamar: () => unknown): Promise<unknown> {
   chamar();
   return await g.__ultimaConsulta!();
 }
+/** Campos criados com a comissão dos avulsos (zerados aqui; testes em testes-comissao-avulsos). */
 // deno-lint-ignore no-explicit-any
-const comissoesDe = (m: Modulos) => rodarConsulta(() => m.comissoes.useComissoes(FUNCIONARIOS, MES)) as Promise<any>;
+const semCamposDeAvulso = (r: any) => ({ ...r, atual: r.atual.map(({ vendasAvulsas: _v, servicosAvulsos: _s, ...c }: any) => c) });
+// deno-lint-ignore no-explicit-any
+const comissoesDe = (m: Modulos) => rodarConsulta(() => m.comissoes.useComissoes(FUNCIONARIOS, MES)).then(semCamposDeAvulso) as Promise<any>;
 // deno-lint-ignore no-explicit-any
 const serieDe = (m: Modulos) => rodarConsulta(() => m.comissoes.useComissoesSerieMensal(FUNCIONARIOS, MES, 2)) as Promise<any>;
 // deno-lint-ignore no-explicit-any
@@ -291,7 +294,7 @@ function bancoSistemaA(ordens: Linha[], linhas: Linha[]) {
 }
 const EQUIPE_A = [ANA_A_PCT, ANA_A_FIXO, BRUNO_T];
 // deno-lint-ignore no-explicit-any
-const comissoesEquipeA = (m: Modulos) => rodarConsulta(() => m.comissoes.useComissoes(EQUIPE_A, MES)) as Promise<any>;
+const comissoesEquipeA = (m: Modulos) => rodarConsulta(() => m.comissoes.useComissoes(EQUIPE_A, MES)).then(semCamposDeAvulso) as Promise<any>;
 // deno-lint-ignore no-explicit-any
 const serieEquipeA = (m: Modulos) => rodarConsulta(() => m.comissoes.useComissoesSerieMensal(EQUIPE_A, MES, 2)) as Promise<any>;
 // os() com servicos_realizados (no banco real vem de avarias->servicos_realizados)
