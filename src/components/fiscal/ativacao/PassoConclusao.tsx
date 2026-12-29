@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AtivacaoFiscal } from "@/hooks/useAtivacaoFiscal";
 import { checklistNfse } from "@/lib/fiscal/nfse";
+import { linkConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
 
 interface Props {
   ativacao: AtivacaoFiscal;
@@ -95,7 +96,7 @@ export function PassoConclusao({ ativacao: a, onCadastrarCsc, onProducao }: Prop
       )}
 
       <Button asChild className="h-12 w-full text-base">
-        <Link to="/configuracoes/fiscal">{t("ativacaoFiscal.conclusao.abrirFiscal")}</Link>
+        <Link to={linkConfiguracoes("fiscal", "empresa")}>{t("ativacaoFiscal.conclusao.abrirFiscal")}</Link>
       </Button>
     </div>
   );

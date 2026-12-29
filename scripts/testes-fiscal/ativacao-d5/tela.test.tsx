@@ -205,7 +205,7 @@ const situacao = (producao: boolean, etapa = "nenhuma", extra: object = {}) => (
 test("conclusão em teste: lista o que falta da NFS-e com link e avisa que teste não conta", () => {
   const h = html(<PassoConclusao ativacao={situacao(false)} onCadastrarCsc={() => {}} />);
   for (const item of ["codigos", "aliquota", "atividade", "revisado"] as const) assert.ok(h.includes(configuracoesPtBR.nfse.checklist[item]));
-  assert.match(h, /href="\/configuracoes\/fiscal"/);
+  assert.match(h, /href="\/configuracoes\?aba=fiscal&amp;secao=empresa"/);
   assert.match(h, /0 de 50/);
   assert.match(h, /Notas de teste não contam/);
   assert.match(h, /Cadastrar CSC/);
@@ -344,7 +344,7 @@ test("cartão da tela Fiscal: rótulo conforme a situação e link para o assist
   const cfg = { spedy_company_id: null, certificado_status: null, certificado_validade: null };
   const comeco = html(<CartaoAtivacaoFiscal config={null} />);
   assert.match(comeco, /Começar/);
-  assert.match(comeco, /href="\/configuracoes\/fiscal\/ativacao"/);
+  assert.match(comeco, /href="\/configuracoes\?aba=fiscal&amp;secao=ativacao"/);
   assert.match(html(<CartaoAtivacaoFiscal config={cfg} />), /Continuar ativação/);
   assert.match(html(<CartaoAtivacaoFiscal config={{ ...cfg, ambiente: "producao" }} />), /Ver situação/);
 });

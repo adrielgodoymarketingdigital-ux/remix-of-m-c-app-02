@@ -61,8 +61,6 @@ export function MenuUsuario() {
       temAssinatura: !!assinatura,
       isUltra: false,
       isAdmin: false,
-      fiscalVisivel: false,
-      importacaoXmlVisivel: false,
       temAcessoPlano: (modulo) => temAcessoPlano(modulo as Parameters<typeof temAcessoPlano>[0]),
       temAcessoFuncionario: (modulo) => temAcessoFuncionario(modulo as keyof PermissoesModulos),
     });

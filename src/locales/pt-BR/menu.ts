@@ -24,8 +24,6 @@ const menu = {
     equipe: "Equipe",
     marketing: "Avaliações do Google",
     configuracoes: "Configurações",
-    configuracoes_fiscal: "Fiscal",
-    "configuracoes_fiscal_xml-compra": "Importar XML de compra",
     suporte: "Suporte",
     plano: "Plano",
     tutoriais: "Tutoriais",

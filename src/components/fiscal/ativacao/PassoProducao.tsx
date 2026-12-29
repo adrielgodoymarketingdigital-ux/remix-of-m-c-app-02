@@ -18,6 +18,7 @@ import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { mensagemParaDono } from "@/lib/fiscal/ativacao";
 import { checklistNfse } from "@/lib/fiscal/nfse";
 import { numeracaoInicial, type RespostasNumeracao } from "@/lib/fiscal/producaoLoja";
+import { linkConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
 
 interface Props {
   ativacao: AtivacaoFiscal;
@@ -112,7 +113,7 @@ export function PassoProducao({ ativacao: a, onVoltar }: Props) {
             <ul className="space-y-3">
               {faltaNfse.map(({ item }) => <ItemSituacao key={item} ok={false}>{t(`nfse.checklist.${item}`)}</ItemSituacao>)}
             </ul>
-            <Link to="/configuracoes/fiscal" className="flex min-h-[44px] items-center font-medium text-primary underline">
+            <Link to={linkConfiguracoes("fiscal", "empresa")} className="flex min-h-[44px] items-center font-medium text-primary underline">
               {t("ativacaoFiscal.conclusao.abrirFiscal")}
             </Link>
           </CardContent>

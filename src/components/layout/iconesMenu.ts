@@ -13,7 +13,6 @@ import {
   ClipboardList,
   CreditCard,
   DollarSign,
-  FileCode,
   FileSpreadsheet,
   FileText,
   Gift,
@@ -70,8 +69,6 @@ export const ICONES_MENU: Record<string, LucideIcon> = {
   // Avaliações do Google (o Megaphone fica no cabeçalho da seção Marketing, AppSidebar).
   "/marketing": Star,
   "/configuracoes": Settings,
-  "/configuracoes/fiscal": Landmark,
-  "/configuracoes/fiscal/xml-compra": FileCode,
   "/suporte": HelpCircle,
   "/plano": CreditCard,
   "/tutoriais": Video,

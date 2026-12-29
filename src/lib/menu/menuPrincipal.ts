@@ -60,11 +60,8 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
   // e types/funcionario), o ícone em iconesMenu.ts e o texto itens.marketing_<id>
   // nos locales pt-BR/es.
   { title: "Avaliações do Google", url: "/marketing", modulo: "marketing", novoAte: "2027-01-15" },
+  // Fiscal e Importar XML de compra ficam dentro de Configurações (aba Fiscal).
   { title: "Configurações", url: "/configuracoes", modulo: "configuracoes" },
-  // Só com ctx.fiscalVisivel (useFiscalVisivel: hoje, admin). Solto, logo abaixo de Configurações.
-  { title: "Fiscal", url: "/configuracoes/fiscal", modulo: "configuracoes" },
-  // Só com ctx.importacaoXmlVisivel (useImportacaoXmlCompraVisivel: hoje, admin). Solto, logo abaixo de Fiscal.
-  { title: "Importar XML de compra", url: "/configuracoes/fiscal/xml-compra", modulo: "configuracoes" },
   { title: "Suporte", url: "/suporte", modulo: "suporte" },
   { title: "Plano", url: "/plano", modulo: "plano" },
   { title: "Tutoriais", url: "/tutoriais", modulo: "tutoriais" },
@@ -78,7 +75,7 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
 
 /**
  * Seções do menu (só organização visual; a ordem dentro de cada uma é `urls`).
- * Itens fora de qualquer seção (Configurações, Fiscal, Importar XML de compra) ficam soltos.
+ * Itens fora de qualquer seção (Configurações) ficam soltos.
  */
 export const GRUPOS_MENU: { key: string; urls: string[] }[] = [
   { key: "atendimento", urls: ["/dashboard", "/pdv", "/os", "/orcamentos", "/pedidos", "/precificador"] },
@@ -113,10 +110,6 @@ export interface ContextoMenu {
   temAssinatura: boolean;
   isUltra: boolean;
   isAdmin: boolean;
-  /** Módulo fiscal liberado para quem está logado (useFiscalVisivel). */
-  fiscalVisivel: boolean;
-  /** Importação de XML de compra liberada para quem está logado (useImportacaoXmlCompraVisivel). */
-  importacaoXmlVisivel: boolean;
   /** Plano do dono libera o módulo (useAssinatura().temAcessoModulo). */
   temAcessoPlano: (modulo: string) => boolean;
   /** Dono liberou o módulo para o funcionário (useFuncionarioPermissoes().temAcessoModulo). */
@@ -132,8 +125,6 @@ const MODULOS_SO_POR_FUNCIONARIO = ["novidades", "origem_dispositivos", "relator
 const MODULOS_SEMPRE_VISIVEIS = ["pedidos", "fornecedores"];
 // Funcionário nunca vê.
 const URLS_SO_DONO = ["/plano", "/indique-e-ganhe", "/equipe", "/multi-empresas"];
-export const URL_FISCAL = "/configuracoes/fiscal";
-export const URL_XML_COMPRA = "/configuracoes/fiscal/xml-compra";
 
 /**
  * Itens que o usuário vê (a mesma regra em desktop, celular e PWA instalado —
@@ -143,17 +134,13 @@ export const URL_XML_COMPRA = "/configuracoes/fiscal/xml-compra";
  *   ainda carregando, todos (evita itens piscando).
  * - Funcionário: pelo que o dono liberou, item e submenu; item com todos os
  *   submenus bloqueados some.
- * - Fiscal: só com ctx.fiscalVisivel, antes de qualquer outra regra.
- * - Importar XML de compra: só com ctx.importacaoXmlVisivel, idem.
  */
 export function filtrarMenuVisivel<T extends ItemMenu>(todos: T[], ctx: ContextoMenu): T[] {
   if (ctx.carregandoPermissoes) return [];
-  const itens = todos.filter((item) =>
-    (ctx.fiscalVisivel || item.url !== URL_FISCAL) && (ctx.importacaoXmlVisivel || item.url !== URL_XML_COMPRA));
 
   if (!ctx.isFuncionario) {
-    if (ctx.carregandoAssinatura && !ctx.temAssinatura) return itens;
-    return itens.filter((item) => {
+    if (ctx.carregandoAssinatura && !ctx.temAssinatura) return todos;
+    return todos.filter((item) => {
       if (item.url === "/multi-empresas" && !ctx.isUltra && !ctx.isAdmin) return false;
       if (URLS_SEM_RESTRICAO.includes(item.url)) return true;
       if (MODULOS_SO_POR_FUNCIONARIO.includes(item.modulo)) return true;
@@ -162,7 +149,7 @@ export function filtrarMenuVisivel<T extends ItemMenu>(todos: T[], ctx: Contexto
     });
   }
 
-  return itens
+  return todos
     .filter((item) => !URLS_SO_DONO.includes(item.url) && ctx.temAcessoFuncionario(item.modulo))
     .map((item): T =>
       item.items && item.items.length > 0

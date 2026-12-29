@@ -44,7 +44,6 @@ import { useEtiquetaNovoMenu } from "@/hooks/useEtiquetaNovoMenu";
 import { EtiquetaNovo, PontoNovo } from "@/components/layout/EtiquetaNovo";
 import { useMenuAdminOculto } from "@/hooks/useMenuAdminOculto";
 import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
-import { useImportacaoXmlCompraVisivel } from "@/hooks/useImportacaoXmlCompraVisivel";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import type { PermissoesModulos } from "@/types/funcionario";
 import { SeletorFilial } from "@/components/layout/SeletorFilial";
@@ -76,9 +75,7 @@ const ROTULOS_GRUPOS: Record<string, { icon: LucideIcon }> = {
 };
 const GRUPOS_MENU_SIDEBAR = GRUPOS_MENU.map((g) => ({ ...g, ...ROTULOS_GRUPOS[g.key] }));
 // Sem label visível — Configurações é renderizada solta, sem cabeçalho de seção.
-// Fiscal (só com useFiscalVisivel) e Importar XML de compra (só com
-// useImportacaoXmlCompraVisivel) ficam logo abaixo, também soltos.
-const GRUPO_CONFIGURACOES = { key: "configuracoes", urls: ["/configuracoes", "/configuracoes/fiscal", "/configuracoes/fiscal/xml-compra"] };
+const GRUPO_CONFIGURACOES = { key: "configuracoes", urls: ["/configuracoes"] };
 
 const adminMenuItems = ADMIN_MENU_COM_ICONE;
 
@@ -111,8 +108,8 @@ export function AppSidebar() {
   const { temAcessoModulo: temAcessoModuloFuncionario, isFuncionario, carregando: carregandoPermissoes } = useFuncionarioPermissoes();
   const { assinatura, carregando: carregandoAssinatura, temAcessoModulo: temAcessoModuloPlano } = useAssinatura();
   const isUltra = ['profissional_ultra_mensal', 'profissional_ultra_anual'].includes(assinatura?.plano_tipo ?? '');
-  const fiscalVisivel = useFiscalVisivel();
-  const importacaoXmlVisivel = useImportacaoXmlCompraVisivel();
+  // Sem item próprio no menu, mas a consulta fica: useI18nVisivel lê o cache que ela preenche.
+  useFiscalVisivel();
   const { mostrarNovo } = useEtiquetaNovoMenu();
 
   useEffect(() => {
@@ -138,11 +135,9 @@ export function AppSidebar() {
     temAssinatura: !!assinatura,
     isUltra,
     isAdmin,
-    fiscalVisivel,
-    importacaoXmlVisivel,
     temAcessoPlano: (modulo) => temAcessoModuloPlano(modulo as Parameters<typeof temAcessoModuloPlano>[0]),
     temAcessoFuncionario: (modulo) => temAcessoModuloFuncionario(modulo as keyof PermissoesModulos),
-  }), [isFuncionario, temAcessoModuloFuncionario, temAcessoModuloPlano, carregandoPermissoes, carregandoAssinatura, assinatura, isUltra, isAdmin, fiscalVisivel, importacaoXmlVisivel]);
+  }), [isFuncionario, temAcessoModuloFuncionario, temAcessoModuloPlano, carregandoPermissoes, carregandoAssinatura, assinatura, isUltra, isAdmin]);
 
   const sair = useLogout();
 

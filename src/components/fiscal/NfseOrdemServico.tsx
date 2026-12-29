@@ -47,6 +47,7 @@ import {
   valorForaDaNfse,
 } from "@/lib/fiscal/notaProdutosOS";
 import { formatCurrency } from "@/lib/formatters";
+import { linkConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
 /**
  * NFS-e da OS: só para admin e só com o fiscal conectado. Homologação: emitir
  * pede confirmação (ambiente de TESTE), como antes. Produção (controlada):
@@ -351,7 +352,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       validade={donoEmProducao ? certificadoDaLoja : config?.certificado_validade}
       peloSuporte={ambiente === "producao" && !donoEmProducao}
     >
-      <Link to="/configuracoes/fiscal" className="inline-flex min-h-[44px] items-center font-medium underline">
+      <Link to={linkConfiguracoes("fiscal", "empresa")} className="inline-flex min-h-[44px] items-center font-medium underline">
         {t("validadeCertificado.abrirFiscal")}
       </Link>
     </AvisoValidadeCertificado>

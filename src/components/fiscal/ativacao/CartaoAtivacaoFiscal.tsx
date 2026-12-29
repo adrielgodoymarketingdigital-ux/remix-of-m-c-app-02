@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { type CamposConexao, estadoConexao } from "@/lib/fiscal/conexaoEmissor";
 import { ambienteConfigFiscal } from "@/lib/fiscal/nfse";
+import { linkConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
 
-export const ROTA_ATIVACAO_FISCAL = "/configuracoes/fiscal/ativacao";
+export const ROTA_ATIVACAO_FISCAL = linkConfiguracoes("fiscal", "ativacao");
 
 /** Entrada do assistente de ativação na tela Fiscal (só quem vê a tela o vê). */
 export function CartaoAtivacaoFiscal({ config }: { config: (CamposConexao & { ambiente?: string | null }) | null }) {

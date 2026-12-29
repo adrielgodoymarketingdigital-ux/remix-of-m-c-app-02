@@ -24,6 +24,7 @@ import { TrialEndWarning } from "./components/trial/TrialEndWarning";
 import { ComVerificacaoPlano } from "./components/auth/ComVerificacaoPlano";
 import { ComVerificacaoFuncionario } from "./components/auth/ComVerificacaoFuncionario";
 import { ProtectedAppRoute } from "./components/auth/ProtectedAppRoute";
+import { RedirecionarRotaAntiga } from "@/components/configuracoes/RedirecionarRotaAntiga";
 import { InstallPrompt } from "./components/pwa/InstallPrompt";
 import { PWAUpdateBanner } from "./components/pwa/PWAUpdateBanner";
 import AuthCallback from "@/components/AuthCallback";
@@ -61,9 +62,6 @@ const Extrato = lazy(() => import("./pages/Extrato"));
 const Relatorios = lazy(() => import("./pages/Relatorios"));
 const Vendas = lazy(() => import("./pages/Vendas"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
-const ConfiguracaoFiscal = lazy(() => import("./pages/ConfiguracaoFiscal"));
-const AtivacaoFiscal = lazy(() => import("./pages/AtivacaoFiscal"));
-const ImportarXmlCompra = lazy(() => import("./pages/ImportarXmlCompra"));
 const Suporte = lazy(() => import("./pages/Suporte"));
 const Ajuda = lazy(() => import("./pages/Ajuda"));
 const AjudaDetalhe = lazy(() => import("./pages/AjudaDetalhe"));
@@ -432,22 +430,20 @@ function AppRoutes() {
               </ComVerificacaoFuncionario>
             </ProtectedAppRoute>
           } />
-          {/* Fiscal: só quem passa em useFiscalVisivel (hoje admin); a página redireciona os demais */}
+          {/* Rotas do Fiscal de antes das abas de Configurações: só redirecionam */}
           <Route path="/configuracoes/fiscal" element={
             <ProtectedAppRoute>
-              <ConfiguracaoFiscal />
+              <RedirecionarRotaAntiga rota="/configuracoes/fiscal" />
             </ProtectedAppRoute>
           } />
-          {/* Assistente de ativação: mesma regra da tela Fiscal; a página redireciona os demais */}
           <Route path="/configuracoes/fiscal/ativacao" element={
             <ProtectedAppRoute>
-              <AtivacaoFiscal />
+              <RedirecionarRotaAntiga rota="/configuracoes/fiscal/ativacao" />
             </ProtectedAppRoute>
           } />
-          {/* Importar XML de compra: só quem passa em useImportacaoXmlCompraVisivel (hoje admin); a página redireciona os demais */}
           <Route path="/configuracoes/fiscal/xml-compra" element={
             <ProtectedAppRoute>
-              <ImportarXmlCompra />
+              <RedirecionarRotaAntiga rota="/configuracoes/fiscal/xml-compra" />
             </ProtectedAppRoute>
           } />
           <Route path="/orcamentos" element={

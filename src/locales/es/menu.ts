@@ -25,8 +25,6 @@ const menu: Traducao<typeof menuPtBR> = {
     equipe: "Personal",
     marketing: "Reseñas en Google",
     configuracoes: "Configuración",
-    configuracoes_fiscal: "Fiscal",
-    "configuracoes_fiscal_xml-compra": "Importar XML de compra",
     suporte: "Soporte",
     plano: "Plan",
     tutoriais: "Tutoriales",

@@ -183,7 +183,7 @@ async function quemVe() {
   await a.ctx.close();
   const b = await abrir({ tela: "fiscal", largura: 360, ambiente: "producao", config: { certificado_validade: emDias(200) }, producao: real(3) });
   await b.pg.getByTestId("aviso-validade-certificado").waitFor({ timeout: 60000 });
-  ok(await b.pg.getByTestId("aviso-validade-certificado").getByRole("link").getAttribute("href") === "/configuracoes/fiscal/ativacao", "dono em produção: avisa pelo certificado real e leva à troca");
+  ok(await b.pg.getByTestId("aviso-validade-certificado").getByRole("link").getAttribute("href") === "/configuracoes?aba=fiscal&secao=ativacao", "dono em produção: avisa pelo certificado real e leva à troca");
   await b.ctx.close();
   console.log(linhas.join("\n"));
 }
