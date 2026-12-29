@@ -82,6 +82,12 @@ const pdv = {
       titulo: "Sistema seguro e confiável",
       texto: "Todos os dados são protegidos e armazenados com segurança.",
     },
+    saida: {
+      titulo: "Sair com a venda aberta?",
+      descricao: "Esta venda ainda não foi finalizada. Se você sair do PDV agora, os itens serão perdidos.",
+      ficar: "Continuar a venda",
+      sair: "Sair e perder a venda",
+    },
     gaveta: {
       titulo: "Devolução maior que o dinheiro do caixa",
       descricao: "A devolução em dinheiro ({{devolucao}}) é maior que o dinheiro estimado na gaveta ({{gaveta}}). Confira o caixa antes de devolver. Deseja finalizar a venda mesmo assim?",

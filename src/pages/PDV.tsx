@@ -96,6 +96,7 @@ import {
   valorSegundaFormaItem,
   valoresContaReceberComTroca,
 } from "@/lib/vendas/trocaPDV";
+import { linkConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
 import { ContextoEntradaTroca, ProgressoEntradaTroca, registrarEntradaTroca } from "@/lib/vendas/registrarEntradaTroca";
 import { camposGarantiaVenda, congelarTextosDaVenda, escolhaGarantiaValida, type ResultadoTextosVenda, textoACongelar } from "@/lib/garantias/vendaGarantia";
 import { repositorioTextosSupabase } from "@/lib/garantias/textosVendaSupabase";
@@ -246,6 +247,11 @@ const PDV = () => {
 
   // Carrinho
   const [itensCarrinho, setItensCarrinho] = useState<ItemVenda[]>([]);
+  // A venda aberta só existe nesta tela: sair sem avisar perderia os itens.
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false);
+  const irParaConfiguracoes = () => navigate(linkConfiguracoes("vendas"));
+  const abrirConfiguracoes = () =>
+    itensCarrinho.length > 0 || entradaTroca ? setConfirmandoSaida(true) : irParaConfiguracoes();
   const [descontoValor, setDescontoValor] = useState(0);
   const [tipoDesconto, setTipoDesconto] = useState<"valor" | "porcentagem">("valor");
   const [formaPagamento, setFormaPagamento] = useState("");
@@ -1272,7 +1278,7 @@ const PDV = () => {
                 <CreditCard className="h-4 w-4 mr-2" />
                 {t("pagina.atalhos.taxasCartao")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate("/configuracoes")}>
+              <DropdownMenuItem onClick={abrirConfiguracoes}>
                 <Settings className="h-4 w-4 mr-2" />
                 {t("pagina.atalhos.configuracoesGerais")}
               </DropdownMenuItem>
@@ -1728,6 +1734,19 @@ const PDV = () => {
         open={dialogVendaAvulsaAberto}
         onOpenChange={setDialogVendaAvulsaAberto}
       />
+
+      <AlertDialog open={confirmandoSaida} onOpenChange={setConfirmandoSaida}>
+        <AlertDialogContent data-testid="pdv-confirmar-saida">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("pagina.saida.titulo")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("pagina.saida.descricao")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("pagina.saida.ficar")}</AlertDialogCancel>
+            <AlertDialogAction onClick={irParaConfiguracoes}>{t("pagina.saida.sair")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!confirmacaoGaveta} onOpenChange={(aberto) => !aberto && setConfirmacaoGaveta(null)}>
         <AlertDialogContent>

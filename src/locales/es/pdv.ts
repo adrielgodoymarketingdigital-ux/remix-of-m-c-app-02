@@ -80,6 +80,12 @@ const pdv: Traducao<typeof pdvPtBR> = {
       titulo: "Sistema seguro y confiable",
       texto: "Todos los datos se protegen y almacenan de forma segura.",
     },
+    saida: {
+      titulo: "¿Salir con la venta abierta?",
+      descricao: "Esta venta todavía no se finalizó. Si sale del PDV ahora, los artículos se perderán.",
+      ficar: "Continuar la venta",
+      sair: "Salir y perder la venta",
+    },
     gaveta: {
       titulo: "Devolución mayor que el efectivo en caja",
       descricao: "La devolución en efectivo ({{devolucao}}) es mayor que el efectivo estimado en el cajón ({{gaveta}}). Revise la caja antes de devolver. ¿Desea finalizar la venta de todos modos?",
