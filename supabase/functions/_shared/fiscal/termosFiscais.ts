@@ -5,7 +5,7 @@
 // Para trocar o texto: mude TEXTO e VERSAO juntos. O hash
 // (SHA-256 do texto) muda sozinho e todo dono precisa aceitar de novo.
 
-export const VERSAO_TERMOS_FISCAIS = "v1-2026-12";
+export const VERSAO_TERMOS_FISCAIS = "v2-2027-01";
 
 export const TEXTO_TERMOS_FISCAIS =
   "TERMOS DE RESPONSABILIDADE FISCAL DO MECAPP\n\n" +
@@ -16,7 +16,8 @@ export const TEXTO_TERMOS_FISCAIS =
   "5. Cancelamento e correção. Cancelar ou corrigir uma nota tem prazo e regras definidos pela prefeitura e pela legislação. É minha responsabilidade cancelar dentro do prazo e verificar se o cancelamento foi aceito.\n\n" +
   "6. Guarda dos documentos. A guarda dos XMLs e dos PDFs das notas é obrigação minha. O provedor de emissão pode deixar de manter os arquivos depois do encerramento da conta, então devo baixar e guardar uma cópia.\n\n" +
   "7. Ambiente de teste. Notas emitidas em ambiente de teste não têm valor fiscal e não substituem a nota real.\n\n" +
-  "8. Suspensão. O MecApp pode suspender a emissão se houver suspeita de uso indevido, dados inconsistentes ou risco para outros usuários, e eu posso deixar de usar o recurso quando quiser, sem prejuízo das notas já emitidas.";
+  "8. Suspensão. O MecApp pode suspender a emissão se houver suspeita de uso indevido, dados inconsistentes ou risco para outros usuários, e eu posso deixar de usar o recurso quando quiser, sem prejuízo das notas já emitidas.\n\n" +
+  "9. Nota de produtos (NFC-e e NF-e). Quando eu emitir nota de produtos, os dados fiscais de cada item e da loja (NCM, CFOP, CSOSN, origem, PIS/COFINS, substituição tributária (ICMS-ST), série, numeração e CSC) são de minha responsabilidade, definidos e conferidos com o meu contador, inclusive os perfis fiscais que eu confirmar no sistema. O MecApp não é contabilidade e não escolhe esses dados por mim. O cancelamento segue o prazo e as regras da Sefaz do meu estado.";
 
 /** SHA-256 (hex minúsculo) do texto em UTF-8. Mesmo resultado no navegador e no Deno. */
 export async function hashTermos(texto: string = TEXTO_TERMOS_FISCAIS): Promise<string> {

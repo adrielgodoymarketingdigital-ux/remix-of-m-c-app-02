@@ -1195,6 +1195,11 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
       descricaoLimite: "Fueron muchas verificaciones seguidas. Espera unos minutos e intenta de nuevo.",
     },
   },
+  termosNovos: {
+    titulo: "Los términos de responsabilidad cambiaron",
+    producao: "Ahora también tratan de la factura de productos. Léalos y acéptelos abajo para seguir emitiendo facturas reales.",
+    teste: "Ahora también tratan de la factura de productos. Léalos y acéptelos abajo para continuar.",
+  },
   ativacaoFiscal: {
     titulo: "Activar el fiscal",
     avisoTeste: "Ambiente de PRUEBA: notas sin valor fiscal.",

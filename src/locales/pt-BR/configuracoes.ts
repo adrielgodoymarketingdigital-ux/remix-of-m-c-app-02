@@ -1210,6 +1210,11 @@ const configuracoes = {
     },
   },
   // Assistente de ativação do fiscal (Parte D, D5): /configuracoes/fiscal/ativacao
+  termosNovos: {
+    titulo: "Os termos de responsabilidade mudaram",
+    producao: "Agora eles também tratam da nota de produtos. Leia e aceite abaixo para continuar emitindo nota real.",
+    teste: "Agora eles também tratam da nota de produtos. Leia e aceite abaixo para continuar.",
+  },
   ativacaoFiscal: {
     titulo: "Ativar o fiscal",
     avisoTeste: "Ambiente de TESTE: notas sem valor fiscal.",

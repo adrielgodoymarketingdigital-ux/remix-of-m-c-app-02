@@ -8,13 +8,15 @@ import { dataBrasilia, podeAceitarTermos, TEXTO_TERMOS_FISCAIS, VERSAO_TERMOS_FI
 interface Props {
   /** Chamado depois que o aceite foi gravado (o passo a passo avança). */
   onAceito?: () => void;
+  /** Aceitar no fluxo da página, também no celular (dentro de uma tela com outras seções). */
+  semBarraFixa?: boolean;
 }
 
 /**
  * Caixa "Termos de responsabilidade" (Parte D, D4): texto, "Li e concordo" e
  * Aceitar. Usada pelo assistente de ativação (D5).
  */
-export function CaixaTermosFiscais({ onAceito }: Props) {
+export function CaixaTermosFiscais({ onAceito, semBarraFixa }: Props) {
   const { aceitou, ultimoAceite, carregando, erroLeitura, aceitar } = useTermosFiscais();
   const [marcado, setMarcado] = useState(false);
   const enviando = aceitar.isPending;
@@ -50,7 +52,7 @@ export function CaixaTermosFiscais({ onAceito }: Props) {
         // MobileBottomNav), para o Aceitar nunca ficar atrás dele. Quem usa deixa espaço no fim (pb-24).
         <div
           data-testid="termos-fiscais-acoes"
-          className="fixed inset-x-0 bottom-[calc(3.5rem+1px+max(env(safe-area-inset-bottom),8px))] z-30 space-y-2 border-t bg-background px-4 py-3 lg:static lg:z-auto lg:space-y-3 lg:border-0 lg:bg-transparent lg:p-0"
+          className={semBarraFixa ? "space-y-3" : "fixed inset-x-0 bottom-[calc(3.5rem+1px+max(env(safe-area-inset-bottom),8px))] z-30 space-y-2 border-t bg-background px-4 py-3 lg:static lg:z-auto lg:space-y-3 lg:border-0 lg:bg-transparent lg:p-0"}
         >
           <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
             <label className="flex min-h-[44px] items-center gap-3 text-base cursor-pointer">

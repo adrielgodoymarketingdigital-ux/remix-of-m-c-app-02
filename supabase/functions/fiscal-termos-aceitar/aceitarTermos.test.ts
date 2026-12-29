@@ -53,13 +53,15 @@ function montar(extra: Partial<Dependencias> = {}) {
 const HASH = await hashTermos();
 const corpoOk = () => ({ versao: VERSAO_TERMOS_FISCAIS, hash_sha256: HASH });
 
-Deno.test("termos: versão 'v1-2026-12' e hash SHA-256 do texto (64 hex); mudar o texto muda o hash", async () => {
-  assertEquals(VERSAO_TERMOS_FISCAIS, "v1-2026-12");
+Deno.test("termos: versão 'v2-2027-01' e hash SHA-256 do texto (64 hex); mudar o texto muda o hash", async () => {
+  assertEquals(VERSAO_TERMOS_FISCAIS, "v2-2027-01");
   assert(/^[0-9a-f]{64}$/.test(HASH));
   assert(TEXTO_TERMOS_FISCAIS.startsWith("TERMOS DE RESPONSABILIDADE FISCAL DO MECAPP\n\n1. "));
-  // Título + 8 itens numerados, separados por uma linha em branco.
+  // Título + 9 itens numerados, separados por uma linha em branco.
   const partes = TEXTO_TERMOS_FISCAIS.split("\n\n");
-  assertEquals(partes.length, 9);
+  assertEquals(partes.length, 10);
+  // Fiscal 8: a nota de produtos está coberta.
+  assert(/NFC-e e NF-e/.test(partes[9]) && /NCM, CFOP, CSOSN, origem, PIS\/COFINS/.test(partes[9]) && /CSC/.test(partes[9]) && /não é contabilidade/.test(partes[9]));
   partes.slice(1).forEach((p, i) => assert(p.startsWith(`${i + 1}. `), p));
   assert((await hashTermos(TEXTO_TERMOS_FISCAIS + " ")) !== HASH);
   // SHA-256 conhecido de "abc" (prova que é SHA-256 em UTF-8, igual ao navegador).

@@ -27,6 +27,7 @@ import { ErroFiscal, useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { ambienteConfigFiscal, erroCodigosNfse } from "@/lib/fiscal/nfse";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
+import { AvisoTermosFiscais } from "@/components/fiscal/AvisoTermosFiscais";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
 import { AvisoValidadeCertificado } from "@/components/fiscal/AvisoValidadeCertificado";
 import { CartaoAtivacaoFiscal, ROTA_ATIVACAO_FISCAL } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
@@ -243,6 +244,8 @@ export default function ConfiguracaoFiscal() {
             <AlertTitle>Responsabilidade</AlertTitle>
             <AlertDescription>{AVISO_RESPONSABILIDADE_FISCAL}</AlertDescription>
           </Alert>
+
+          {producaoLoja.dono && !bloqueadoFilial && !carregando && !erro && <AvisoTermosFiscais emProducao={donoEmProducao} />}
 
           <AvisoUsoNotas />
 
