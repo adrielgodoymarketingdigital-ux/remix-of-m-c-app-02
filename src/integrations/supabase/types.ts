@@ -4934,6 +4934,7 @@ export type Database = {
           created_at: string
           custo: number
           empresa_id: string | null
+          funcionario_id: string | null
           id: string
           lucro: number
           nome: string
@@ -4947,6 +4948,7 @@ export type Database = {
           created_at?: string
           custo?: number
           empresa_id?: string | null
+          funcionario_id?: string | null
           id?: string
           lucro?: number
           nome: string
@@ -4960,6 +4962,7 @@ export type Database = {
           created_at?: string
           custo?: number
           empresa_id?: string | null
+          funcionario_id?: string | null
           id?: string
           lucro?: number
           nome?: string
@@ -4975,6 +4978,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "servicos_avulsos_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "loja_funcionarios"
             referencedColumns: ["id"]
           },
         ]
@@ -5782,6 +5792,7 @@ export type Database = {
           deleted_at: string | null
           descricao: string
           forma_pagamento: string
+          funcionario_id: string | null
           id: string
           observacao: string | null
           updated_at: string | null
@@ -5793,6 +5804,7 @@ export type Database = {
           deleted_at?: string | null
           descricao: string
           forma_pagamento: string
+          funcionario_id?: string | null
           id?: string
           observacao?: string | null
           updated_at?: string | null
@@ -5804,13 +5816,22 @@ export type Database = {
           deleted_at?: string | null
           descricao?: string
           forma_pagamento?: string
+          funcionario_id?: string | null
           id?: string
           observacao?: string | null
           updated_at?: string | null
           user_id?: string
           valor?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "vendas_avulsas_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "loja_funcionarios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       vendas_cupons: {
         Row: {
