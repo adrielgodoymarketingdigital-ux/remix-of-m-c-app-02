@@ -1,14 +1,14 @@
 // Fluxo de fiscal-produtos-emitir (homologação e, no Fiscal 8, PRODUÇÃO CONTROLADA).
 // Ordem das guardas:
-//   1. token + admin ou dono liberado (o mesmo da NFS-e); corpo { ordem_servico_id,
-//      confirmarNotaReal? }. O modelo (NFC-e × NF-e) NUNCA vem do navegador: sai do
+//   1. token + admin ou dono liberado (o mesmo da NFS-e); corpo { ordem_servico_id
+//      OU grupo_venda (venda do PDV, Fiscal 9), confirmarNotaReal? }. O modelo (NFC-e × NF-e) NUNCA vem do navegador: sai do
 //      documento do cliente.
 //   2. fiscal_config da matriz. Produção: autorizarProdutosProducao (as travas da NFS-e
 //      real + a liberação própria da nota de produtos) e confirmarNotaReal === true.
 //      Daí em diante a empresa, a chave e a URL são as de produção.
 //   3. dono: limite de notas do mês e termos aceitos (admin isento, como na NFS-e)
 //   4. loja conectada e certificado válido
-//   5. OS do próprio usuário, não apagada, da matriz
+//   5. OS ou venda do próprio usuário, não apagada, da matriz (fonteProdutos.ts)
 //   6. "O que falta" (notaProdutosOS.ts, o mesmo arquivo da tela): qualquer pendência
 //      bloqueia; nenhum dado fiscal tem valor padrão. Erro de leitura = recusa.
 //   7. nota de produtos ativa ou tentativa anterior: confere no emissor antes de criar outra
@@ -26,15 +26,13 @@ import {
   chaveDaEmpresaNoAmbiente,
   chaveTitularParaLeitura,
   lerMatrizNfse,
-  matrizIdDoDono,
   MSG_NFSE_FLUXO,
   notaPublica,
   registrarEvento,
-  uuidDoCorpo,
 } from "../_shared/fiscal/nfseAcesso.ts";
 import { configComEmpresaProducao, type EmpresaProducao } from "../_shared/fiscal/producaoLoja.ts";
-import { osEhDaMatriz } from "../_shared/fiscal/nfseRegras.ts";
-import { metodoPagamentoNota, type ModeloNotaProdutos } from "../_shared/fiscal/notaProdutosOS.ts";
+import { fonteDoCorpo, type FonteProdutos, MSG_VENDA } from "../_shared/fiscal/fonteProdutos.ts";
+import type { ModeloNotaProdutos } from "../_shared/fiscal/notaProdutosOS.ts";
 import {
   integrationIdDaNotaProdutos,
   integrationIdProdutos,
@@ -72,9 +70,9 @@ export function criarHandler(deps: Dependencias) {
   const hoje = deps.hoje ?? hojeBrasilia;
   const agora = deps.agora ?? (() => new Date().toISOString());
 
-  const notaAtiva = async (osId: string): Promise<Linha | null> => {
+  const notaAtiva = async (f: FonteProdutos): Promise<Linha | null> => {
     const r = await deps.db.from("notas_fiscais").select("*")
-      .eq("origem_id", osId).eq("origem", "os").in("tipo", TIPOS_PRODUTOS).in("status", ATIVOS).maybeSingle();
+      .eq("origem_id", f.id).eq("origem", f.origem).in("tipo", TIPOS_PRODUTOS).in("status", ATIVOS).maybeSingle();
     if (r.error) throw new Error(r.error.message);
     return (r.data as Linha | null) ?? null;
   };
@@ -88,10 +86,10 @@ export function criarHandler(deps: Dependencias) {
     const acesso = await autenticarDonoLiberado(req, deps);
     const userId = acesso.userId;
     const corpoReq = await req.clone().json().catch(() => null) as Record<string, unknown> | null;
-    const osId = await uuidDoCorpo(req, "ordem_servico_id");
-    if (!osId) return json({ error: MSG_NFSE_FLUXO.corpo }, 400);
+    const fonte = await fonteDoCorpo(req, corpoReq);
+    if (!fonte) return json({ error: MSG_NFSE_FLUXO.corpo }, 400);
     const bloqueio = async (motivo: string, error: string, status: number, extra: Linha = {}) => {
-      await registrarEvento(deps, null, "produtos.bloqueio", { motivo, ordem_servico_id: osId });
+      await registrarEvento(deps, null, "produtos.bloqueio", { motivo, ...fonte.contexto });
       return json({ error, motivo, ...extra }, status);
     };
 
@@ -102,12 +100,12 @@ export function criarHandler(deps: Dependencias) {
     // Só para dono em produção: a empresa REAL da loja. Admin/titular e homologação: null.
     let loja: EmpresaProducao | null = null;
     if (real) {
-      loja = await autorizarProdutosProducao(deps, acesso, { configId, hoje, contexto: { ordem_servico_id: osId } });
+      loja = await autorizarProdutosProducao(deps, acesso, { configId, hoje, contexto: fonte.contexto });
       if (corpoReq?.confirmarNotaReal !== true) return await bloqueio("confirmacao_nota_real", MSG_PRODUTOS_PRODUCAO.confirmacao, 409);
     }
     const config = loja ? configComEmpresaProducao(configDaMatriz, loja) : configDaMatriz;
     // Homologação: as próprias deps (sandbox). Produção: URL e chaves de produção (ou 500 sem secrets).
-    const amb = await depsProdutosDoAmbiente(deps, ambiente, { ordem_servico_id: osId });
+    const amb = await depsProdutosDoAmbiente(deps, ambiente, fonte.contexto);
     const ambienteEsperado = AMBIENTE_EMISSOR_ESPERADO[ambiente];
     const msgAmbienteInesperado = real ? MSG_NFSE_FLUXO.ambienteInesperadoProducao : MSG.ambienteInesperado;
 
@@ -134,26 +132,20 @@ export function criarHandler(deps: Dependencias) {
     const empresaId = String(config.spedy_company_id);
 
     // 5
-    const rOs = await deps.db.from("ordens_servico")
-      .select("id,user_id,empresa_id,avarias,cliente_id,deleted_at,forma_pagamento,segunda_forma_pagamento,valor_segunda_forma")
-      .eq("id", osId).eq("user_id", userId).maybeSingle();
-    if (rOs.error) throw new Error(rOs.error.message);
-    const os = rOs.data as Linha | null;
-    if (!os || os.deleted_at) return json({ error: MSG_NFSE_FLUXO.osNaoEncontrada }, 404);
-    if (os.empresa_id !== null && os.empresa_id !== undefined && !osEhDaMatriz(os.empresa_id, await matrizIdDoDono(deps, userId))) {
-      return json({ error: MSG.filial }, 409);
-    }
+    const lida = await fonte.ler(deps, userId);
+    if ("error" in lida) return json({ error: lida.error }, lida.status);
+    const documento = lida.documento;
 
     // 7a. Nota ativa: devolve a existente (a menos que o EMISSOR diga que foi cancelada).
     // Nota ativa de OUTRO ambiente nunca é devolvida como se fosse deste.
     const existente = (n: Linha) =>
       ambienteDaNota(n) === ambiente
         ? json({ nota: notaPublica(n), existente: true })
-        : json({ error: MSG_PRODUTOS_PRODUCAO.outroAmbiente, motivo: "nota_outro_ambiente" }, 409);
+        : json({ error: fonte.msgOutroAmbiente, motivo: "nota_outro_ambiente" }, 409);
     const chave = await chaveDaEmpresaNoAmbiente(amb, config, ambiente, loja);
     const cancelada = (n: Linha, r: NotaProdutosEmissor) =>
       marcarCancelada(deps, n, { spedyStatus: r.status, protocolo: r.protocoloCancelamento, origem: "emissao" });
-    let ativa = await notaAtiva(osId);
+    let ativa = await notaAtiva(fonte);
     if (ativa?.spedy_id && ambienteDaNota(ativa) === ambiente) {
       try {
         const r = await amb.produtos.consultar(modeloDaNota(ativa), chave, String(ativa.spedy_id));
@@ -174,12 +166,12 @@ export function criarHandler(deps: Dependencias) {
     const numeracaoDe = (s: Linha | null, m: ModeloNotaProdutos) => numeracaoProducao(s, m, empresaId, agora());
     const { situacao, cliente, perfis } = await lerDadosProdutos(deps, {
       userId,
-      os,
+      documento,
       config: real ? { ...config, serie_nfce: numeracaoDe(segredo, "nfce").serie, serie_nfe: numeracaoDe(segredo, "nfe").serie } : config,
       cscGuardado: real ? temCscProducao(segredo) : temCscGuardado(segredo),
     });
-    const metodoPagamento = metodoPagamentoNota(os.avarias, os);
-    if (situacao.pendencias.length > 0 || !metodoPagamento) {
+    const pagamentos = documento.pagamentos(situacao.valor);
+    if (situacao.pendencias.length > 0 || !pagamentos) {
       return await bloqueio("pendencias", MSG.pendencias, 422, {
         faltando: textosPendencias(situacao),
         pendencias: situacao.pendencias.map((p) => p.codigo),
@@ -195,7 +187,7 @@ export function criarHandler(deps: Dependencias) {
 
     // 7b. Tentativa anterior: se o emissor já autorizou (ou ainda processa), NÃO reenviar.
     const rUlt = await deps.db.from("notas_fiscais").select("*")
-      .eq("origem_id", osId).eq("origem", "os").eq("user_id", userId).in("tipo", TIPOS_PRODUTOS)
+      .eq("origem_id", fonte.id).eq("origem", fonte.origem).eq("user_id", userId).in("tipo", TIPOS_PRODUTOS)
       .order("tentativa", { ascending: false }).limit(1);
     if (rUlt.error) throw new Error(rUlt.error.message);
     const ultima = ((rUlt.data as Linha[] | null) ?? [])[0] ?? null;
@@ -204,7 +196,7 @@ export function criarHandler(deps: Dependencias) {
     let conferir: Linha | null = ultima && ambienteDaNota(ultima) === ambiente ? ultima : null;
     if (!conferir && ultima && real) {
       const rProd = await deps.db.from("notas_fiscais").select("*")
-        .eq("origem_id", osId).eq("origem", "os").eq("user_id", userId).eq("ambiente", "producao").in("tipo", TIPOS_PRODUTOS)
+        .eq("origem_id", fonte.id).eq("origem", fonte.origem).eq("user_id", userId).eq("ambiente", "producao").in("tipo", TIPOS_PRODUTOS)
         .order("tentativa", { ascending: false }).limit(1);
       if (rProd.error) throw new Error(rProd.error.message);
       conferir = ((rProd.data as Linha[] | null) ?? [])[0] ?? null;
@@ -231,7 +223,7 @@ export function criarHandler(deps: Dependencias) {
         const campos = { status: "processando", spedy_id: anterior.id, spedy_status: anterior.status, ambiente_emissor: anterior.ambiente, incerto: false, motivo_erro: null };
         const up = await deps.db.from("notas_fiscais").update(campos).eq("id", conferir.id);
         if (up.error) {
-          const corrida = up.error.code === "23505" ? await notaAtiva(osId) : null;
+          const corrida = up.error.code === "23505" ? await notaAtiva(fonte) : null;
           if (corrida) return existente(corrida);
           throw new Error(up.error.message);
         }
@@ -270,7 +262,7 @@ export function criarHandler(deps: Dependencias) {
     // Rejeitada/erro do MESMO modelo: mesma chave (o emissor atualiza em vez de duplicar).
     const reaproveita = conferir && conferir.status !== "cancelada" && !denegada && conferir.tipo === modelo;
     const corpo = montarCorpoProdutos({
-      integrationId: reaproveita ? await integrationIdDaNotaProdutos(conferir!) : await integrationIdProdutos(modelo, osId, tentativa),
+      integrationId: reaproveita ? await integrationIdDaNotaProdutos(conferir!) : await integrationIdProdutos(modelo, fonte.id, tentativa),
       modelo,
       emitidaEm: agora(),
       dia,
@@ -278,17 +270,16 @@ export function criarHandler(deps: Dependencias) {
       itens: situacao.itens,
       fiscais: situacao.fiscais,
       perfis,
-      metodoPagamento,
-      valor: situacao.valor,
+      pagamentos,
     });
 
     const ins = await deps.db.from("notas_fiscais").insert({
       user_id: userId,
       empresa_id: null,
       tipo: modelo,
-      origem: "os",
-      origem_id: osId,
-      referencia: `produtos-os-${osId}-${tentativa}`,
+      origem: fonte.origem,
+      origem_id: fonte.id,
+      referencia: `produtos-${fonte.origem}-${fonte.id}-${tentativa}`,
       status: "processando",
       ambiente,
       tentativa,
@@ -297,7 +288,7 @@ export function criarHandler(deps: Dependencias) {
       emitida_por: userId,
     }).select("*").maybeSingle();
     if (ins.error) {
-      const corrida = ins.error.code === "23505" ? await notaAtiva(osId) : null;
+      const corrida = ins.error.code === "23505" ? await notaAtiva(fonte) : null;
       if (corrida) return existente(corrida);
       throw new Error(ins.error.message);
     }
@@ -310,6 +301,12 @@ export function criarHandler(deps: Dependencias) {
       const campos = { status: "erro", motivo_erro: MSG_PRODUTOS_PRODUCAO.numeracaoEmAndamento };
       await atualizar(notaId, campos);
       return json({ error: campos.motivo_erro, motivo: "numeracao_em_andamento", nota: notaPublica({ ...nota, ...campos }) }, 409);
+    }
+    // A linha acima já impede cancelar a venda pela tela; se ela foi cancelada um instante antes, não envia.
+    if (fonte.aindaVale && !(await fonte.aindaVale(deps, userId))) {
+      const campos = { status: "erro", motivo_erro: MSG_VENDA.canceladaNoMeio };
+      await atualizar(notaId, campos);
+      return json({ error: campos.motivo_erro, motivo: "venda_cancelada", nota: notaPublica({ ...nota, ...campos }) }, 409);
     }
     await registrarEvento(deps, notaId, "produtos.enviando", { tentativa, modelo, itens: situacao.itens.length });
 

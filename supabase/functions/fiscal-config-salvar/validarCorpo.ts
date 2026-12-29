@@ -23,7 +23,11 @@ export const CAMPOS_PERMITIDOS = [
   // Reforma tributária: simplesNacionalActivity da NFS-e (ME/EPP). Só um dos 9
   // valores da Spedy; vazio/null limpa. Nenhum valor sugerido (decisão do contador).
   "nfse_atividade_simples",
+  // Fiscal 9: cartão já marcado ao fechar a venda no PDV. Não é dado fiscal da nota.
+  "pdv_ao_fechar",
 ] as const;
+
+export const OPCOES_PDV_AO_FECHAR = ["perguntar", "emitir", "so_fechar"] as const;
 
 /** Únicos campos booleanos (o resto é texto ou null). */
 const BOOLEANOS: readonly string[] = ["nfse_revisado_contador"];
@@ -49,6 +53,7 @@ const ROTULOS: Record<CampoPermitido, string> = {
   nfse_aliquota_simples: "Alíquota do Simples Nacional sobre serviços",
   nfse_revisado_contador: "Revisado pelo contador",
   nfse_atividade_simples: "Atividade do Simples Nacional",
+  pdv_ao_fechar: "Ao fechar a venda",
 };
 
 /** Validação leve de NBS e item da lista: sem espaço e tamanho razoável; o valor fica como digitado. */
@@ -94,6 +99,8 @@ const REGRAS: Record<CampoPermitido, (v: string) => { valor: string } | { erro: 
   // Exatamente como a Spedy escreve (maiúsculas importam): a coluna tem CHECK com a mesma lista.
   nfse_atividade_simples: (v) =>
     atividadeSimplesValida(v) ? { valor: v } : { erro: `deve ser um de: ${ATIVIDADES_SIMPLES_NFSE.join(", ")}` },
+  pdv_ao_fechar: (v) =>
+    (OPCOES_PDV_AO_FECHAR as readonly string[]).includes(v) ? { valor: v } : { erro: `deve ser um de: ${OPCOES_PDV_AO_FECHAR.join(", ")}` },
 };
 
 export function validarCorpo(corpo: unknown): ResultadoValidacao {
@@ -113,6 +120,11 @@ export function validarCorpo(corpo: unknown): ResultadoValidacao {
     if (BOOLEANOS.includes(campo)) {
       if (typeof bruto !== "boolean") return { ok: false, erro: `${ROTULOS[campo]}: envie true ou false.` };
       dados[campo] = bruto;
+      continue;
+    }
+    // Coluna sem vazio: limpar volta ao padrão.
+    if (campo === "pdv_ao_fechar" && (bruto === null || (typeof bruto === "string" && bruto.trim() === ""))) {
+      dados[campo] = "perguntar";
       continue;
     }
     if (bruto === null) {

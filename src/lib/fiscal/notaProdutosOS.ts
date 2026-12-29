@@ -24,6 +24,10 @@
  * CSOSN 201 e 202 exigem os valores do ICMS-ST informados na linha da OS
  * ("icms_st", RPC os_item_icms_st): o MecApp não calcula nem supõe nenhum deles.
  *
+ * Fiscal 9: situacaoNotaItens é a parte comum (itens já lidos, venham da OS ou da
+ * venda do PDV). situacaoNotaProdutosOS só lê a OS e chama ela; a venda do PDV fica
+ * em notaProdutosVenda.ts.
+ *
  * ESTE ARQUIVO EXISTE EM DOIS LUGARES, IGUAIS: src/lib/fiscal/notaProdutosOS.ts
  * (tela) e supabase/functions/_shared/fiscal/notaProdutosOS.ts (servidor, que é
  * quem decide). Mudou um, copie para o outro; o teste notaProdutosCopia.test.ts
@@ -64,8 +68,10 @@ export interface ItemNotaProdutosOS {
   /** "peca_separada" = veio de "Separar a peça"; "avulso" = sem cadastro por outro caminho; "estoque" = do cadastro. */
   origem: "peca_separada" | "avulso" | "estoque";
   quantidade: number;
-  /** Valor total da linha (centavos arredondados). */
+  /** Valor total da linha (centavos arredondados). Já sem o desconto. */
   valor: number;
+  /** Desconto da linha, em reais (só venda do PDV). Bruto = valor + desconto. */
+  desconto?: number;
   /** Só item avulso: peça do cadastro de origem (5B). null = sem vínculo. */
   pecaOrigemId: string | null;
   /** Só item avulso: dados fiscais informados na linha (5B). null = nada informado. */
@@ -220,6 +226,12 @@ export interface PagamentoOrdem {
 /** Formas que a nota aceita hoje (nomes do emissor). */
 export type MetodoPagamentoNota = "money" | "pix" | "debitCard" | "creditCard";
 
+/** Uma forma de pagamento com a parte dela, em reais. */
+export interface PagamentoNota {
+  metodo: MetodoPagamentoNota;
+  valor: number;
+}
+
 const METODO: Record<string, MetodoPagamentoNota> = {
   dinheiro: "money",
   pix: "pix",
@@ -227,6 +239,9 @@ const METODO: Record<string, MetodoPagamentoNota> = {
   credito: "creditCard",
   credito_parcelado: "creditCard",
 };
+
+export const metodoDaForma = (forma: string): MetodoPagamentoNota | null =>
+  Object.prototype.hasOwnProperty.call(METODO, forma) ? METODO[forma] : null;
 
 /**
  * Forma de pagamento única da OS, ou null. Mesma leitura do caixa: 1ª forma =
@@ -240,7 +255,7 @@ export function metodoPagamentoNota(avarias: unknown, ordem: PagamentoOrdem | nu
   const formas = [primeira];
   if (num(dp.entrada) > 0) formas.push(texto(dp.forma_pagamento_entrada) || primeira);
   if (texto(ordem?.segunda_forma_pagamento)) formas.push(texto(ordem?.segunda_forma_pagamento));
-  const metodos = new Set(formas.map((f) => (Object.prototype.hasOwnProperty.call(METODO, f) ? METODO[f] : null)));
+  const metodos = new Set(formas.map(metodoDaForma));
   return metodos.size === 1 ? [...metodos][0] : null;
 }
 
@@ -265,10 +280,12 @@ export interface CadastroFiscalItem {
 export const chaveCadastro = (tipo: "produto" | "peca", id: string): string => `${tipo}:${id}`;
 
 /** Cadastros que a lista precisa ler: itens de estoque + peças de origem dos avulsos. */
-export function idsCadastroNotaProdutos(avarias: unknown): { produtos: string[]; pecas: string[] } {
+export const idsCadastroNotaProdutos = (avarias: unknown) => idsCadastroItens(itensNotaProdutosOS(avarias));
+
+export function idsCadastroItens(itens: readonly ItemNotaProdutosOS[]): { produtos: string[]; pecas: string[] } {
   const produtos = new Set<string>();
   const pecas = new Set<string>();
-  for (const i of itensNotaProdutosOS(avarias)) {
+  for (const i of itens) {
     if (i.origem === "estoque") (i.tipo === "produto" ? produtos : pecas).add(i.id);
     else if (i.pecaOrigemId) pecas.add(i.pecaOrigemId);
   }
@@ -276,9 +293,11 @@ export function idsCadastroNotaProdutos(avarias: unknown): { produtos: string[];
 }
 
 /** Perfis citados nos dados da linha dos avulsos (para conferir validado_em). */
-export function perfisLinhaNotaProdutos(avarias: unknown): string[] {
+export const perfisLinhaNotaProdutos = (avarias: unknown): string[] => perfisLinhaItens(itensNotaProdutosOS(avarias));
+
+export function perfisLinhaItens(itens: readonly ItemNotaProdutosOS[]): string[] {
   const ids = new Set<string>();
-  for (const i of itensNotaProdutosOS(avarias)) if (i.fiscalLinha?.perfil_tributario_id) ids.add(i.fiscalLinha.perfil_tributario_id);
+  for (const i of itens) if (i.fiscalLinha?.perfil_tributario_id) ids.add(i.fiscalLinha.perfil_tributario_id);
   return [...ids].sort();
 }
 
@@ -312,6 +331,20 @@ export interface EntradaPendenciasProdutos {
   };
 }
 
+/** Entrada da parte comum: os itens já lidos da OS ou da venda do PDV (Fiscal 9). */
+export interface EntradaSituacaoItens extends Omit<EntradaPendenciasProdutos, "avarias" | "emissao"> {
+  itens: ItemNotaProdutosOS[];
+  /** OS com desconto: ainda bloqueia. A venda do PDV rateia o dela e não usa isto. */
+  comDesconto?: boolean;
+  /** Pendências próprias da origem (venda a receber, aparelho...). */
+  proprias?: PendenciaProdutos[];
+  emissao?: {
+    perfis: Record<string, PerfilTributarioNota>;
+    ufLoja: string | null;
+    pagamentoDefinido: boolean;
+  };
+}
+
 export type CodigoPendenciaProdutos =
   | "sem_itens"
   | "peca_separada_sem_dados"
@@ -336,7 +369,13 @@ export type CodigoPendenciaProdutos =
   | "loja_sem_csc"
   | "cliente_cnpj_sem_endereco"
   | "os_com_desconto"
-  | "pagamento_indefinido";
+  | "pagamento_indefinido"
+  // Só venda do PDV (Fiscal 9):
+  | "venda_cancelada"
+  | "venda_a_receber"
+  | "venda_com_troca"
+  | "aparelho"
+  | "cliente_documento_invalido";
 
 export interface PendenciaProdutos {
   codigo: CodigoPendenciaProdutos;
@@ -402,6 +441,11 @@ const ORDEM: CodigoPendenciaProdutos[] = [
   "cliente_cnpj_sem_endereco",
   "os_com_desconto",
   "pagamento_indefinido",
+  "venda_cancelada",
+  "venda_a_receber",
+  "venda_com_troca",
+  "aparelho",
+  "cliente_documento_invalido",
 ];
 
 const CAMPOS_ENDERECO_NFE: (keyof ClienteNotaProdutos)[] = ["endereco", "numero", "bairro", "cidade", "estado", "cep"];
@@ -512,7 +556,22 @@ function problemaPerfil(
 
 /** Valor, itens e "O que falta" da nota de produtos da OS. */
 export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNotaProdutos {
-  const itens = itensNotaProdutosOS(e.avarias);
+  const desconto = (e.avarias as { dados_pagamento?: { desconto?: unknown } | null } | null)?.dados_pagamento?.desconto;
+  return situacaoNotaItens({
+    ...e,
+    itens: itensNotaProdutosOS(e.avarias),
+    comDesconto: num(desconto) > 0,
+    emissao: e.emissao && {
+      perfis: e.emissao.perfis,
+      ufLoja: e.emissao.ufLoja,
+      pagamentoDefinido: metodoPagamentoNota(e.avarias, e.emissao.pagamento) !== null,
+    },
+  });
+}
+
+/** A parte comum: mesma regra para os itens da OS e da venda do PDV. */
+export function situacaoNotaItens(e: EntradaSituacaoItens): SituacaoNotaProdutos {
+  const itens = e.itens;
   const modelo = modeloNotaProdutos(e.cliente);
   const valor = centavos(itens.reduce((t, i) => t + i.valor, 0));
   const porCodigo = new Map<CodigoPendenciaProdutos, string[]>();
@@ -538,7 +597,11 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
   const fiscais: DadosFiscaisItemNota[] = [];
   const perfilValido = (id: string | null | undefined): id is string => !!id && e.perfisValidados.has(id);
 
-  if (itens.length === 0) marcar("sem_itens");
+  for (const p of e.proprias ?? []) {
+    if (p.itens?.length) for (const nome of p.itens) marcar(p.codigo, nome);
+    else marcar(p.codigo);
+  }
+  if (itens.length === 0 && !e.proprias?.length) marcar("sem_itens");
 
   for (const item of itens) {
     if (item.origem !== "estoque") {
@@ -600,8 +663,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
   if (modelo === "nfce" && e.cscConfigurado === false) marcar("loja_sem_csc");
   if (modelo === "nfe" && CAMPOS_ENDERECO_NFE.some((c) => !texto(e.cliente?.[c]))) marcar("cliente_cnpj_sem_endereco");
 
-  const desconto = (e.avarias as { dados_pagamento?: { desconto?: unknown } | null } | null)?.dados_pagamento?.desconto;
-  if (num(desconto) > 0) marcar("os_com_desconto");
+  if (e.comDesconto) marcar("os_com_desconto");
 
   if (e.emissao) {
     const regime = texto(e.config?.regime_tributario);
@@ -634,7 +696,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
       if (!regime || !ufLoja || (modelo === "nfe" && !ufCliente)) return;
       marcar(problema, item.nome);
     });
-    if (itens.length > 0 && !metodoPagamentoNota(e.avarias, e.emissao.pagamento)) marcar("pagamento_indefinido");
+    if (itens.length > 0 && !e.emissao.pagamentoDefinido) marcar("pagamento_indefinido");
   }
 
   const pendencias: PendenciaProdutos[] = ORDEM.filter((c) => porCodigo.has(c)).map((codigo) => {

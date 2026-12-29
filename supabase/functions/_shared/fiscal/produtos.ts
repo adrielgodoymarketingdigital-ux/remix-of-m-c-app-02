@@ -12,6 +12,8 @@
 //   ICMS-ST (CSOSN 201 e 202), no mesmo bloco: baseTaxStModality [modBCST, 0 a 6],
 //   baseTaxSt [vBCST], stRate [pICMSST] e stAmount [vICMSST]. Os totais (total.*) não
 //   são enviados: a documentação diz que o valor da nota é calculado a partir dos itens.
+//   Desconto (Fiscal 9): items[].discountAmount [vDesc], com totalAmount [vProd] bruto.
+//   payments é uma lista, então aceita mais de uma forma; não existe campo de troco.
 import { type ArquivoBaixado, INTEGRATION_ID_MAX, type NotaServicoEmissor, uuidDeterministico } from "./nfse.ts";
 import {
   type ClienteNotaProdutos,
@@ -20,8 +22,8 @@ import {
   CSOSN_COM_ST,
   type DadosFiscaisItemNota,
   type ItemNotaProdutosOS,
-  type MetodoPagamentoNota,
   type ModeloNotaProdutos,
+  type PagamentoNota,
   type PerfilTributarioNota,
 } from "./notaProdutosOS.ts";
 import { apartirDe, cnpjValido, cpfValido } from "./reformaTributaria.ts";
@@ -132,8 +134,8 @@ export interface DadosNotaProdutos {
   /** Mesma ordem de `itens`. */
   fiscais: DadosFiscaisItemNota[];
   perfis: Record<string, PerfilTributarioNota>;
-  metodoPagamento: MetodoPagamentoNota;
-  valor: number;
+  /** Uma ou mais formas; a soma tem de ser o total da nota. */
+  pagamentos: PagamentoNota[];
 }
 
 const digitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
@@ -175,7 +177,10 @@ export function montarCorpoProdutos(d: DadosNotaProdutos): Record<string, unknow
     if (CSOSN_COM_CREDITO.includes(p.csosn_cst) && !credito) throw new Error("item sem alíquota de crédito");
     const st = CSOSN_COM_ST.includes(p.csosn_cst) ? item.icmsSt : null;
     if (CSOSN_COM_ST.includes(p.csosn_cst) && !st) throw new Error("item sem valores do ICMS-ST");
-    const unitario = arredonda(item.valor / item.quantidade, 10);
+    // Com desconto (venda do PDV), unitário e total vão BRUTOS e o desconto no campo próprio.
+    const desconto = item.desconto ?? 0;
+    const bruto = arredonda(item.valor + desconto, 2);
+    const unitario = arredonda(bruto / item.quantidade, 10);
     return {
       code: (item.pecaOrigemId ?? item.id).slice(0, 60),
       description: item.nome.slice(0, 120),
@@ -188,7 +193,8 @@ export function montarCorpoProdutos(d: DadosNotaProdutos): Record<string, unknow
       unitTax: f.unidade.toUpperCase(),
       quantityTax: item.quantidade,
       unitTaxAmount: unitario,
-      totalAmount: item.valor,
+      totalAmount: bruto,
+      ...(desconto > 0 ? { discountAmount: desconto } : {}),
       taxes: {
         icms: {
           origin: Number(p.origem),
@@ -200,6 +206,8 @@ export function montarCorpoProdutos(d: DadosNotaProdutos): Record<string, unknow
       },
     };
   });
+  const centavos = (lista: { valor: number }[]) => lista.reduce((t, x) => t + Math.round(x.valor * 100), 0);
+  if (d.pagamentos.length === 0 || centavos(d.pagamentos) !== centavos(d.itens)) throw new Error("pagamento não fecha com os itens");
   const receiver = destinatario(d.modelo, d.cliente);
   return {
     integrationId: d.integrationId,
@@ -209,7 +217,7 @@ export function montarCorpoProdutos(d: DadosNotaProdutos): Record<string, unknow
     operationNature: NATUREZA_OPERACAO,
     isFinalCustomer: true,
     ...(receiver ? { receiver } : {}),
-    payments: [{ method: d.metodoPagamento, amount: d.valor }],
+    payments: d.pagamentos.map((p) => ({ method: p.metodo, amount: p.valor })),
     items,
   };
 }
@@ -251,8 +259,8 @@ const REGRAS: { codigo?: string; palavras?: RegExp; mensagem: string; producao?:
   { palavras: /emitente.*(habilitad|credenciad|autorizad)|nao (habilitad|credenciad)/, mensagem: "A loja não está habilitada na Secretaria da Fazenda para este tipo de nota. Peça ao seu contador para conferir o credenciamento." },
   { palavras: /\b(gtin|ean)\b/, mensagem: "O código de barras de um item foi recusado. Confira o cadastro do item." },
   { palavras: /data.*emissao|horario de emissao/, mensagem: "A data ou o horário da nota foi recusado. Tente emitir de novo; se continuar, fale com o suporte." },
-  { palavras: /(total|somatorio).*(difere|diferente|invalid)/, mensagem: "Os valores da nota não fecharam para a Secretaria da Fazenda. Confira os itens e o pagamento da OS." },
-  { palavras: /pagamento/, mensagem: "A forma de pagamento da nota foi recusada. Confira o pagamento da OS." },
+  { palavras: /(total|somatorio).*(difere|diferente|invalid)/, mensagem: "Os valores da nota não fecharam para a Secretaria da Fazenda. Confira os itens e o pagamento." },
+  { palavras: /pagamento/, mensagem: "A forma de pagamento da nota foi recusada. Confira o pagamento." },
 ];
 
 const semAcento = (v: unknown) => texto(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

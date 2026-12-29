@@ -15,6 +15,7 @@ export const OS = "aaaaaaaa-0000-4000-8000-0000000005c1";
 export const CLIENTE = "cccccccc-0000-4000-8000-0000000005c1";
 export const PRODUTO = "dddddddd-0000-4000-8000-0000000005c1";
 export const PECA = "dddddddd-0000-4000-8000-0000000005c2";
+export const VENDA = "bbbbbbbb-0000-4000-8000-0000000009a1";
 export const PERFIL = "ffffffff-0000-4000-8000-0000000005c1";
 export const CSC_FALSO = "CSC-FALSO-5C-0123456789-abcdef";
 export const CPF_CLIENTE = "529.982.247-25";
@@ -91,7 +92,18 @@ export const clienteCnpj = (extra: Linha = {}): Linha => ({
   cpf: null, cnpj: CNPJ_CLIENTE, endereco: "Rua Falsa", numero: "10", complemento: "Sala 2", bairro: "Centro", cidade: "Araras", estado: "SP", cep: "13600-000", ...extra,
 });
 
+/** Linhas de `vendas` como o PDV grava: uma por item, total BRUTO, desconto em partes iguais. */
+export const linhaVenda = (extra: Linha = {}): Linha => ({
+  id: crypto.randomUUID(), user_id: DONO_LIBERADO, empresa_id: null, grupo_venda: VENDA, cliente_id: CLIENTE, data: "2027-01-04T14:00:00Z",
+  tipo: "produto", produto_id: PRODUTO, peca_id: null, dispositivo_id: null, quantidade: 2, total: 40, valor_desconto_manual: 0, valor_desconto_cupom: 0,
+  valor_troca: null, forma_pagamento: "pix", segunda_forma_pagamento: null, valor_segunda_forma: null, total_parcelas: null,
+  observacoes: "Película 3D", cancelada: false, deleted_at: null, ...extra,
+});
+export const linhaPeca = (extra: Linha = {}): Linha =>
+  linhaVenda({ produto_id: null, peca_id: PECA, quantidade: 1, total: 30.1, observacoes: "Conector", data: "2027-01-04T14:00:01Z", ...extra });
+
 export async function loja5c(op: {
+  vendas?: Linha[];
   config?: Linha;
   segredo?: Linha;
   os?: Linha;
@@ -119,6 +131,7 @@ export async function loja5c(op: {
       avarias: { servicos_realizados: [{ id: "s1", nome: "Troca de tela", preco: 120 }], produtos_utilizados: op.itens ?? [itemEstoque(), itemPeca()], dados_pagamento: { forma: "pix" } },
       ...op.os,
     }],
+    vendas: op.vendas ?? [linhaVenda(), linhaPeca()],
     clientes: op.cliente === null ? [] : [{ id: CLIENTE, user_id: DONO_LIBERADO, nome: "Cliente Falso Silva", cpf: CPF_CLIENTE, cnpj: null, estado: "SP", ...op.cliente }],
     configuracoes_loja: [{ id: "loja-5c", user_id: DONO_LIBERADO, empresa_id: null, estado: "SP", inscricao_estadual: "110042490114", created_at: "2026-01-01" }],
     produtos: [{ id: PRODUTO, user_id: DONO_LIBERADO, ncm: "39199090", cest: null, unidade: "UN", perfil_tributario_id: PERFIL, tem_nota_entrada: true, ...op.produto }],

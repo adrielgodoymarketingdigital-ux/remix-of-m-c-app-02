@@ -187,4 +187,7 @@ Deno.test("dono em PRODUÇÃO: só alíquota e atividade do Simples; um campo a 
   const r = await handler(post({ nfse_aliquota_simples: "7,5", nfse_atividade_simples: null }, "token-dono"));
   assertEquals(r.status, 200);
   assertEquals(tabelas.fiscal_config, [{ ...linha(), nfse_aliquota_simples: "7.5" }] as Linha[]);
+  // Fiscal 9: a escolha do PDV é da loja, também em produção.
+  assertEquals((await handler(post({ pdv_ao_fechar: "emitir" }, "token-dono"))).status, 200);
+  assertEquals(tabelas.fiscal_config, [{ ...linha(), nfse_aliquota_simples: "7.5", pdv_ao_fechar: "emitir" }] as Linha[]);
 });

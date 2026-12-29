@@ -13,8 +13,8 @@ export interface Dependencias extends DependenciasAcesso {
   novoId?: () => string;
 }
 
-/** Em produção o dono só muda estes dois; o resto é do suporte/admin (D3, decisão 3). */
-export const CAMPOS_DONO_EM_PRODUCAO: readonly string[] = ["nfse_aliquota_simples", "nfse_atividade_simples"];
+/** Em produção o dono só muda estes; o resto é do suporte/admin (D3, decisão 3). pdv_ao_fechar é só a tela do PDV. */
+export const CAMPOS_DONO_EM_PRODUCAO: readonly string[] = ["nfse_aliquota_simples", "nfse_atividade_simples", "pdv_ao_fechar"];
 
 export const MSG_SALVAR = {
   soSimples: "Em produção, você pode mudar só a alíquota e a atividade do Simples Nacional. Para o resto, fale com o suporte.",

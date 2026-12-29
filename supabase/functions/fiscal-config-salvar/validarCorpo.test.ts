@@ -142,3 +142,9 @@ Deno.test("reforma: atividade do Simples aceita só os 9 valores da Spedy (exato
   }
   assertEquals(erro({ nfse_atividade_simples: 3 }), "Atividade do Simples Nacional: envie texto ou null.");
 });
+
+Deno.test("PDV (Fiscal 9): ao fechar a venda aceita só os três valores; vazio/null volta ao padrão", () => {
+  for (const v of ["perguntar", "emitir", "so_fechar"]) assertEquals(validarCorpo({ pdv_ao_fechar: v }), { ok: true, dados: { pdv_ao_fechar: v } });
+  for (const v of [null, "", "  "]) assertEquals(validarCorpo({ pdv_ao_fechar: v }), { ok: true, dados: { pdv_ao_fechar: "perguntar" } });
+  for (const v of ["sempre", "EMITIR", true, 1]) assertEquals(validarCorpo({ pdv_ao_fechar: v }).ok, false);
+});

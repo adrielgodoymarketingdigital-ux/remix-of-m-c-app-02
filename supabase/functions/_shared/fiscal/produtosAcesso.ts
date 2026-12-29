@@ -11,14 +11,14 @@ import {
   chaveCadastro,
   type CodigoPendenciaProdutos,
   type FaltaPerfil,
-  idsCadastroNotaProdutos,
-  perfisLinhaNotaProdutos,
+  idsCadastroItens,
+  perfisLinhaItens,
   type PerfilTributarioLinha,
   type PerfilTributarioNota,
   separarPerfis,
-  situacaoNotaProdutosOS,
   type SituacaoNotaProdutos,
 } from "./notaProdutosOS.ts";
+import type { DocumentoProdutos } from "./fonteProdutos.ts";
 import type { ClienteProdutos, ProvedorProdutos } from "./produtos.ts";
 import type { AcessoProducaoProdutos } from "./produtosProducao.ts";
 import { aceiteVale, hashTermos, TEXTO_TERMOS_FISCAIS, VERSAO_TERMOS_FISCAIS } from "./termosFiscais.ts";
@@ -54,7 +54,7 @@ export const MSG_PRODUTOS = {
 
 /** Textos curtos do que falta (a tela mostra a lista completa, com o que fazer). */
 const FALTA: Record<CodigoPendenciaProdutos, string> = {
-  sem_itens: "peças ou produtos na OS",
+  sem_itens: "peças ou produtos",
   peca_separada_sem_dados: "dados fiscais da peça separada",
   item_sem_cadastro: "cadastro do item",
   item_sem_ncm: "NCM",
@@ -77,7 +77,12 @@ const FALTA: Record<CodigoPendenciaProdutos, string> = {
   loja_sem_csc: "CSC da NFC-e",
   cliente_cnpj_sem_endereco: "endereço completo do cliente",
   os_com_desconto: "OS sem desconto",
-  pagamento_indefinido: "uma forma de pagamento única na OS",
+  pagamento_indefinido: "pagamento em dinheiro, Pix, débito ou crédito (na OS, uma forma só)",
+  venda_cancelada: "venda sem item cancelado",
+  venda_a_receber: "venda já paga (a receber ou parcelada pela loja ainda não sai com nota)",
+  venda_com_troca: "venda sem aparelho recebido na troca",
+  aparelho: "venda sem aparelho (celular tem regra fiscal própria e ainda não sai nesta nota)",
+  cliente_documento_invalido: "CPF ou CNPJ do cliente correto",
 };
 
 const FALTA_PERFIL: Record<FaltaPerfil, string> = {
@@ -105,7 +110,7 @@ export async function termosAceitos(deps: Pick<DependenciasFiscais, "db">, userI
   return aceiteVale(a.data, atual);
 }
 
-export interface DadosProdutosOS {
+export interface DadosProdutos {
   situacao: SituacaoNotaProdutos;
   cliente: ClienteProdutos | null;
   perfis: Record<string, PerfilTributarioNota>;
@@ -115,8 +120,8 @@ export interface DadosProdutosOS {
  * Lê tudo que a nota usa, SEMPRE do próprio usuário, e roda a regra "O que falta".
  * Qualquer erro de leitura lança: nunca emitir na dúvida.
  */
-export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: string; os: Linha; config: Linha; cscGuardado: boolean }): Promise<DadosProdutosOS> {
-  const { userId, os, config } = p;
+export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: string; documento: DocumentoProdutos; config: Linha; cscGuardado: boolean }): Promise<DadosProdutos> {
+  const { userId, documento, config } = p;
   const lista = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<Linha[]> => {
     const r = await q;
     if (r.error) throw new Error(r.error.message);
@@ -124,17 +129,17 @@ export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: s
   };
 
   let cliente: ClienteProdutos | null = null;
-  if (os.cliente_id) {
+  if (documento.clienteId) {
     cliente = ((await lista(deps.db.from("clientes")
       .select("id,nome,cpf,cnpj,endereco,numero,complemento,bairro,cidade,estado,cep,inscricao_estadual")
-      .eq("id", os.cliente_id).eq("user_id", userId)))[0] as ClienteProdutos | undefined) ?? null;
-    // A OS aponta para um cliente que não dá para ler: sem ele o modelo (NFC-e × NF-e) seria chute.
-    if (!cliente) throw new Error("cliente da OS não encontrado");
+      .eq("id", documento.clienteId).eq("user_id", userId)))[0] as ClienteProdutos | undefined) ?? null;
+    // O documento aponta para um cliente que não dá para ler: sem ele o modelo (NFC-e × NF-e) seria chute.
+    if (!cliente) throw new Error("cliente não encontrado");
   }
   const loja = (await lista(deps.db.from("configuracoes_loja").select("estado,inscricao_estadual,created_at")
     .eq("user_id", userId).is("empresa_id", null).order("created_at", { ascending: true }).limit(1)))[0] ?? null;
 
-  const ids = idsCadastroNotaProdutos(os.avarias);
+  const ids = idsCadastroItens(documento.itens);
   const cadastros: Record<string, CadastroFiscalItem> = {};
   const comXmlEntrada = new Set<string>();
   for (const [tabela, tipo, coluna, doTipo] of [["produtos", "produto", "produto_id", ids.produtos], ["pecas", "peca", "peca_id", ids.pecas]] as const) {
@@ -156,7 +161,7 @@ export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: s
     for (const x of xml) if (x[coluna] && validas.has(x.importacao_id)) comXmlEntrada.add(chaveCadastro(tipo, String(x[coluna])));
   }
 
-  const idsPerfil = [...new Set([...Object.values(cadastros).map((c) => c.perfil_tributario_id), ...perfisLinhaNotaProdutos(os.avarias)])].filter(Boolean);
+  const idsPerfil = [...new Set([...Object.values(cadastros).map((c) => c.perfil_tributario_id), ...perfisLinhaItens(documento.itens)])].filter(Boolean);
   // Modelo global validado ou perfil DESTE dono, ativo, confirmado e completo. A service
   // role não passa pelo RLS: quem barra o perfil de outra loja é separarPerfis.
   const linhasPerfil = idsPerfil.length === 0 ? [] : await lista(deps.db.from("fiscal_perfis_tributarios")
@@ -164,8 +169,7 @@ export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: s
     .in("id", idsPerfil));
   const { perfis, pendentes } = separarPerfis(linhasPerfil as unknown as PerfilTributarioLinha[], userId);
 
-  const situacao = situacaoNotaProdutosOS({
-    avarias: os.avarias,
+  const situacao = documento.situacao({
     cliente,
     cadastros,
     perfisValidados: new Set(Object.keys(perfis)),
@@ -174,7 +178,7 @@ export async function lerDadosProdutos(deps: DependenciasFiscais, p: { userId: s
     config,
     loja,
     cscConfigurado: p.cscGuardado,
-    emissao: { perfis, ufLoja: (loja?.estado as string | null) ?? null, pagamento: os },
+    emissao: { perfis, ufLoja: (loja?.estado as string | null) ?? null },
   });
   return { situacao, cliente, perfis };
 }
