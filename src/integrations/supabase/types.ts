@@ -2033,6 +2033,9 @@ export type Database = {
           empresa_id: string | null
           id: string
           motivo: string | null
+          natureza: string | null
+          periodo_fim: string | null
+          periodo_inicio: string | null
           tipo: string
           user_id: string
           valor: number
@@ -2046,6 +2049,9 @@ export type Database = {
           empresa_id?: string | null
           id?: string
           motivo?: string | null
+          natureza?: string | null
+          periodo_fim?: string | null
+          periodo_inicio?: string | null
           tipo: string
           user_id: string
           valor: number
@@ -2059,6 +2065,9 @@ export type Database = {
           empresa_id?: string | null
           id?: string
           motivo?: string | null
+          natureza?: string | null
+          periodo_fim?: string | null
+          periodo_inicio?: string | null
           tipo?: string
           user_id?: string
           valor?: number
@@ -6913,6 +6922,23 @@ export type Database = {
         }[]
       }
       fiscal_meu_acesso: { Args: never; Returns: boolean }
+      fn_aplicacoes_resumo: {
+        Args: {
+          p_data_fim?: string
+          p_data_inicio?: string
+          p_empresa_id: string
+          p_is_filial: boolean
+          p_user_id: string
+        }
+        Returns: {
+          aplicado: number
+          mes: string
+          rendimento_aplicado: number
+          rendimento_conta: number
+          resgatado: number
+          retirado: number
+        }[]
+      }
       fn_extrato_eventos_raw: {
         Args: {
           p_data_fim?: string
