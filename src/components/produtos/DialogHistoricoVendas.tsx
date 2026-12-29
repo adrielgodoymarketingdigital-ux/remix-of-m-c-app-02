@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock } from "lucide-react";
+import { ArrowLeft, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormatoMoedaProvider, ValorMonetario } from "@/components/ui/valor-monetario";
+import { useDevolverFoco } from "@/hooks/useDevolverFoco";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useNomesFormaPagamento } from "@/hooks/useNomesFormaPagamento";
@@ -144,13 +145,27 @@ function Conteudo({ item }: { item: ItemHistorico }) {
   );
 }
 
+interface DialogHistoricoVendasProps {
+  item: ItemHistorico | null;
+  onFechar: () => void;
+  /** Botão "Voltar" para a tela de baixo (aberto a partir do Dashboard). */
+  comVoltar?: boolean;
+}
+
 /** Histórico de vendas de um produto ou peça (só leitura). `item` nulo = fechado. */
-export function DialogHistoricoVendas({ item, onFechar }: { item: ItemHistorico | null; onFechar: () => void }) {
+export function DialogHistoricoVendas({ item, onFechar, comVoltar = false }: DialogHistoricoVendasProps) {
   const { t } = useTranslation("comum");
   const fmt = useFormatadores();
+  const foco = useDevolverFoco();
   return (
     <Dialog open={!!item} onOpenChange={(aberto) => !aberto && onFechar()}>
-      <DialogContent className="content-start sm:max-w-2xl">
+      <DialogContent {...foco} className="content-start sm:max-w-2xl">
+        {comVoltar && (
+          <Button variant="ghost" size="sm" className="-ml-2 -mt-1 w-fit px-2" onClick={onFechar}>
+            <ArrowLeft aria-hidden />
+            {t("historicoVendas.voltar")}
+          </Button>
+        )}
         <DialogHeader className="pr-8 text-left">
           <DialogTitle className="break-words leading-snug">{t("historicoVendas.titulo", { nome: item?.nome ?? "" })}</DialogTitle>
           <DialogDescription>{t("historicoVendas.descricao")}</DialogDescription>

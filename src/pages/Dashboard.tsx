@@ -1847,7 +1847,7 @@ const Dashboard = () => {
             </Card>
           </div>
 
-          {/* Vendas por dia da semana e mais vendidos (consulta própria, pela data da venda) */}
+          {/* Vendas do período: números, dia da semana e mais vendidos (consulta própria, pela data da venda) */}
           <SecaoVendasPeriodo
             inicio={format(datasMesAtualParaResumo.inicio, "yyyy-MM-dd")}
             fim={format(datasMesAtualParaResumo.fim, "yyyy-MM-dd")}

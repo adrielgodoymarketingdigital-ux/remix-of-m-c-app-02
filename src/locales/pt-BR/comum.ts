@@ -303,6 +303,7 @@ const comum = {
   // DialogHistoricoVendas (lista de Produtos e "Mais vendidos" do Dashboard).
   historicoVendas: {
     verVendas: "Ver vendas",
+    voltar: "Voltar",
     titulo: "Histórico de vendas — {{nome}}",
     descricao: "Pela data da venda, no horário de Brasília. Vendas canceladas não entram.",
     unidades: "Unidades vendidas",

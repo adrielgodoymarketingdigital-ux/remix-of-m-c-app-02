@@ -1,9 +1,10 @@
-import { useMemo } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useIdentidadeLeitura } from "@/hooks/useResolvedUserId";
 import { limitesDiaBrasilia } from "@/lib/dataBrasilia";
+import type { Periodo } from "@/lib/vendas/periodosVendas";
 import { separarVendasRealizadas, type VendaRealizada } from "@/lib/vendas/vendasRealizadas.core";
 
 /** Produto ou peça cujo histórico será aberto. */
@@ -14,8 +15,9 @@ export interface ItemHistorico {
 }
 
 const COLUNAS =
-  "id, data, produto_id, peca_id, dispositivo_id, cliente_id, funcionario_id, quantidade, total, custo_unitario, valor_desconto_manual, valor_desconto_cupom, parcela_numero, total_parcelas, grupo_venda, forma_pagamento, segunda_forma_pagamento, observacoes, cancelada, deleted_at, produtos(nome)" as const;
+  "id, data, produto_id, peca_id, dispositivo_id, cliente_id, funcionario_id, quantidade, total, custo_unitario, valor_desconto_manual, valor_desconto_cupom, parcela_numero, total_parcelas, grupo_venda, forma_pagamento, segunda_forma_pagamento, observacoes, cancelada, deleted_at, produtos(nome), pecas(nome)" as const;
 const POR_REQUISICAO = 1000;
+const PAGINAS_POR_LOTE = 4;
 
 interface Filtro {
   userId: string;
@@ -23,7 +25,7 @@ interface Filtro {
   isFilial: boolean;
   item?: Pick<ItemHistorico, "id" | "tipo">;
   /** Dias de calendário de Brasília (AAAA-MM-DD), pela data da venda. */
-  periodo?: { inicio: string; fim: string };
+  periodo?: Periodo;
 }
 
 /** Linhas ativas de `vendas` do item ou do período; mesmo filtro de loja da tela de Vendas. */
@@ -52,11 +54,13 @@ async function carregarLinhas({ userId, empresaId, isFilial, item, periodo }: Fi
     return data ?? [];
   };
 
+  // Mais de mil linhas (loja grande, 90 dias): as páginas seguintes vêm em lotes simultâneos.
   const linhas = await pagina(0);
-  for (let ultima = linhas.length; ultima === POR_REQUISICAO; ) {
-    const mais = await pagina(linhas.length);
-    linhas.push(...mais);
-    ultima = mais.length;
+  for (let completa = linhas.length === POR_REQUISICAO; completa; ) {
+    const de = linhas.length;
+    const lote = await Promise.all(Array.from({ length: PAGINAS_POR_LOTE }, (_, i) => pagina(de + i * POR_REQUISICAO)));
+    for (const mais of lote) linhas.push(...mais);
+    completa = lote[lote.length - 1].length === POR_REQUISICAO;
   }
   return linhas;
 }
@@ -85,22 +89,30 @@ export function useHistoricoVendasItem(item: ItemHistorico | null) {
   return { ...separadas, carregando: consulta.isPending, erro: consulta.isError, recarregar: consulta.refetch };
 }
 
-/** Vendas do período (datas de Brasília), com os nomes dos produtos. Uma consulta só. */
-export function useVendasDoPeriodo(inicio: string, fim: string) {
+const CHAVE_PERIODO = "vendas-do-periodo";
+
+/**
+ * Vendas do período (datas de Brasília), com os nomes dos produtos e peças. Uma
+ * consulta só. `reaproveitar`: usa o que já está em cache (troca de período no diálogo).
+ */
+export function useVendasDoPeriodo({ inicio, fim }: Periodo, { reaproveitar = false } = {}) {
   const { userId, empresaId, isFilial, carregando } = useLojaDaLeitura();
   const consulta = useQuery({
-    queryKey: ["vendas-do-periodo", userId, empresaId, isFilial, inicio, fim],
+    queryKey: [CHAVE_PERIODO, userId, empresaId, isFilial, inicio, fim],
     queryFn: () => carregarLinhas({ userId: userId!, empresaId, isFilial, periodo: { inicio, fim } }),
     enabled: !!userId && !carregando,
-    staleTime: 0,
+    staleTime: reaproveitar ? 5 * 60_000 : 0,
   });
-  const dados = useMemo(() => {
-    const linhas = consulta.data ?? [];
-    const nomes = new Map<string, string>();
-    for (const l of linhas) if (l.produto_id && l.produtos?.nome) nomes.set(l.produto_id, l.produtos.nome);
-    return { vendas: separarVendasRealizadas(linhas).vendas, nomes };
-  }, [consulta.data]);
-  return { ...dados, carregando: consulta.isPending, erro: consulta.isError, recarregar: consulta.refetch };
+  const vendas = useMemo(() => separarVendasRealizadas(consulta.data ?? []).vendas, [consulta.data]);
+  return { vendas, carregando: consulta.isPending, erro: consulta.isError, recarregar: consulta.refetch };
+}
+
+/** Ao entrar no Dashboard, os períodos em cache de antes voltam a valer como antigos (pode ter havido venda no PDV). */
+export function useRenovarPeriodosAoEntrar() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: [CHAVE_PERIODO], refetchType: "none" });
+  }, [queryClient]);
 }
 
 const idsUnicos = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => !!id))];

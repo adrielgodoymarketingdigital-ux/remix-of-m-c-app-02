@@ -271,6 +271,7 @@ const comum: Traducao<typeof comumPtBR> = {
   },
   historicoVendas: {
     verVendas: "Ver ventas",
+    voltar: "Volver",
     titulo: "Historial de ventas — {{nome}}",
     descricao: "Según la fecha de la venta, en el horario de Brasilia. Las ventas canceladas no se incluyen.",
     unidades: "Unidades vendidas",

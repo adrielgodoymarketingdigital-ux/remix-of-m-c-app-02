@@ -1,127 +1,143 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
+import { DialogVendasPeriodo } from "@/components/dashboard/DialogVendasPeriodo";
+import { BarrasDiaSemana, ErroVendas, NumerosDoPeriodo, PermissaoValoresContext, SemVendas, ValorProtegido } from "@/components/dashboard/vendasPeriodoPartes";
 import { DialogHistoricoVendas } from "@/components/produtos/DialogHistoricoVendas";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
-import { useVendasDoPeriodo, type ItemHistorico } from "@/hooks/useVendasRealizadas";
+import { useRenovarPeriodosAoEntrar, useVendasDoPeriodo, type ItemHistorico } from "@/hooks/useVendasRealizadas";
 import { cn } from "@/lib/utils";
-import { melhorDiaDaSemana, rankingProdutos, vendasPorDiaDaSemana } from "@/lib/vendas/vendasRealizadas.core";
-
-function Cartao({ titulo, subtitulo, children }: { titulo: string; subtitulo: string; children: ReactNode }) {
-  return (
-    <section className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <h2 className="text-base font-bold text-foreground">{titulo}</h2>
-      <p className="mb-4 mt-0.5 text-xs text-muted-foreground">{subtitulo}</p>
-      {children}
-    </section>
-  );
-}
+import { melhorDiaDaSemana, rankingItens, resumoDoPeriodo, vendasPorDiaDaSemana } from "@/lib/vendas/vendasRealizadas.core";
 
 /**
- * "Vendas por dia da semana" e "Mais vendidos" do mês escolhido no Dashboard
- * (datas AAAA-MM-DD). Consulta própria: não altera nenhum número dos outros cards.
+ * "Vendas do período": o mês escolhido no Dashboard (datas AAAA-MM-DD). Consulta
+ * própria: não altera nenhum número dos outros cards.
+ *
+ * O cartão inteiro abre o diálogo: é a área de "Ver todos os itens" (um botão de
+ * verdade) esticada por cima do cartão; os outros botões ficam acima dela (z-10).
  */
 export function SecaoVendasPeriodo({ inicio, fim }: { inicio: string; fim: string }) {
   const { t } = useTranslation("dashboard");
   const fmt = useFormatadores();
-  const { temAcessoModulo } = useFuncionarioPermissoes();
-  const { vendas, nomes, carregando, erro, recarregar } = useVendasDoPeriodo(inicio, fim);
+  const { temAcessoModulo, podeVerTotalVendas, podeVerLucros } = useFuncionarioPermissoes();
+  const { vendas, carregando, erro, recarregar } = useVendasDoPeriodo({ inicio, fim });
+  useRenovarPeriodosAoEntrar();
   const [itemAberto, setItemAberto] = useState<ItemHistorico | null>(null);
-  const podeAbrirHistorico = temAcessoModulo("vendas");
+  const [dialogoAberto, setDialogoAberto] = useState(false);
+  const podeAbrir = temAcessoModulo("vendas");
 
+  const podeVer = useMemo(() => ({ total: podeVerTotalVendas, lucro: podeVerLucros }), [podeVerTotalVendas, podeVerLucros]);
+
+  const resumo = useMemo(() => resumoDoPeriodo(vendas), [vendas]);
   const dias = useMemo(() => vendasPorDiaDaSemana(vendas), [vendas]);
-  const ranking = useMemo(() => rankingProdutos(vendas), [vendas]);
+  const ranking = useMemo(() => rankingItens(vendas, { limite: 5 }), [vendas]);
   const melhorDia = melhorDiaDaSemana(dias);
-  const maiorValor = Math.max(0, ...dias.map((d) => d.valor));
-  const nomesDias = t("vendasPeriodo.dias", { returnObjects: true }) as readonly string[];
-  const nomesCurtos = t("vendasPeriodo.diasCurtos", { returnObjects: true }) as readonly string[];
 
-  const estado = erro ? (
-    <div className="space-y-3 py-8 text-center text-sm text-muted-foreground">
-      <p>{t("vendasPeriodo.erro")}</p>
-      <Button variant="outline" size="sm" onClick={() => recarregar()}>{t("vendasPeriodo.tentarDeNovo")}</Button>
-    </div>
-  ) : carregando ? (
-    <Skeleton className="h-52 w-full rounded-xl" />
-  ) : null;
-  const vazio = <p className="py-10 text-center text-sm text-muted-foreground">{t("vendasPeriodo.semVendas")}</p>;
+  const conteudo = erro ? <ErroVendas aoTentar={() => recarregar()} />
+    : carregando ? (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-16 w-full rounded-xl" />
+        <Skeleton className="h-52 w-full rounded-xl" />
+      </div>
+    ) : vendas.length === 0 ? <SemVendas /> : (
+      <>
+        <NumerosDoPeriodo resumo={resumo} melhorDia={melhorDia} />
+        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="min-w-0">
+            <h3 className="mb-3 text-sm font-semibold text-foreground lg:text-sm">{t("vendasPeriodo.porDia")}</h3>
+            <BarrasDiaSemana dias={dias} melhorDia={melhorDia} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="mb-1 text-sm font-semibold text-foreground lg:text-sm">{t("vendasPeriodo.maisVendidos")}</h3>
+            {ranking.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">{t("vendasPeriodo.semItens")}</p>
+            ) : (
+              <ol>
+                {ranking.map((item, i) => {
+                  const nome = item.nome ?? t("vendasPeriodo.itemIndisponivel");
+                  const linha = (
+                    <>
+                      <span className="w-4 shrink-0 text-sm font-bold text-muted-foreground">{i + 1}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-sm font-medium text-foreground">{nome}</span>
+                        <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
+                          <span
+                            className="block h-full rounded-full bg-primary"
+                            style={{ width: `${ranking[0].unidades > 0 ? (item.unidades / ranking[0].unidades) * 100 : 0}%` }}
+                          />
+                        </span>
+                      </span>
+                      <span className="min-w-[5.5rem] shrink-0 text-right">
+                        <span className="block text-sm font-semibold text-foreground">{t("vendasPeriodo.unidades", { count: item.unidades })}</span>
+                        <ValorProtegido tipo="total" valor={item.valor} className="text-xs text-muted-foreground" />
+                      </span>
+                    </>
+                  );
+                  const classe = "flex w-full items-center gap-3 rounded-lg px-1.5 py-2 text-left";
+                  return (
+                    <li key={`${item.tipo}-${item.id}`}>
+                      {podeAbrir ? (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => setItemAberto({ id: item.id, tipo: item.tipo, nome })}
+                          className={cn(classe, "relative z-10 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+                        >
+                          {linha}
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        </button>
+                      ) : <div className={classe}>{linha}</div>}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+        </div>
+      </>
+    );
 
   return (
-    <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Cartao titulo={t("vendasPeriodo.porDia")} subtitulo={t("vendasPeriodo.criterio")}>
-        {estado ?? (melhorDia === null ? vazio : (
-          <>
-            <p className="mb-3 text-sm font-semibold text-foreground">{t("vendasPeriodo.melhorDia", { dia: nomesDias[melhorDia] })}</p>
-            <ul className="space-y-2.5">
-              {dias.map(({ dia, valor, quantidade }) => (
-                <li
-                  key={dia}
-                  data-dia={dia}
-                  data-melhor={dia === melhorDia || undefined}
-                  className={cn("grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-2 text-xs sm:text-sm", dia === melhorDia ? "font-bold text-foreground" : "text-muted-foreground")}
-                >
-                  <span aria-hidden>{nomesCurtos[dia]}</span>
-                  <span className="sr-only">{nomesDias[dia]}</span>
-                  <span aria-hidden className="h-4">
-                    <span
-                      className={cn("block h-full rounded-r", dia === melhorDia ? "bg-primary" : "bg-primary/40")}
-                      style={{ width: maiorValor > 0 && valor > 0 ? `${Math.max((valor / maiorValor) * 100, 2)}%` : 0 }}
-                    />
-                  </span>
-                  <span className="text-right">
-                    <ValorMonetario valor={valor} className="text-foreground" />
-                    <span className="ml-1.5 inline-block min-w-[4.5rem] text-xs font-normal text-muted-foreground">
-                      {t("vendasPeriodo.vendas", { count: quantidade })}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ))}
-      </Cartao>
+    <PermissaoValoresContext.Provider value={podeVer}>
+      <section
+        aria-labelledby="vendas-periodo-titulo"
+        data-vendas-periodo
+        className={cn("relative mb-6 min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5", podeAbrir && "transition-colors hover:border-primary/50")}
+      >
+        <div className="mb-4 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 id="vendas-periodo-titulo" className="text-base font-bold text-foreground lg:text-lg">{t("vendasPeriodo.titulo")}</h2>
+            <p className="text-xs text-muted-foreground">{t("vendasPeriodo.intervalo", { inicio: fmt.data(inicio), fim: fmt.data(fim) })}</p>
+          </div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon" className="relative z-10 -mr-2 -mt-2 shrink-0 text-muted-foreground" aria-label={t("vendasPeriodo.comoCalcula")}>
+                <Info aria-hidden />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="text-sm">{t("vendasPeriodo.criterio")}</PopoverContent>
+          </Popover>
+        </div>
+        {conteudo}
+        {podeAbrir && (
+          <Button
+            variant="ghost"
+            aria-haspopup="dialog"
+            onClick={() => setDialogoAberto(true)}
+            className="mt-3 w-full text-primary after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-primary"
+          >
+            {t("vendasPeriodo.verTodos")}
+            <ChevronRight aria-hidden />
+          </Button>
+        )}
+      </section>
 
-      <Cartao titulo={t("vendasPeriodo.maisVendidos")} subtitulo={t("vendasPeriodo.maisVendidosCriterio")}>
-        {estado ?? (ranking.length === 0 ? vazio : (
-          <ol className="divide-y divide-border">
-            {ranking.map(({ produtoId, unidades, valor }, i) => {
-              const nome = nomes.get(produtoId) ?? t("vendasPeriodo.produtoIndisponivel");
-              const linha = (
-                <>
-                  <span className="w-5 shrink-0 text-sm font-bold text-muted-foreground">{i + 1}</span>
-                  <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">{nome}</span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-sm font-semibold text-foreground">{t("vendasPeriodo.unidades", { count: unidades })}</span>
-                    <ValorMonetario valor={valor} className="text-xs text-muted-foreground" />
-                  </span>
-                </>
-              );
-              return (
-                <li key={produtoId}>
-                  {podeAbrirHistorico ? (
-                    <button
-                      type="button"
-                      onClick={() => setItemAberto({ id: produtoId, tipo: "produto", nome })}
-                      className="flex w-full items-center gap-2 rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-accent"
-                    >
-                      {linha}
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-2 px-1 py-2.5">{linha}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        ))}
-      </Cartao>
-
-      <DialogHistoricoVendas item={itemAberto} onFechar={() => setItemAberto(null)} />
-    </div>
+      <DialogVendasPeriodo aberto={dialogoAberto} onFechar={() => setDialogoAberto(false)} mes={{ inicio, fim }} />
+      <DialogHistoricoVendas item={itemAberto} onFechar={() => setItemAberto(null)} comVoltar />
+    </PermissaoValoresContext.Provider>
   );
 }
