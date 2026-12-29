@@ -94,8 +94,11 @@ function tabelasBase({ admin, idioma }) {
   };
 }
 
-const ABAS = ["Perfil", "Logo", "Aparência", "Cores", "Numeração", "Notificações", "Permissões", "Preview", "Exportação"];
-const ABAS_ES = ["Perfil", "Logo", "Apariencia", "Colores", "Numeración", "Notificaciones", "Permisos", "Vista previa", "Exportación"];
+const ABAS = ["Perfil", "Logo", "Aparência", "Cores", "Numeração", "Notificações", "Permissões", "Recibo", "Exportação"];
+const ABAS_ES = ["Perfil", "Logo", "Apariencia", "Colores", "Numeración", "Notificaciones", "Permisos", "Recibo", "Exportación"];
+// Aba principal de cada seção acima (sem ela = Loja, que já abre).
+const GRUPOS = { Notificações: "Conta", Permissões: "Conta", Exportação: "Conta", Recibo: "Vendas e PDV" };
+const GRUPOS_ES = { Notificaciones: "Cuenta", Permisos: "Cuenta", Exportación: "Cuenta", Recibo: "Ventas y caja" };
 
 // Casos: tela + rota + o que fazer depois de abrir.
 function casos() {
@@ -107,7 +110,7 @@ function casos() {
       const extras = perfil === "naoadmin-perfil-es" ? { localStorage: { mecapp_idioma: "es" }, locale: "es-MX", query: "?lang=es" } : {};
       const abas = perfil === "admin-es" ? ABAS_ES : ABAS;
       lista.push({ nome: `${perfil}-${tela}-dashboard`, tela, admin, idioma, rota: "/dashboard", ...extras });
-      abas.forEach((aba, i) => lista.push({ nome: `${perfil}-${tela}-configuracoes-${ABAS[i].normalize("NFD").replace(/[^\w]/g, "").toLowerCase()}`, tela, admin, idioma, rota: "/configuracoes", aba, ...extras }));
+      abas.forEach((aba, i) => lista.push({ nome: `${perfil}-${tela}-configuracoes-${ABAS[i].normalize("NFD").replace(/[^\w]/g, "").toLowerCase()}`, tela, admin, idioma, rota: "/configuracoes", aba, grupo: (perfil === "admin-es" ? GRUPOS_ES : GRUPOS)[aba], ...extras }));
       if (tela === "celular") {
         lista.push({ nome: `${perfil}-${tela}-menu-gaveta`, tela, admin, idioma, rota: "/dashboard", gaveta: true, ...extras });
         lista.push({ nome: `${perfil}-${tela}-menu-personalizar`, tela, admin, idioma, rota: "/dashboard", gaveta: true, personalizar: true, ...extras });
@@ -255,6 +258,10 @@ for (const caso of casos()) {
       await pg.goto(`${BASE}${caso.rota}${caso.query ?? ""}`);
       await assentar(pg);
       if (!new URL(pg.url()).pathname.startsWith(caso.rota)) erros.push(`redirecionou para ${pg.url()}`);
+      if (caso.grupo) {
+        await pg.getByRole("tab", { name: caso.grupo, exact: true }).click();
+        await assentar(pg);
+      }
       if (caso.aba) {
         await pg.getByRole("tab", { name: caso.aba, exact: true }).click();
         await assentar(pg);

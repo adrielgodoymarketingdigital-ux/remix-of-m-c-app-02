@@ -105,8 +105,13 @@ export function localDaUrl(params: URLSearchParams, acessos: AcessosConfiguracoe
   if (acesso === null) return { situacao: "carregando" };
   if (acesso) return { situacao: "ok", aba, secao: alvo };
   if (aba === "fiscal") return { situacao: "negado" };
+  return { situacao: "ok", aba, secao: secaoInicial(aba, acessos) };
+}
+
+/** Seção que abre ao tocar na aba (a inicial ou, se a pessoa não a vê, a primeira que vê). */
+export function secaoInicial(aba: AbaConfiguracoes, acessos: AcessosConfiguracoes): SecaoConfiguracoes {
   const visiveis = secoesVisiveis(aba, acessos);
-  return { situacao: "ok", aba, secao: visiveis.includes(SECAO_INICIAL[aba]) ? SECAO_INICIAL[aba] : visiveis[0] };
+  return visiveis.includes(SECAO_INICIAL[aba]) ? SECAO_INICIAL[aba] : visiveis[0];
 }
 
 /** Parâmetros com a aba/seção trocadas; os outros (ex.: ?lang=es) ficam. */
