@@ -9,13 +9,23 @@ import { Caixa } from "@/types/caixa";
 import { useTranslation } from "react-i18next";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { AvisoRelogioAparelho } from "@/components/pdv/AvisoRelogioAparelho";
+import {
+  CAMPOS_ABERTURA_VAZIOS,
+  calcularAbertura,
+  guardarModoAbertura,
+  lerModoAbertura,
+  type DetalheSaldoInicial,
+  type ModoAbertura,
+} from "@/lib/caixa/aberturaCaixa";
 import i18n from "@/lib/i18n/instancia";
+
+const PARTES = ["pix", "notas", "moedas"] as const;
 
 interface DialogAberturaCaixaProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCaixaAberto: (caixa: Caixa) => void;
-  abrirCaixa: (saldoInicial: number, observacoes?: string) => Promise<Caixa | null>;
+  abrirCaixa: (saldoInicial: number, observacoes?: string, detalhe?: DetalheSaldoInicial | null) => Promise<Caixa | null>;
 }
 
 export function DialogAberturaCaixa({ open, onOpenChange, onCaixaAberto, abrirCaixa }: DialogAberturaCaixaProps) {
@@ -24,18 +34,33 @@ export function DialogAberturaCaixa({ open, onOpenChange, onCaixaAberto, abrirCa
   const fmt = useFormatadores();
   // Toasts depois do await: lidos na hora (convencoes.md, item 10).
   const tAgora = (chave: string) => i18n.t(chave, { ns: "pdv" });
+  const [modo, setModo] = useState<ModoAbertura>(lerModoAbertura);
   const [saldoInicial, setSaldoInicial] = useState(0);
+  const [campos, setCampos] = useState(CAMPOS_ABERTURA_VAZIOS);
   const [observacoes, setObservacoes] = useState("");
   const [salvando, setSalvando] = useState(false);
+
+  const separado = calcularAbertura(campos);
+
+  // Do separado para o total, o valor já somado vai junto.
+  const trocarModo = (novo: ModoAbertura) => {
+    if (novo === "total") setSaldoInicial(separado.total);
+    else setCampos(CAMPOS_ABERTURA_VAZIOS);
+    setModo(novo);
+    guardarModoAbertura(novo);
+  };
 
   const handleAbrir = async () => {
     setSalvando(true);
     try {
-      const caixa = await abrirCaixa(saldoInicial, observacoes || undefined);
+      const caixa = modo === "separado"
+        ? await abrirCaixa(separado.total, observacoes || undefined, separado.detalhe)
+        : await abrirCaixa(saldoInicial, observacoes || undefined);
       if (!caixa) throw new Error(tAgora("caixa.abertura.falha"));
       toast({ title: tAgora("caixa.abertura.sucesso") });
       onCaixaAberto(caixa);
       setSaldoInicial(0);
+      setCampos(CAMPOS_ABERTURA_VAZIOS);
       setObservacoes("");
     } catch (err: unknown) {
       toast({
@@ -56,15 +81,44 @@ export function DialogAberturaCaixa({ open, onOpenChange, onCaixaAberto, abrirCa
         </DialogHeader>
         <div className="space-y-4 pt-2">
           <AvisoRelogioAparelho />
-          <div className="space-y-2">
-            <Label htmlFor="saldo-inicial">{t("caixa.abertura.saldoInicial", { simbolo: fmt.simboloMoeda })}</Label>
-            <InputDecimal
-              id="saldo-inicial"
-              min="0"
-              value={saldoInicial}
-              onChange={(v) => setSaldoInicial(Number(v) || 0)}
-            />
-          </div>
+          {modo === "separado" ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                {PARTES.map((parte) => (
+                  <div key={parte} className="min-w-0 space-y-2">
+                    <Label htmlFor={`abertura-${parte}`}>{t(`caixa.detalheInicial.${parte}`)}</Label>
+                    <InputDecimal
+                      id={`abertura-${parte}`}
+                      min="0"
+                      placeholder={t("caixa.abertura.valorPlaceholder")}
+                      value={campos[parte]}
+                      onChange={(v) => setCampos((atual) => ({ ...atual, [parte]: v }))}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between text-sm" aria-live="polite">
+                <span className="text-muted-foreground">{t("caixa.abertura.total")}</span>
+                <span className="font-semibold" data-total-abertura>{fmt.moeda(separado.total)}</span>
+              </div>
+              <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => trocarModo("total")}>
+                {t("caixa.abertura.informarTotal")}
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="saldo-inicial">{t("caixa.abertura.saldoInicial", { simbolo: fmt.simboloMoeda })}</Label>
+              <InputDecimal
+                id="saldo-inicial"
+                min="0"
+                value={saldoInicial}
+                onChange={(v) => setSaldoInicial(Number(v) || 0)}
+              />
+              <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => trocarModo("separado")}>
+                {t("caixa.abertura.informarSeparado")}
+              </Button>
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="obs-abertura">{t("caixa.abertura.observacoes")}</Label>
             <Input

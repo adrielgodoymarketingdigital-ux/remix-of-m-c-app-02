@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,8 @@ import { consultarComSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoD
 import { agregarVendasPorFuncionario, COLUNAS_VENDAS_CAIXA, SEM_FUNCIONARIO, somarVendasNoCaixa } from "@/lib/caixa/vendasDoCaixa";
 import { limiteSuperiorDaSoma } from "@/lib/caixa/janelaFechamento";
 import { AvisoRelogioAparelho } from "@/components/pdv/AvisoRelogioAparelho";
+import { DetalheSaldoInicialCaixa } from "@/components/pdv/DetalheSaldoInicialCaixa";
+import { lerDetalheSaldoInicial } from "@/lib/caixa/aberturaCaixa";
 import { relogioServidor } from "@/lib/horaBrasilia/relogioServidor";
 
 interface ResumoFechamento {
@@ -328,13 +330,16 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
 
   const linhasResumo = resumo
     ? [
-        { label: t("caixa.fechamento.saldoInicial"), valor: caixa.saldo_inicial },
+        { label: t("caixa.fechamento.saldoInicial"), valor: caixa.saldo_inicial, detalhe: caixa.saldo_inicial_detalhe },
         { label: t("caixa.fechamento.totalDinheiro"), valor: resumo.total_dinheiro },
         { label: t("caixa.fechamento.totalPix"), valor: resumo.total_pix },
         { label: t("caixa.fechamento.totalCartao"), valor: resumo.total_cartao },
         { label: t("caixa.fechamento.totalAReceber"), valor: resumo.total_a_receber },
       ]
     : [];
+
+  // Só aviso: o dinheiro esperado continua saindo do saldo inicial total.
+  const pixDaAbertura = lerDetalheSaldoInicial(caixa.saldo_inicial_detalhe)?.pix ?? 0;
 
   const temMovimentacoes = totalSangrias > 0 || totalSuprimentos > 0 || devolucoes.dinheiro > 0 || devolucoes.pix > 0;
 
@@ -352,11 +357,14 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
             <>
               <Card className="p-4 space-y-3">
                 <div className="space-y-2">
-                  {linhasResumo.map(({ label, valor }) => (
-                    <div key={label} className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">{label}</span>
-                      <span className="font-medium">{fmt.moeda(valor)}</span>
-                    </div>
+                  {linhasResumo.map(({ label, valor, detalhe }) => (
+                    <Fragment key={label}>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">{label}</span>
+                        <span className="font-medium">{fmt.moeda(valor)}</span>
+                      </div>
+                      <DetalheSaldoInicialCaixa detalhe={detalhe} formato="linhas" />
+                    </Fragment>
                   ))}
                 </div>
 
@@ -498,6 +506,11 @@ export function DialogFechamentoCaixa({ open, onOpenChange, caixa, onCaixaFechad
             <p className="text-xs text-muted-foreground">
               {t("caixa.fechamento.saldoContadoAjuda")}
             </p>
+            {pixDaAbertura > 0 && !carregandoResumo && (
+              <p className="text-xs text-amber-700 dark:text-amber-400" data-aviso-pix-abertura>
+                {t("caixa.fechamento.pixDaAbertura", { valor: fmt.moeda(pixDaAbertura) })}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

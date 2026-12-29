@@ -333,6 +333,10 @@ const pdv = {
     abertura: {
       titulo: "Abrir Caixa",
       saldoInicial: "Saldo Inicial ({{simbolo}})",
+      total: "Saldo inicial total",
+      valorPlaceholder: "0,00",
+      informarTotal: "Informar só o total",
+      informarSeparado: "Separar em Pix, notas e moedas",
       observacoes: "Observações (opcional)",
       observacoesPlaceholder: "Ex: Caixa do turno da manhã",
       abrindo: "Abrindo...",
@@ -340,6 +344,12 @@ const pdv = {
       sucesso: "Caixa aberto com sucesso!",
       erro: "Erro ao abrir caixa",
       falha: "Falha ao abrir caixa",
+    },
+    detalheInicial: {
+      titulo: "Saldo inicial separado:",
+      pix: "Pix",
+      notas: "Notas",
+      moedas: "Moedas",
     },
     erroDesconhecido: "Erro desconhecido",
     relogio: {
@@ -422,6 +432,7 @@ const pdv = {
       desconhecido: "Desconhecido",
       saldoContado: "Saldo Final Contado ({{simbolo}})",
       saldoContadoAjuda: "Informe o valor real que está no caixa físico agora",
+      pixDaAbertura: "O valor sugerido inclui {{valor}} de Pix da abertura, que não está na gaveta. Confira antes de confirmar.",
       observacoes: "Observações de fechamento (opcional)",
       observacoesPlaceholder: "Ex: Sangria de R$200 realizada",
       cancelar: "Cancelar",

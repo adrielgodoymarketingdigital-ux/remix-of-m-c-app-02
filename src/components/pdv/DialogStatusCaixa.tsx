@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DetalheSaldoInicialCaixa } from "@/components/pdv/DetalheSaldoInicialCaixa";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -105,6 +106,7 @@ export function DialogStatusCaixa({
                   </span>
                   <span className="font-medium">{fmt.moeda(caixaAtual.saldo_inicial)}</span>
                 </div>
+                <DetalheSaldoInicialCaixa detalhe={caixaAtual.saldo_inicial_detalhe} formato="linhas" />
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2 text-muted-foreground">
                     <Clock className="h-4 w-4" />

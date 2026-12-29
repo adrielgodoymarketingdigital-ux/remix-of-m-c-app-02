@@ -319,6 +319,10 @@ const pdv: Traducao<typeof pdvPtBR> = {
     abertura: {
       titulo: "Abrir caja",
       saldoInicial: "Saldo inicial ({{simbolo}})",
+      total: "Saldo inicial total",
+      valorPlaceholder: "0.00",
+      informarTotal: "Indicar solo el total",
+      informarSeparado: "Separar en Pix, billetes y monedas",
       observacoes: "Observaciones (opcional)",
       observacoesPlaceholder: "Ej.: Caja del turno de la mañana",
       abrindo: "Abriendo...",
@@ -326,6 +330,12 @@ const pdv: Traducao<typeof pdvPtBR> = {
       sucesso: "¡Caja abierta con éxito!",
       erro: "Error al abrir la caja",
       falha: "No se pudo abrir la caja",
+    },
+    detalheInicial: {
+      titulo: "Saldo inicial separado:",
+      pix: "Pix",
+      notas: "Billetes",
+      moedas: "Monedas",
     },
     erroDesconhecido: "Error desconocido",
     relogio: {
@@ -407,6 +417,7 @@ const pdv: Traducao<typeof pdvPtBR> = {
       desconhecido: "Desconocido",
       saldoContado: "Saldo final contado ({{simbolo}})",
       saldoContadoAjuda: "Indique el monto real que hay ahora en la caja",
+      pixDaAbertura: "El monto sugerido incluye {{valor}} de Pix de la apertura, que no está en el cajón. Verifíquelo antes de confirmar.",
       observacoes: "Observaciones del cierre (opcional)",
       observacoesPlaceholder: "Ej.: Retiro de 200 realizado",
       cancelar: "Cancelar",

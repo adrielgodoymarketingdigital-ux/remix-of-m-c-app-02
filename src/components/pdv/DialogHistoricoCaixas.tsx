@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { useNomesFormaPagamento } from "@/hooks/useNomesFormaPagamento";
 import { formatarDataHoraDaConta } from "@/lib/horaBrasilia/formatoBrasilia";
+import { DetalheSaldoInicialCaixa } from "@/components/pdv/DetalheSaldoInicialCaixa";
 import { Badge } from "@/components/ui/badge";
 
 interface DialogHistoricoCaixasProps {
@@ -109,6 +110,7 @@ export function DialogHistoricoCaixas({ open, onOpenChange }: DialogHistoricoCai
                   </div>
                 </div>
 
+                <DetalheSaldoInicialCaixa detalhe={c.saldo_inicial_detalhe} formato="corrido" />
                 {Number(c.total_devolucoes_troca) > 0 && (
                   <p className="text-xs text-muted-foreground">
                     {t("caixa.historico.devolucoes")}{" "}
