@@ -196,6 +196,11 @@ const pdv = {
     taxa: "Taxa ({{percentual}}%):",
     valorTaxa: "-{{valor}}",
   },
+  // components/configuracoes/ConfiguracaoTaxasCartao.tsx (só os textos novos; o resto é fixo em pt-BR)
+  taxasCartao: {
+    ajuda: "Toque no nome da bandeira para definir as taxas de débito, crédito e parcelas.",
+    semTaxas: "Toque para definir as taxas",
+  },
   // components/pdv/DialogVendaAvulsa.tsx (formas: comum.formaPagamento)
   vendaAvulsa: {
     titulo: "Venda Avulsa",

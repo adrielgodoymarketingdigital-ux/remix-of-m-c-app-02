@@ -187,6 +187,10 @@ const pdv: Traducao<typeof pdvPtBR> = {
     taxa: "Comisión ({{percentual}}%):",
     valorTaxa: "-{{valor}}",
   },
+  taxasCartao: {
+    ajuda: "Toca el nombre de la marca para definir las tasas de débito, crédito y cuotas.",
+    semTaxas: "Toca para definir las tasas",
+  },
   vendaAvulsa: {
     titulo: "Venta rápida",
     descricao: "Registre una venta rápida sin vincular producto ni cliente.",

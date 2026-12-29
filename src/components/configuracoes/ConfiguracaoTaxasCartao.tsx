@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,14 @@ import {
 const BANDEIRAS_SUGERIDAS = ["Visa", "Mastercard", "Elo", "Hipercard", "Amex", "Diners"];
 const PARCELAS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
+/** Débito, crédito e todas as parcelas em 0%: a bandeira ainda não foi configurada. */
+const semNenhumaTaxa = (taxa: TaxaCartao) =>
+  !(taxa.taxa_debito > 0) &&
+  !(taxa.taxa_credito > 0) &&
+  !Object.values(taxa.taxas_parcelado).some((valor) => Number(valor) > 0);
+
 export function ConfiguracaoTaxasCartao() {
+  const { t } = useTranslation("pdv");
   const { taxas, loading, criarTaxa, atualizarTaxa, excluirTaxa } = useTaxasCartao();
   const [novaBandeira, setNovaBandeira] = useState("");
   const [criando, setCriando] = useState(false);
@@ -41,6 +49,10 @@ export function ConfiguracaoTaxasCartao() {
     taxa_credito: number;
     taxas_parcelado: Record<string, number>;
   }>({ taxa_debito: 0, taxa_credito: 0, taxas_parcelado: {} });
+  const [abertaId, setAbertaId] = useState("");
+  // Bandeira recém-criada, à espera de ser achada na lista recarregada.
+  const [recemCriada, setRecemCriada] = useState<{ nome: string; idsAntes: string[] } | null>(null);
+  const rolarAteId = useRef<string | null>(null);
 
   const handleCriar = async () => {
     if (!novaBandeira.trim()) {
@@ -49,6 +61,7 @@ export function ConfiguracaoTaxasCartao() {
     }
 
     setCriando(true);
+    const idsAntes = taxas.map((taxa) => taxa.id);
     const sucesso = await criarTaxa({
       bandeira: novaBandeira.trim(),
       taxa_debito: 0,
@@ -59,6 +72,7 @@ export function ConfiguracaoTaxasCartao() {
 
     if (sucesso) {
       toast.success(`Bandeira "${novaBandeira.trim()}" adicionada!`);
+      setRecemCriada({ nome: novaBandeira.trim(), idsAntes });
       setNovaBandeira("");
     } else {
       toast.error("Erro ao adicionar bandeira");
@@ -74,6 +88,18 @@ export function ConfiguracaoTaxasCartao() {
       taxas_parcelado: { ...taxa.taxas_parcelado },
     });
   };
+
+  // criarTaxa só devolve true/false, mas já recarregou a lista: acha a bandeira
+  // nova pelo nome e abre direto na edição, para o lojista digitar as taxas.
+  useEffect(() => {
+    if (!recemCriada) return;
+    setRecemCriada(null);
+    const nova = taxas.find((taxa) => taxa.bandeira === recemCriada.nome && !recemCriada.idsAntes.includes(taxa.id));
+    if (!nova) return;
+    rolarAteId.current = nova.id;
+    setAbertaId(nova.id);
+    iniciarEdicao(nova);
+  }, [recemCriada, taxas]);
 
   const salvarEdicao = async (id: string) => {
     const sucesso = await atualizarTaxa(id, editForm);
@@ -112,6 +138,7 @@ export function ConfiguracaoTaxasCartao() {
         <CardDescription>
           Cadastre as bandeiras e suas taxas por tipo de pagamento. As taxas serão descontadas automaticamente no financeiro.
         </CardDescription>
+        <p className="text-sm font-medium">{t("taxasCartao.ajuda")}</p>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Adicionar nova bandeira */}
@@ -150,16 +177,16 @@ export function ConfiguracaoTaxasCartao() {
         )}
 
         {/* Lista de bandeiras */}
-        <Accordion type="single" collapsible className="space-y-2">
+        <Accordion type="single" collapsible value={abertaId} onValueChange={setAbertaId} className="space-y-2">
           {taxas.map((taxa) => {
             const isEditando = editandoId === taxa.id;
 
             return (
               <AccordionItem key={taxa.id} value={taxa.id} className="border rounded-lg px-4">
-                <div className="flex items-center justify-between py-3">
-                  <AccordionTrigger className="flex-1 hover:no-underline p-0 [&>svg]:hidden">
-                    <div className="flex items-center gap-2">
-                      <CreditCard className="h-4 w-4 text-muted-foreground" />
+                <div className="flex items-center justify-between py-3 [&>h3]:min-w-0 [&>h3]:flex-1">
+                  <AccordionTrigger className="min-w-0 flex-1 gap-1 hover:no-underline p-0 text-left">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="font-medium text-sm">{taxa.bandeira}</span>
                       {!taxa.ativo && (
                         <Badge variant="secondary" className="text-xs">Inativa</Badge>
@@ -173,6 +200,10 @@ export function ConfiguracaoTaxasCartao() {
                         <Badge variant="outline" className="text-xs">
                           Créd: {taxa.taxa_credito}%
                         </Badge>
+                      )}
+                      {/* Aberta, tocar na linha fecha: o convite some. */}
+                      {semNenhumaTaxa(taxa) && abertaId !== taxa.id && (
+                        <span className="text-xs font-normal text-primary">{t("taxasCartao.semTaxas")}</span>
                       )}
                     </div>
                   </AccordionTrigger>
@@ -205,7 +236,15 @@ export function ConfiguracaoTaxasCartao() {
                   </div>
                 </div>
 
-                <AccordionContent className="pb-4">
+                <AccordionContent
+                  className="pb-4"
+                  onAnimationEnd={(e) => {
+                    // A bandeira nova entra em ordem alfabética: pode abrir fora da área visível.
+                    if (rolarAteId.current !== taxa.id) return;
+                    rolarAteId.current = null;
+                    e.currentTarget.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                  }}
+                >
                   <div className="space-y-4">
                     {!isEditando ? (
                       <>
