@@ -22,7 +22,7 @@ import { useFuncionarios } from "@/hooks/useFuncionarios";
 import { useEmpresa } from "@/contexts/EmpresaContext";
 import { empresaIdHerdado, papelDeGravacao, precisaDaMatriz, resolverLojaGravacao } from "@/lib/multiempresas/resolverLojaGravacao";
 import { buscarMatrizId } from "@/lib/multiempresas/identidadeGravacao";
-import { ShoppingCart, Plus, Layout, Settings, CreditCard, DollarSign, History, XCircle, Info, ShoppingBag, Smartphone, Settings2, Banknote, QrCode, Clock, ArrowDownCircle, UserRound, ShieldCheck } from "lucide-react";
+import { ShoppingCart, Plus, Layout, Settings, CreditCard, DollarSign, History, XCircle, Info, ShoppingBag, Smartphone, Settings2, Banknote, QrCode, Clock, ArrowDownCircle, UserRound, ShieldCheck, FileText } from "lucide-react";
 import { DialogSelecionarItem, ItemVenda } from "@/components/pdv/DialogSelecionarItem";
 import { DialogConfiguracaoLayoutPDV } from "@/components/pdv/DialogConfiguracaoLayoutPDV";
 import { DialogPersonalizarReciboVendaSobDemanda, ItemMenuPersonalizarReciboVenda } from "@/components/vendas/recibo-config/AcessoPersonalizarReciboVenda";
@@ -57,6 +57,14 @@ import { DialogReciboPDV, DadosReciboPDV } from "@/components/pdv/DialogReciboPD
 import { ConfiguracaoTaxasCartao } from "@/components/configuracoes/ConfiguracaoTaxasCartao";
 import { SeletorBandeiraCartao } from "@/components/pdv/SeletorBandeiraCartao";
 import { useTaxasCartao } from "@/hooks/useTaxasCartao";
+import { useNotaVendaDisponivel } from "@/hooks/useNotaVendaDisponivel";
+import { useAndamentoNotaVenda } from "@/hooks/useNotaVenda";
+import { DialogFecharPedido, type PedidoParaFechar } from "@/components/pdv/fechamento/DialogFecharPedido";
+import { DialogAndamentoNota } from "@/components/pdv/fechamento/DialogAndamentoNota";
+import { DialogAoFecharVenda } from "@/components/pdv/fechamento/DialogAoFecharVenda";
+import { type AcaoFechar, corpoEmissaoVenda } from "@/lib/fiscal/pdvNota";
+import { linhasDoPedido } from "@/lib/fiscal/pedidoPDV";
+import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DialogVendaAvulsa } from "@/components/pdv/DialogVendaAvulsa";
 import { DialogDispositivoEntrada } from "@/components/pdv/DialogDispositivoEntrada";
@@ -155,6 +163,12 @@ const FormasPagamentoIcones: Record<string, React.ReactNode> = {
   a_receber: <Clock className="h-4 w-4 text-amber-500" />,
 };
 
+/** Fiscal 9: o que a pessoa escolheu no resumo do pedido. */
+interface EscolhaFechamento {
+  acao: AcaoFechar;
+  entendeNotaReal: boolean;
+}
+
 const PDV = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -189,7 +203,7 @@ const PDV = () => {
   const valorDispositivoEntrada = entradaTroca?.valorEntrada ?? 0;
   // Fase 2: aparelho recebido vale mais que a venda → a diferença volta ao cliente.
   const [formaDevolucao, setFormaDevolucao] = useState<FormaDevolucao | null>(null);
-  const [confirmacaoGaveta, setConfirmacaoGaveta] = useState<{ devolucao: number; gaveta: number } | null>(null);
+  const [confirmacaoGaveta, setConfirmacaoGaveta] = useState<{ devolucao: number; gaveta: number; escolha: EscolhaFechamento | null } | null>(null);
   const [entradaPendente, setEntradaPendenteEstado] = useState<EntradaTrocaPendente | null>(lerEntradaPendente);
   const [registrandoEntrada, setRegistrandoEntrada] = useState(false);
   const setEntradaPendente = (pendente: EntradaTrocaPendente | null) => {
@@ -211,6 +225,11 @@ const PDV = () => {
   const [dadosRecibo, setDadosRecibo] = useState<DadosReciboPDV | null>(null);
   const [bandeiraSelecionada, setBandeiraSelecionada] = useState("");
   const { taxasAtivas, calcularTaxa } = useTaxasCartao();
+  // Fiscal 9: sem a nota de produtos disponível, nada abaixo aparece e a venda fecha como sempre.
+  const fiscalVenda = useNotaVendaDisponivel();
+  const andamentoNota = useAndamentoNotaVenda(t("notaVenda.motivoPadrao"));
+  const [pedidoParaFechar, setPedidoParaFechar] = useState<PedidoParaFechar | null>(null);
+  const [dialogAoFecharAberto, setDialogAoFecharAberto] = useState(false);
 
   // Funcionário selecionado para a venda
   const [funcionarioSelecionadoId, setFuncionarioSelecionadoId] = useState<string | null>(null);
@@ -529,7 +548,33 @@ const PDV = () => {
     return true;
   };
 
-  const finalizarVenda = async (gavetaConfirmada = false) => {
+  /** Clique em "Finalizar Venda": com a nota de produtos disponível, mostra antes o resumo do pedido. */
+  const clicarFinalizar = () => {
+    if (!fiscalVenda.disponivel) {
+      void finalizarVenda();
+      return;
+    }
+    if (!validarVenda()) return;
+    const totais = calcularTotaisVenda();
+    const forma = totais.cobreTudo ? "outro" : resolverFormaPagamentoBanco(formaPagamento);
+    const duplo = pagamentoDuploAtivo && !totais.cobreTudo && !!segundaFormaPagamento && valorSegundaPagamento > 0;
+    setPedidoParaFechar({
+      data: dataBrasiliaISO(),
+      cliente: clienteSelecionado,
+      itens: itensCarrinho.map(({ id, nome, quantidade, preco }) => ({ id, nome, quantidade, preco })),
+      desconto: calcularDescontoReal(),
+      troca: totais.valorEntrada,
+      total: calcularTotal(),
+      linhas: linhasDoPedido(itensCarrinho, calcularDescontoReal(), totais.valorEntrada, {
+        forma,
+        segundaForma: duplo ? resolverFormaPagamentoBanco(segundaFormaPagamento) : null,
+        valorSegunda: duplo ? valorSegundaPagamento : null,
+        parcelasReceber: forma === "a_receber" && tipoRecebimento === "parcelado" ? numParcelasReceber : 1,
+      }),
+    });
+  };
+
+  const finalizarVenda = async (gavetaConfirmada = false, escolha: EscolhaFechamento | null = null) => {
     if (!validarVenda()) return;
 
     // Devolução em dinheiro maior que o dinheiro estimado na gaveta: avisa e pede
@@ -539,7 +584,7 @@ const PDV = () => {
       const devolucao = calcularDevolucao(totaisAntes.valorEntrada, calcularPlanoTroca(totaisAntes)?.trocaAplicada ?? totaisAntes.trocaAplicada);
       const gaveta = await estimarDinheiroNaGaveta(caixaAtual.id);
       if (gaveta !== null && devolucaoPassaDaGaveta({ valorDevolucao: devolucao, forma: "dinheiro", dinheiroNaGaveta: gaveta })) {
-        setConfirmacaoGaveta({ devolucao, gaveta });
+        setConfirmacaoGaveta({ devolucao, gaveta, escolha });
         return;
       }
     }
@@ -1023,7 +1068,12 @@ const PDV = () => {
         };
 
         setDadosRecibo(dadosParaRecibo);
-        setDialogReciboAberto(true);
+        // Sem o resumo do pedido (escolha null), o recibo abre sempre, como antes.
+        if (!escolha || escolha.acao === "comprovante") setDialogReciboAberto(true);
+        // A venda já está gravada: a nota corre à parte e nunca a desfaz.
+        if (escolha?.acao === "nota" && fiscalVenda.ambiente) {
+          void andamentoNota.iniciar(corpoEmissaoVenda(grupoVendaId, fiscalVenda.ambiente, escolha.entendeNotaReal));
+        }
       }
 
       // Limpar formulário
@@ -1212,6 +1262,12 @@ const PDV = () => {
               </DropdownMenuItem>
               {/* Só admin e dono da loja (useTelaPersonalizarReciboVisivel); para os demais, nada muda. */}
               <ItemMenuPersonalizarReciboVenda onAbrir={() => setDialogReciboConfigAberto(true)} />
+              {fiscalVenda.disponivel && (
+                <DropdownMenuItem onClick={() => setDialogAoFecharAberto(true)} data-testid="pdv-menu-ao-fechar">
+                  <FileText className="h-4 w-4 mr-2" />
+                  {t("aoFechar.menu")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setDialogTaxasCartaoAberto(true)}>
                 <CreditCard className="h-4 w-4 mr-2" />
                 {t("pagina.atalhos.taxasCartao")}
@@ -1639,7 +1695,7 @@ const PDV = () => {
               <Button
                 className="w-full"
                 size="lg"
-                onClick={() => finalizarVenda()}
+                onClick={clicarFinalizar}
                 disabled={finalizando || itensCarrinho.length === 0 || !caixaEstaAberto || !totaisVenda.podeFinalizar || !!bloqueioTroca}
                 data-walkthrough="pdv-finalizar"
               >
@@ -1683,12 +1739,32 @@ const PDV = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("pagina.gaveta.voltar")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { setConfirmacaoGaveta(null); void finalizarVenda(true); }}>
+            <AlertDialogAction onClick={() => { const escolha = confirmacaoGaveta?.escolha ?? null; setConfirmacaoGaveta(null); void finalizarVenda(true, escolha); }}>
               {t("pagina.gaveta.confirmar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {pedidoParaFechar && (
+        <DialogFecharPedido
+          pedido={pedidoParaFechar}
+          fiscal={fiscalVenda}
+          onCancelar={() => setPedidoParaFechar(null)}
+          onFechar={(acao, entendeNotaReal) => {
+            setPedidoParaFechar(null);
+            void finalizarVenda(false, { acao, entendeNotaReal });
+          }}
+        />
+      )}
+      {andamentoNota.estado && (
+        <DialogAndamentoNota
+          andamento={andamentoNota.estado}
+          onFechar={andamentoNota.fechar}
+          onImprimir={() => { andamentoNota.fechar(); setDialogReciboAberto(true); }}
+        />
+      )}
+      {dialogAoFecharAberto && <DialogAoFecharVenda fiscal={fiscalVenda} onFechar={() => setDialogAoFecharAberto(false)} />}
 
       <DialogDispositivoEntrada
         open={dialogDispositivoEntradaAberto}
