@@ -28,6 +28,7 @@ import { CardsHojeDesktop } from "@/components/dashboard/desktop/CardsHojeDeskto
 import { HeroFaturamentoDesktop } from "@/components/dashboard/desktop/HeroFaturamentoDesktop";
 import { KpisDesktop } from "@/components/dashboard/desktop/KpisDesktop";
 
+import { SecaoVendasPeriodo } from "@/components/dashboard/SecaoVendasPeriodo";
 import { TutorialAutoStart } from "@/components/tutorial/TutorialAutoStart";
 import { CardPrimeirosPassos } from "@/components/onboarding/CardPrimeirosPassos";
 import { useRelatorios } from "@/hooks/useRelatorios";
@@ -1845,6 +1846,12 @@ const Dashboard = () => {
               </div>
             </Card>
           </div>
+
+          {/* Vendas por dia da semana e mais vendidos (consulta própria, pela data da venda) */}
+          <SecaoVendasPeriodo
+            inicio={format(datasMesAtualParaResumo.inicio, "yyyy-MM-dd")}
+            fim={format(datasMesAtualParaResumo.fim, "yyyy-MM-dd")}
+          />
 
           {/* Gráficos de Análise */}
           <div className="mb-6">
