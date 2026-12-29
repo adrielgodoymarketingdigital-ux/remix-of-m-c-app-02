@@ -3,6 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { corpoDoErroFiscal } from "@/hooks/useConfigFiscal";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 
+/** O CSC foi salvo; e no emissor? "pendente" = o envio falhou e a emissão da NFC-e tenta de novo. */
+export type EnvioCsc = "enviado" | "pendente" | "depois";
+
 /**
  * CSC da NFC-e (fase 5B). O navegador NUNCA lê o CSC: só pergunta se existe
  * (RPC fiscal_csc_configurado, true/false) e envia um novo para a Edge Function
@@ -25,7 +28,7 @@ export function useCscNfce(habilitado: boolean) {
   // gcTime 0 + reset() no fim, com sucesso ou falha, apagam tudo na hora.
   const envio = useMutation({
     gcTime: 0,
-    mutationFn: async (corpo: { csc_id: string; csc_token: string }): Promise<void> => {
+    mutationFn: async (corpo: { csc_id: string; csc_token: string }): Promise<EnvioCsc> => {
       const { data, error } = await supabase.functions.invoke("fiscal-csc-salvar", { body: corpo });
       if (error) {
         const { mensagem } = await corpoDoErroFiscal(error);
@@ -34,6 +37,8 @@ export function useCscNfce(habilitado: boolean) {
       if ((data as { csc_configurado?: unknown } | null)?.csc_configurado !== true) {
         throw new ErroFiscal("Não foi possível confirmar o CSC salvo.");
       }
+      const emissor = (data as { emissor?: unknown }).emissor;
+      return emissor === "enviado" || emissor === "pendente" ? emissor : "depois";
     },
     onSuccess: () => {
       queryClient.setQueryData(["fiscal-csc-configurado"], true);
@@ -44,9 +49,9 @@ export function useCscNfce(habilitado: boolean) {
 
   const salvar = {
     isPending: envio.isPending,
-    mutateAsync: async (corpo: { csc_id: string; csc_token: string }): Promise<void> => {
+    mutateAsync: async (corpo: { csc_id: string; csc_token: string }): Promise<EnvioCsc> => {
       try {
-        await envio.mutateAsync(corpo);
+        return await envio.mutateAsync(corpo);
       } finally {
         envio.reset();
       }

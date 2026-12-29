@@ -5,12 +5,14 @@ import {
   chaveCadastro,
   type ClienteNotaProdutos,
   idsCadastroNotaProdutos,
+  type PagamentoOrdem,
   perfisLinhaNotaProdutos,
+  type PerfilTributarioNota,
 } from "@/lib/fiscal/notaProdutosOS";
 
 /**
- * Dados da aba "Venda de produtos" da OS (fases 5A/5B): SÓ LEITURA. Nada é
- * emitido, nada é gravado. 5B: lê também as peças de origem dos itens avulsos
+ * Dados da aba "Venda de produtos" da OS (fases 5A a 5C): SÓ LEITURA. Quem emite é
+ * useNotaProdutosEmissao; o servidor relê tudo e decide. 5B: lê também as peças de origem dos itens avulsos
  * (peca_origem_id) e confere os perfis informados na linha do avulso. Só roda com `habilitado` (fiscal visível + emissor
  * conectado + OS com peça separada ou produto/peça de estoque).
  */
@@ -18,8 +20,12 @@ export interface DadosNotaProdutosOS {
   cliente: ClienteNotaProdutos | null;
   cadastros: Record<string, CadastroFiscalItem>;
   perfisValidados: Set<string>;
+  /** Conteúdo dos perfis validados (5C). */
+  perfis: Record<string, PerfilTributarioNota>;
+  /** Formas de pagamento gravadas na OS (5C). */
+  pagamento: PagamentoOrdem | null;
   comXmlEntrada: Set<string>;
-  loja: { inscricao_estadual: string | null } | null;
+  loja: { inscricao_estadual: string | null; estado: string | null } | null;
   /** null = não deu para conferir (RPC ainda não criada ou falhou). */
   cscConfigurado: boolean | null;
 }
@@ -27,12 +33,13 @@ export interface DadosNotaProdutosOS {
 interface LinhaCadastro {
   id: string;
   ncm: string | null;
+  cest: string | null;
   unidade: string | null;
   perfil_tributario_id: string | null;
   tem_nota_entrada?: boolean | null;
 }
 
-const COLUNAS = "id, ncm, unidade, perfil_tributario_id";
+const COLUNAS = "id, ncm, cest, unidade, perfil_tributario_id";
 
 /** Coluna inexistente (migration da 5A ainda não aplicada): lê sem ela em vez de quebrar a caixa. */
 const colunaNaoExiste = (e: { code?: string } | null): boolean => e?.code === "42703";
@@ -75,11 +82,11 @@ export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado:
         lerCadastros("pecas", idsPeca),
         supabase
           .from("ordens_servico")
-          .select("cliente:clientes!ordens_servico_cliente_fkey(cpf, cnpj, endereco, numero, bairro, cidade, estado, cep)")
+          .select("forma_pagamento, segunda_forma_pagamento, valor_segunda_forma, cliente:clientes!ordens_servico_cliente_fkey(cpf, cnpj, endereco, numero, bairro, cidade, estado, cep)")
           .eq("id", ordemId)
           .maybeSingle(),
         user
-          ? supabase.from("configuracoes_loja").select("inscricao_estadual").eq("user_id", user.id).is("empresa_id", null).maybeSingle()
+          ? supabase.from("configuracoes_loja").select("inscricao_estadual, estado").eq("user_id", user.id).is("empresa_id", null).maybeSingle()
           : Promise.resolve({ data: null, error: null }),
         supabase.rpc("fiscal_csc_configurado" as never),
         lerXmlEntrada("produto_id", idsProduto),
@@ -93,6 +100,7 @@ export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado:
         for (const l of linhas) {
           cadastros[chaveCadastro(tipo, l.id)] = {
             ncm: l.ncm,
+            cest: l.cest,
             unidade: l.unidade,
             perfil_tributario_id: l.perfil_tributario_id,
             tem_nota_entrada: typeof l.tem_nota_entrada === "boolean" ? l.tem_nota_entrada : null,
@@ -108,10 +116,16 @@ export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado:
         ...idsPerfilLinha,
       ])];
       const perfisValidados = new Set<string>();
+      const conteudoPerfis: Record<string, PerfilTributarioNota> = {};
       if (idsPerfil.length) {
-        const perfis = await supabase.from("fiscal_perfis_tributarios").select("id, ativo, validado_em").in("id", idsPerfil);
+        const perfis = await supabase.from("fiscal_perfis_tributarios")
+          .select("id, ativo, validado_em, regime_tributario, cfop, csosn_cst, origem, pis_cofins, uf, tipo_item").in("id", idsPerfil);
         if (perfis.error) throw perfis.error;
-        for (const p of perfis.data ?? []) if (p.ativo && p.validado_em) perfisValidados.add(p.id);
+        for (const p of perfis.data ?? []) {
+          if (!p.ativo || !p.validado_em) continue;
+          perfisValidados.add(p.id);
+          conteudoPerfis[p.id] = p;
+        }
       }
 
       // XML de compra importado e não cancelado = tem nota de entrada.
@@ -120,12 +134,15 @@ export function useNotaProdutosOS(ordemId: string, avarias: unknown, habilitado:
       for (const l of xmlProdutos) if (l.produto_id && valida(l)) comXmlEntrada.add(chaveCadastro("produto", l.produto_id));
       for (const l of xmlPecas) if (l.peca_id && valida(l)) comXmlEntrada.add(chaveCadastro("peca", l.peca_id));
 
+      const ordem = cliente.data as unknown as (PagamentoOrdem & { cliente: ClienteNotaProdutos | null }) | null;
       return {
-        cliente: (cliente.data as { cliente: ClienteNotaProdutos | null } | null)?.cliente ?? null,
+        cliente: ordem?.cliente ?? null,
         cadastros,
         perfisValidados,
+        perfis: conteudoPerfis,
+        pagamento: ordem,
         comXmlEntrada,
-        loja: (loja.data as { inscricao_estadual: string | null } | null) ?? null,
+        loja: (loja.data as { inscricao_estadual: string | null; estado: string | null } | null) ?? null,
         cscConfigurado: csc.error ? null : (csc.data as unknown) === true,
       };
     },

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { BadgeCheck, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export interface SecaoCscNfceProps {
  * cadastrado" e a opção de substituir.
  */
 export function SecaoCscNfce({ habilitado, motivoDesabilitado }: SecaoCscNfceProps) {
+  const { t } = useTranslation("configuracoes");
   const { configurado, salvar } = useCscNfce(habilitado);
   const [cscId, setCscId] = useState("");
   const [token, setToken] = useState("");
@@ -39,8 +41,9 @@ export function SecaoCscNfce({ habilitado, motivoDesabilitado }: SecaoCscNfcePro
     }
     setErros([]);
     try {
-      await salvar.mutateAsync(r.corpo);
-      toast.success("CSC salvo.");
+      const emissor = await salvar.mutateAsync(r.corpo);
+      if (emissor === "pendente") toast.warning(t("nfse.cscPendente"));
+      else toast.success("CSC salvo.");
       setSubstituindo(false);
       setCscId("");
     } catch (err) {

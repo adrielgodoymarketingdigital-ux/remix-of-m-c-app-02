@@ -29,7 +29,7 @@ import type { SituacaoPecaEmbutida } from "@/lib/ordemServico/separarPecaOS";
 import { AvisoPecaSeparadaConteudo } from "@/components/ordens/AvisoPecaSeparadaConteudo";
 import { formatCurrency } from "@/lib/formatters";
 
-const COR_STATUS: Record<StatusNfse, string> = {
+export const COR_STATUS: Record<StatusNfse, string> = {
   processando: "bg-amber-100 text-amber-800",
   autorizada: "bg-emerald-100 text-emerald-800",
   rejeitada: "bg-red-100 text-red-800",

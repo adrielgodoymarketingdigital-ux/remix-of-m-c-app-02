@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CircleAlert, Clock, FilePen, Loader2, ShoppingBag } from "lucide-react";
+import { AlertTriangle, CircleAlert, Download, FilePen, FileText, FlaskConical, Loader2, RefreshCw, RotateCcw, ShoppingBag } from "lucide-react";
+import { COR_STATUS } from "@/components/fiscal/PainelNfseOS";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { acoesNfse, type AmbienteNfse } from "@/lib/fiscal/nfse";
+import type { NotaProdutosOS } from "@/hooks/useNotaProdutosEmissao";
 import type { ItemNotaProdutosOS, SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
 import { formatCurrency } from "@/lib/formatters";
 
@@ -11,24 +15,70 @@ export interface PainelNotaProdutosOSProps {
   erroCarregar: boolean;
   /** 5B: abre "Informar dados fiscais" de um item avulso pendente. Ausente = sem botão. */
   onInformarDadosFiscais?: (item: ItemNotaProdutosOS) => void;
+  /** 5C: só "homologacao" habilita o Emitir. Ausente = desabilitado, como em produção. */
+  ambiente?: AmbienteNfse;
+  /** Nota de produtos mais recente da OS (NFC-e ou NF-e). */
+  nota?: NotaProdutosOS | null;
+  /** true enquanto não se sabe se já existe nota: não deixa emitir. */
+  carregandoNota?: boolean;
+  /** Não deu para ler a nota da OS: não deixa emitir. */
+  erroNota?: boolean;
+  emitindo?: boolean;
+  atualizando?: boolean;
+  baixando?: "xml" | "pdf" | null;
+  onEmitir?: () => void;
+  onAtualizar?: () => void;
+  onBaixar?: (tipo: "xml" | "pdf") => void;
 }
 
 /**
- * Aba "Venda de produtos" da OS (fases 5A/5B): valor, itens e "O que falta". Parte
- * visual, sem banco. 5B: item avulso pendente ganha "Informar dados fiscais".
- * O botão Emitir fica SEMPRE desabilitado: nesta fase nada é emitido.
+ * Aba "Venda de produtos" da OS: valor, itens e "O que falta". Parte visual, sem
+ * banco. 5B: item avulso pendente ganha "Informar dados fiscais". 5C: Emitir só em
+ * homologação e sem pendência, com o aviso de nota de teste; em produção fica
+ * desabilitado com a explicação. Sem cancelamento nesta fase.
  */
-export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar, onInformarDadosFiscais }: PainelNotaProdutosOSProps) {
+export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
+  const { situacao, carregando, erroCarregar, onInformarDadosFiscais } = p;
   const { t } = useTranslation("configuracoes");
   const s = situacao;
-  const modeloNome = s?.modelo === "nfe" ? "NF-e" : "NFC-e";
+  const nota = p.nota ?? null;
+  const acoes = acoesNfse(nota);
+  const podeEmitir = acoes.emitir || acoes.tentarDeNovo;
+  const teste = p.ambiente === "homologacao";
+  const ocupado = p.emitindo === true || p.atualizando === true;
+  const bloqueado = !teste || ocupado || carregando || p.carregandoNota === true || p.erroNota === true || !s || s.pendencias.length > 0 || !p.onEmitir;
+  const nomeDe = (m: string | undefined) => (m === "nfe" ? "NF-e" : "NFC-e");
+  const modeloNome = nomeDe(s?.modelo);
   return (
     <div className="mt-3 rounded-xl border p-3 space-y-3" data-testid="nota-produtos-os" data-modelo={s?.modelo ?? ""}>
       <div className="flex flex-wrap items-center gap-2">
         <ShoppingBag className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <span className="text-sm font-semibold">{t("nfse.os.produtos.titulo", { modelo: modeloNome })}</span>
-        {carregando && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+        {nota && (
+          <Badge className={COR_STATUS[nota.status]} variant="secondary" data-status={nota.status} data-testid="nota-produtos-status">
+            {t(`nfse.os.status.${nota.status}`)}
+          </Badge>
+        )}
+        {nota?.numero && (
+          <span className="text-xs text-muted-foreground" data-testid="nota-produtos-numero">
+            {t("nfse.os.produtos.numero", { modelo: nomeDe(nota.tipo), numero: nota.numero })}
+          </span>
+        )}
+        {(carregando || p.carregandoNota) && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
+
+      {/* Nesta fase toda nota de produtos é de teste, mesmo que a loja já tenha ido para produção. */}
+      {(teste || nota) && (
+        <p
+          className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm font-semibold text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+          data-testid="nota-produtos-aviso-teste"
+        >
+          <FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {t("nfse.os.produtos.avisoTeste")}
+        </p>
+      )}
+      {p.erroNota && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
+      {nota?.motivo_erro && <p className="break-words text-sm text-muted-foreground" data-testid="nota-produtos-motivo">{nota.motivo_erro}</p>}
 
       {erroCarregar && <p className="text-xs text-destructive">{t("nfse.os.produtos.erroCarregar")}</p>}
 
@@ -76,7 +126,7 @@ export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar, onInf
             </div>
           )}
 
-          <div className="space-y-1">
+          {podeEmitir && <div className="space-y-1">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("nfse.os.produtos.oQueFalta")}</p>
             {s.pendencias.length === 0
               ? <p className="text-sm text-muted-foreground" data-testid="nota-produtos-nada-falta">{t("nfse.os.produtos.nadaFalta")}</p>
@@ -98,9 +148,9 @@ export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar, onInf
                   ))}
                 </ul>
               )}
-          </div>
+          </div>}
 
-          {s.avisoSemNotaEntrada.length > 0 && (
+          {podeEmitir && s.avisoSemNotaEntrada.length > 0 && (
             <p className="flex items-start gap-1.5 rounded-lg border p-2 text-sm text-muted-foreground" data-testid="nota-produtos-aviso-entrada">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 break-words">{t("nfse.os.produtos.avisoNotaEntrada", { itens: s.avisoSemNotaEntrada.join(", ") })}</span>
@@ -109,10 +159,35 @@ export function PainelNotaProdutosOS({ situacao, carregando, erroCarregar, onInf
         </>
       )}
 
-      <Button type="button" size="sm" disabled data-testid="nota-produtos-emitir">
-        <Clock className="mr-2 h-4 w-4" />
-        {t("nfse.os.produtos.emitirEmBreve")}
-      </Button>
+      {!teste && podeEmitir && (
+        <p className="text-sm text-muted-foreground" data-testid="nota-produtos-producao">{t("nfse.os.produtos.producaoIndisponivel")}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {podeEmitir && (
+          <Button type="button" size="sm" disabled={bloqueado} onClick={p.onEmitir} data-testid="nota-produtos-emitir">
+            {p.emitindo
+              ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              : acoes.tentarDeNovo ? <RotateCcw className="mr-2 h-4 w-4" /> : <FileText className="mr-2 h-4 w-4" />}
+            {p.emitindo
+              ? t("nfse.os.emitindo")
+              : acoes.tentarDeNovo
+                ? t("nfse.os.tentarDeNovo")
+                : t(teste ? "nfse.os.produtos.emitirTeste" : "nfse.os.produtos.emitir", { modelo: modeloNome })}
+          </Button>
+        )}
+        {acoes.atualizar && (
+          <Button type="button" size="sm" variant="outline" disabled={ocupado} onClick={p.onAtualizar} data-testid="nota-produtos-atualizar">
+            {p.atualizando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            {p.atualizando ? t("nfse.os.atualizando") : t("nfse.os.produtos.atualizarStatus")}
+          </Button>
+        )}
+        {(["pdf", "xml"] as const).map((tipo) => nota?.[`${tipo}_url`] && (
+          <Button key={tipo} type="button" size="sm" variant="outline" disabled={!!p.baixando} onClick={() => p.onBaixar?.(tipo)} data-testid={`nota-produtos-${tipo}`}>
+            {p.baixando === tipo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+            {t(tipo === "pdf" ? "nfse.os.baixarPdf" : "nfse.os.baixarXml")}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }

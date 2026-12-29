@@ -1,4 +1,4 @@
-// Empacota os testes de tela da 5B (alias @ -> src; supabase client -> falso) e roda com node --test.
+// Empacota os testes de tela da 5B e da 5C (alias @ -> src; supabase client -> falso) e roda com node --test.
 // Uso: node scripts/testes-fiscal/tela-5b/build.mjs
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -18,7 +18,7 @@ const falso = {
   },
 };
 
-const arquivos = ["tela.test.tsx"];
+const arquivos = ["tela.test.tsx", "tela5c.test.tsx"];
 for (const a of arquivos) {
   await build({
     entryPoints: [join(aqui, a)],

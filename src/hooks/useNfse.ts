@@ -15,7 +15,8 @@ export interface InfoNfse {
   erros: { empresa?: string; municipio?: string };
 }
 
-async function invocar<T>(nome: string, body: Record<string, unknown>, padrao: string): Promise<T> {
+/** Chama a Edge Function fiscal e traduz a recusa em ErroFiscal (também usado na nota de produtos). */
+export async function invocar<T>(nome: string, body: Record<string, unknown>, padrao: string): Promise<T> {
   const { data, error } = await supabase.functions.invoke(nome, { body });
   if (error) {
     const { mensagem, faltando } = await corpoDoErroFiscal(error);

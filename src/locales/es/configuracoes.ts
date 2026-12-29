@@ -583,6 +583,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     },
   },
   nfse: {
+    cscPendente: "CSC guardado, pero todavía no llegó al emisor. La emisión de la NFC-e intenta enviarlo de nuevo.",
     soSimples: "Tu tienda emite notas reales. Aquí puedes cambiar solo la alícuota y la actividad del Simples Nacional. Para cambiar el resto, habla con soporte.",
     titulo: "NFS-e (servicio)",
     descricao: "Factura de servicio de la mano de obra de la OS. Ambiente de pruebas (homologación).",
@@ -666,9 +667,15 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
         quantidade: "{{n}} un.",
         pecaSeparada: "repuesto separado del servicio",
         oQueFalta: "Lo que falta",
-        nadaFalta: "Nada pendiente por aquí. La emisión llega pronto.",
+        nadaFalta: "Nada pendiente por aquí.",
         avisoNotaEntrada: "Sin factura de compra informada: {{itens}}. Confirme con su contador si estos ítems pueden salir con factura.",
-        emitirEmBreve: "Emisión de factura de productos próximamente",
+        avisoTeste: "FACTURA DE PRUEBA, sin valor fiscal",
+        emitirTeste: "Emitir {{modelo}} de prueba",
+        emitir: "Emitir {{modelo}}",
+        producaoIndisponivel: "La factura de productos en producción todavía no está habilitada. Por ahora solo sale en ambiente de prueba.",
+        enviada: "Factura de prueba enviada. Haga clic en Actualizar estado en unos instantes.",
+        atualizarStatus: "Actualizar estado",
+        numero: "{{modelo}} n.º {{numero}}",
         erroCarregar: "No se pudieron cargar los datos de la factura de productos.",
         informarDadosFiscais: "Informar datos fiscales",
         dadosFiscais: {
@@ -739,6 +746,42 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           item_sem_nota_entrada: {
             motivo: "Ítem sin factura de compra (su tienda exige factura de compra para vender con factura).",
             acao: "Importe el XML de la factura de compra de este ítem.",
+          },
+          ncm_invalido: {
+            motivo: "NCM con formato incorrecto (son 8 números).",
+            acao: "Corrija el NCM del ítem en Datos fiscales. Su contador le informa el código.",
+          },
+          unidade_invalida: {
+            motivo: "Unidad con formato incorrecto.",
+            acao: "Use de 1 a 6 letras o números en la unidad del ítem (ej.: UN).",
+          },
+          perfil_incompleto: {
+            motivo: "Perfil tributario del ítem incompleto o con un código que la factura todavía no acepta.",
+            acao: "Pida al soporte que complete CFOP, CSOSN, origen de la mercadería y PIS/COFINS del perfil con el contador.",
+          },
+          perfil_incompativel: {
+            motivo: "El perfil tributario del ítem no sirve para esta tienda (régimen, estado o tipo de ítem).",
+            acao: "Elija en el catálogo del ítem un perfil del régimen y del estado de la tienda.",
+          },
+          cfop_destino: {
+            motivo: "El CFOP del perfil no corresponde al destino de la venta.",
+            acao: "La venta en el mismo estado usa CFOP que empieza con 5; cliente empresa de otro estado, con 6. Cambie el perfil del ítem.",
+          },
+          item_sem_valor: {
+            motivo: "Ítem sin valor.",
+            acao: "Informe en la OS el precio del ítem. Un ítem de valor cero no entra en la factura.",
+          },
+          loja_regime_nao_suportado: {
+            motivo: "Por ahora la factura de productos sale solo para tiendas del Simples Nacional o MEI.",
+            acao: "Verifique el régimen tributario en la pantalla Fiscal.",
+          },
+          loja_sem_uf: {
+            motivo: "Estado de la tienda sin completar.",
+            acao: "Complete el estado en la dirección de la tienda en Configuraciones, pestaña Perfil.",
+          },
+          pagamento_indefinido: {
+            motivo: "La factura necesita una única forma de pago.",
+            acao: "Defina en la OS efectivo, Pix, débito o crédito. Una OS a plazo o pagada en dos formas todavía no sale con factura de productos.",
           },
           loja_sem_regime: {
             motivo: "Régimen tributario de la tienda no configurado.",

@@ -594,6 +594,7 @@ const configuracoes = {
   },
   // Fiscal › NFS-e da OS (fase 4, só admin, só homologação). Siglas fiscais do Brasil ficam iguais no es.
   nfse: {
+    cscPendente: "CSC salvo, mas ainda não chegou ao emissor. A emissão da NFC-e tenta enviar de novo.",
     soSimples: "Sua loja emite nota real. Aqui você pode mudar só a alíquota e a atividade do Simples Nacional. Para mudar o resto, fale com o suporte.",
     titulo: "NFS-e (serviço)",
     descricao: "Nota de serviço da mão de obra da OS. Ambiente de testes (homologação).",
@@ -677,9 +678,15 @@ const configuracoes = {
         quantidade: "{{n}} un.",
         pecaSeparada: "peça separada do serviço",
         oQueFalta: "O que falta",
-        nadaFalta: "Nada pendente por aqui. A emissão chega em breve.",
+        nadaFalta: "Nada pendente por aqui.",
         avisoNotaEntrada: "Sem nota fiscal de entrada informada: {{itens}}. Confirme com seu contador se esses itens podem sair com nota.",
-        emitirEmBreve: "Emissão de nota de produtos em breve",
+        avisoTeste: "NOTA DE TESTE, sem valor fiscal",
+        emitirTeste: "Emitir {{modelo}} de teste",
+        emitir: "Emitir {{modelo}}",
+        producaoIndisponivel: "A nota de produtos em produção ainda não está liberada. Por enquanto ela só sai em ambiente de teste.",
+        enviada: "Nota de teste enviada. Clique em Atualizar status em instantes.",
+        atualizarStatus: "Atualizar status",
+        numero: "{{modelo}} nº {{numero}}",
         erroCarregar: "Não foi possível carregar os dados da nota de produtos.",
         informarDadosFiscais: "Informar dados fiscais",
         dadosFiscais: {
@@ -750,6 +757,42 @@ const configuracoes = {
           item_sem_nota_entrada: {
             motivo: "Item sem nota fiscal de entrada (sua loja exige nota de entrada para vender com nota).",
             acao: "Importe o XML da nota de compra desse item ou marque \"Tem nota fiscal de entrada\" no cadastro dele.",
+          },
+          ncm_invalido: {
+            motivo: "NCM fora do formato (são 8 números).",
+            acao: "Corrija o NCM do item em Dados fiscais. Seu contador informa o código.",
+          },
+          unidade_invalida: {
+            motivo: "Unidade fora do formato.",
+            acao: "Use de 1 a 6 letras ou números na unidade do item (ex.: UN).",
+          },
+          perfil_incompleto: {
+            motivo: "Perfil tributário do item incompleto ou com código que a nota ainda não aceita.",
+            acao: "Peça ao suporte para completar CFOP, CSOSN, origem da mercadoria e PIS/COFINS do perfil com o contador.",
+          },
+          perfil_incompativel: {
+            motivo: "Perfil tributário do item não serve para esta loja (regime, estado ou tipo de item).",
+            acao: "Escolha no cadastro do item um perfil do regime e do estado da loja.",
+          },
+          cfop_destino: {
+            motivo: "O CFOP do perfil não combina com o destino da venda.",
+            acao: "Venda no mesmo estado usa CFOP que começa com 5; cliente empresa de outro estado, com 6. Troque o perfil do item.",
+          },
+          item_sem_valor: {
+            motivo: "Item sem valor.",
+            acao: "Informe na OS o preço do item. Item de valor zero não entra em nota.",
+          },
+          loja_regime_nao_suportado: {
+            motivo: "Por enquanto a nota de produtos sai só para loja do Simples Nacional ou MEI.",
+            acao: "Confira o regime tributário na tela Fiscal.",
+          },
+          loja_sem_uf: {
+            motivo: "Estado da loja não preenchido.",
+            acao: "Preencha o estado no endereço da loja em Configurações, aba Perfil.",
+          },
+          pagamento_indefinido: {
+            motivo: "A nota precisa de uma única forma de pagamento.",
+            acao: "Defina na OS dinheiro, Pix, débito ou crédito. OS a prazo ou paga em duas formas ainda não sai com nota de produtos.",
           },
           loja_sem_regime: {
             motivo: "Regime tributário da loja não configurado.",

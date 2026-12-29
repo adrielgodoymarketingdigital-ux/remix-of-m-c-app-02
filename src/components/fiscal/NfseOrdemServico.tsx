@@ -24,6 +24,7 @@ import {
   corpoCancelamentoNfse,
   corpoEmissaoNfse,
   mascararDocumento,
+  type NotaNfseOS,
   podeConfirmarEmissao,
   valorMaoDeObraNfse,
 } from "@/lib/fiscal/nfse";
@@ -31,6 +32,7 @@ import { avisosReformaNfseOS, type ClienteTomador, situacaoTomadorNfse } from "@
 import { ErroDocumentoTomador, useSalvarDocumentoTomador } from "@/hooks/useSalvarDocumentoTomador";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { useNotaProdutosOS } from "@/hooks/useNotaProdutosOS";
+import { useNotaProdutosEmissao } from "@/hooks/useNotaProdutosEmissao";
 import {
   modeloNotaProdutos,
   osTemItensNotaProdutos,
@@ -119,6 +121,8 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const avariasAtuais = avariasOS.isSuccess ? avariasOS.data : avarias;
   const comProdutos = osTemItensNotaProdutos(avariasAtuais);
   const notaProdutos = useNotaProdutosOS(ordemId, avariasAtuais, habilitado && comProdutos);
+  // 5C: emissão só em homologação (o servidor também recusa produção).
+  const emissaoProdutos = useNotaProdutosEmissao(ordemId, habilitado && comProdutos);
 
   if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
@@ -207,8 +211,23 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
     }
   };
 
-  const baixar = async (tipo: "xml" | "pdf") => {
-    const caminho = tipo === "xml" ? nota?.xml_url : nota?.pdf_url;
+  const emitirProdutos = async () => {
+    if (ambiente !== "homologacao") return;
+    try {
+      const r = await emissaoProdutos.emitir.mutateAsync();
+      if (r.aviso) toast.warning(r.aviso);
+      else toast.success(t("nfse.os.produtos.enviada"));
+      if (r.nota.status === "processando") setTimeout(() => emissaoProdutos.atualizar.mutate(r.nota.id), 4000);
+    } catch (err) {
+      mostrarErro(err);
+      // Cadastro, cliente ou pagamento podem ter mudado em outra aba: confere de novo.
+      void notaProdutos.refetch();
+      void avariasOS.refetch();
+    }
+  };
+
+  const baixar = async (tipo: "xml" | "pdf", deQual: Pick<NotaNfseOS, "xml_url" | "pdf_url"> | null = nota) => {
+    const caminho = tipo === "xml" ? deQual?.xml_url : deQual?.pdf_url;
     if (!caminho) return;
     setBaixando(tipo);
     try {
@@ -237,6 +256,11 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       },
       loja: notaProdutos.data.loja,
       cscConfigurado: notaProdutos.data.cscConfigurado,
+      emissao: {
+        perfis: notaProdutos.data.perfis,
+        ufLoja: notaProdutos.data.loja?.estado ?? null,
+        pagamento: notaProdutos.data.pagamento,
+      },
     })
     : null;
   const modeloProdutos = situacaoProdutos?.modelo ?? modeloNotaProdutos(tomador.data);
@@ -298,6 +322,16 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               carregando={notaProdutos.isLoading}
               erroCarregar={notaProdutos.isError}
               onInformarDadosFiscais={setItemDadosFiscais}
+              ambiente={ambiente}
+              nota={emissaoProdutos.nota}
+              carregandoNota={emissaoProdutos.carregando}
+              erroNota={!!emissaoProdutos.erro}
+              emitindo={emissaoProdutos.emitir.isPending}
+              atualizando={emissaoProdutos.atualizar.isPending}
+              baixando={baixando}
+              onEmitir={() => void emitirProdutos()}
+              onAtualizar={() => emissaoProdutos.nota && emissaoProdutos.atualizar.mutate(emissaoProdutos.nota.id, { onError: mostrarErro })}
+              onBaixar={(tipo) => void baixar(tipo, emissaoProdutos.nota)}
             />
             <DialogDadosFiscaisItemAvulso ordemId={ordemId} item={itemDadosFiscais} onFechar={() => setItemDadosFiscais(null)} />
           </TabsContent>
