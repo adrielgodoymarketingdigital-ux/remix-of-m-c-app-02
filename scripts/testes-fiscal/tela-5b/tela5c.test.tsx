@@ -116,5 +116,43 @@ test("toda pendência tem texto em pt-BR e espanhol", () => {
   const es = configuracoesEs.nfse.os.produtos;
   assert.deepEqual(Object.keys(es.pendencias), Object.keys(pt.pendencias));
   assert.deepEqual(Object.keys(es), Object.keys(pt));
-  assert.equal(Object.keys(pt.pendencias).length, 22);
+  assert.equal(Object.keys(pt.pendencias).length, 24);
+});
+
+// Fase 6: crédito do 101, ICMS-ST e o que falta no perfil da loja.
+const comPerfil = (p: Record<string, unknown>, avarias?: unknown, cliente?: Record<string, unknown>) =>
+  situacao({
+    ...(avarias ? { avarias } : {}), ...(cliente ? { cliente } : {}),
+    emissao: { perfis: { p1: { regime_tributario: null, cfop: "5102", csosn_cst: "102", origem: "0", pis_cofins: "49", uf: null, tipo_item: "produto", ...p } }, ufLoja: "SP", pagamento: null },
+  });
+
+test("6: 101 mostra o crédito do item (R$ 40,00 a 1,25% = R$ 0,50); 102 não mostra nada de crédito", () => {
+  const html = render({ situacao: comPerfil({ csosn_cst: "101", aliquota_credito_sn: 1.25 }) });
+  assert.match(html, /data-testid="nota-produtos-credito"/);
+  assert.match(html, /0,50/);
+  assert.match(html, /1,25/);
+  assert.equal(habilitado(html), true);
+  assert.match(html, /nota-produtos-aviso-destinatario/); // consumidor: avisa, não bloqueia
+  assert.doesNotMatch(render(), /nota-produtos-(credito|st|informar-st|aviso-destinatario)"/);
+});
+
+test("6: 202 sem os valores bloqueia com o texto pedido e oferece informar; com eles, mostra e habilita", () => {
+  const cliente = { cnpj: "11222333000181", inscricao_estadual: "123", endereco: "R", numero: "1", bairro: "B", cidade: "C", estado: "MG", cep: "30000000" };
+  const avarias = (icms_st?: unknown) => ({ produtos_utilizados: [{ id: "p", nome: "Película", tipo: "produto", quantidade: 1, preco_total: 40, icms_st }], dados_pagamento: { forma: "pix" } });
+  const p = { cfop: "6403", csosn_cst: "202" };
+  const sem = render({ situacao: comPerfil(p, avarias(), cliente), onInformarSt: () => {} });
+  assert.equal(habilitado(sem), false);
+  assert.match(sem, /Este perfil exige os valores do ICMS-ST \(base, alíquota e valor\)\. Peça ao seu contador e preencha no item\./);
+  assert.ok(botao(sem, "nota-produtos-informar-st"));
+  const com = render({ situacao: comPerfil(p, avarias({ modalidade: 4, base: 60, aliquota: 18, valor: 10.8 }), cliente), onInformarSt: () => {} });
+  assert.equal(habilitado(com), true);
+  assert.match(com, /data-testid="nota-produtos-st"/);
+  assert.match(com, /10,80/);
+});
+
+test("6: perfil da loja incompleto diz o que falta; sem perfil aponta Fiscal > Perfis fiscais", () => {
+  const html = render({ situacao: situacao({ perfisValidados: new Set(), perfisPendentes: { p1: ["origem", "confirmacao"] } }) });
+  assert.match(html, /data-testid="nota-produtos-perfil-falta"/);
+  assert.match(html, /[Oo]rigem/);
+  assert.match(render({ situacao: situacao({ perfisValidados: new Set() }) }), /Criar perfil em Fiscal (>|&gt;) Perfis fiscais/);
 });
