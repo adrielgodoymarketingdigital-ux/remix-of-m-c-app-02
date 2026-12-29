@@ -207,12 +207,16 @@ await teste("ICMS-ST no item: grava só a linha pedida (avulsa ou de estoque), l
   await rpc("os_item_icms_st", A, "prod-1", ST, true);
   assert.deepEqual(await av(), { ...AV, produtos_utilizados: [AV.produtos_utilizados[0], { ...AV.produtos_utilizados[1], icms_st: ST }] });
   await rpc("os_item_icms_st", A, "avulso-1", { ...ST, valor: 27.05 }, true);
+  for (const valor of [0.01, 12.5, 26.94, 27, 27.05]) assert.deepEqual((await rpc("os_item_icms_st", A, "prod-1", { ...ST, valor }))[0].r, { ok: true }, String(valor));
+  // Teto sem arredondar, igual ao TypeScript: 10,01 × 18,56% + 0,05 = 1,907856.
+  await rpc("os_item_icms_st", A, "prod-1", { modalidade: 4, base: 10.01, aliquota: 18.56, valor: 1.9 });
+  await recusa(rpc("os_item_icms_st", A, "prod-1", { modalidade: 4, base: 10.01, aliquota: 18.56, valor: 1.91 }), /st_invalido/);
   await rpc("os_item_icms_st", A, "avulso-1", null, true);
   await rpc("os_item_icms_st", A, "prod-1", null, true);
   assert.deepEqual(await av(), AV);
 });
-await teste("ICMS-ST no item: recusa falta de campo, texto, divergência, outro usuário, funcionário, item inexistente e OS com nota", async () => {
-  for (const x of [{ base: undefined }, { modalidade: null }, { aliquota: "18" }, { modalidade: 7 }, { modalidade: 1.5 }, { base: 0 }, { aliquota: 101 }, { valor: 0 }, { valor: 27.06 }, { valor: 20 }, { valor: 27.001 }]) {
+await teste("ICMS-ST no item: recusa falta de campo, texto, valor zero, negativo ou acima do teto, outro usuário, funcionário, item inexistente e OS com nota", async () => {
+  for (const x of [{ base: undefined }, { modalidade: null }, { aliquota: "18" }, { modalidade: 7 }, { modalidade: 1.5 }, { base: 0 }, { aliquota: 101 }, { valor: 0 }, { valor: -1 }, { valor: 27.06 }, { valor: 150 }, { valor: 20.001 }, { base: 150.001 }]) {
     await recusa(rpc("os_item_icms_st", A, "prod-1", { ...ST, ...x }), /st_invalido/);
   }
   await recusa(rpc("os_item_icms_st", A, "prod-1", []), /st_invalido/);

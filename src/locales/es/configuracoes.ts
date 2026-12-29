@@ -677,6 +677,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
           informar: "Informar ICMS-ST",
           alterar: "Modificar ICMS-ST",
           linha: "ICMS-ST: {{valor}} (base {{base}}, {{aliquota}}%)",
+          ajudaValor: "Valor de la ST: lo que calculó su contador (base x alícuota menos el ICMS propio). No puede ser mayor que base x alícuota.",
           ajuda: "MecApp no calcula el ICMS-ST. Si edita la OS después, tendrá que informarlo de nuevo.",
           salvar: "Guardar",
           salvo: "ICMS-ST del ítem guardado.",
@@ -700,7 +701,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
             base: "Informe una base mayor que cero.",
             aliquota: "Informe una alícuota mayor que 0 y hasta 100.",
             valor: "Informe un valor mayor que cero.",
-            divergente: "El valor debe ser igual a la base por la alícuota (diferencia de hasta 5 centavos).",
+            divergente: "El valor de la ST no puede ser mayor que base x alícuota. Confírmelo con su contador.",
           },
         },
         avisoTeste: "FACTURA DE PRUEBA, sin valor fiscal",
@@ -807,7 +808,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
             acao: "Toque \"Informar ICMS-ST\" en el ítem. MecApp no calcula estos valores.",
           },
           st_divergente: {
-            motivo: "El valor del ICMS-ST no coincide con la base por la alícuota.",
+            motivo: "Valor del ICMS-ST mayor que base x alícuota (confírmelo con su contador).",
             acao: "Toque \"Modificar ICMS-ST\" en el ítem y revise los números con su contador.",
           },
           item_sem_valor: {

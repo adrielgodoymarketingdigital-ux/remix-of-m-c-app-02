@@ -134,17 +134,18 @@ async function cenario({ largura, tema, idioma }) {
 
   const st = await abrir({ largura, tema, idioma, st: true });
   await st.pg.getByTestId("dialog-icms-st").waitFor({ timeout: 60000 });
+  ok(/ICMS (próprio|propio)/.test(await st.pg.getByTestId("st-valor-ajuda").innerText()), "ICMS-ST: ajuda do valor");
   await st.pg.getByTestId("st-salvar").click();
   ok(await st.pg.locator('[data-erro="base"]').isVisible() && await st.pg.locator('[data-erro="modalidade"]').isVisible(), "ICMS-ST: nada preenchido, tudo obrigatório");
   await st.pg.locator("#st-modalidade").click(); await st.pg.getByRole("option").nth(4).click();
-  for (const [c, v] of [["base", "150"], ["aliquota", "18"], ["valor", "20"]]) await st.pg.locator(`#st-${c}`).fill(v);
+  for (const [c, v] of [["base", "150"], ["aliquota", "18"], ["valor", "27,06"]]) await st.pg.locator(`#st-${c}`).fill(v);
   await st.pg.getByTestId("st-salvar").click();
-  ok(await st.pg.locator('[data-erro="divergente"]').isVisible() && st.estado.rpcs.length === 0, "ICMS-ST: valor divergente não grava");
+  ok(await st.pg.locator('[data-erro="divergente"]').isVisible() && st.estado.rpcs.length === 0, "ICMS-ST: valor maior que base x alíquota não grava");
   await st.pg.screenshot({ path: path.join(SAIDA, `${nome}-5-st.png`) });
-  await st.pg.locator("#st-valor").fill("27"); await st.pg.getByTestId("st-salvar").click();
+  await st.pg.locator("#st-valor").fill("20"); await st.pg.getByTestId("st-salvar").click();
   await st.pg.waitForTimeout(400);
   const r = st.estado.rpcs.find((x) => x.nome === "os_item_icms_st");
-  ok(JSON.stringify(r?.corpo) === JSON.stringify({ p_ordem_id: "os-1", p_item_id: "avulso-1", p_dados: { modalidade: 4, base: 150, aliquota: 18, valor: 27 } }), "ICMS-ST: grava os valores informados", r);
+  ok(JSON.stringify(r?.corpo) === JSON.stringify({ p_ordem_id: "os-1", p_item_id: "avulso-1", p_dados: { modalidade: 4, base: 150, aliquota: 18, valor: 20 } }), "ICMS-ST: valor menor que base x alíquota grava como informado", r);
   ok(st.erros.length === 0, "ICMS-ST: sem erro de página", st.erros);
   await st.ctx.close();
 

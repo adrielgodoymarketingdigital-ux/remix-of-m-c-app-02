@@ -353,7 +353,12 @@ Deno.test("fase 6: 202 com CFOP 6403 sem os valores da ST bloqueia; com eles, mo
   const sem = await emitir(op());
   assertEquals([sem.status, sem.corpo.pendencias, sem.spedy.emissoes().length], [422, ["st_sem_valores"], 0]);
   assert(sem.corpo.faltando![0].includes("base, alíquota e valor"));
-  assertEquals((await emitir(op({ ...st, valor: 12 }))).corpo.pendencias, ["st_divergente"]);
+  const maior = await emitir(op({ ...st, valor: 10.86 }));
+  assertEquals([maior.status, maior.corpo.pendencias, maior.spedy.emissoes().length], [422, ["st_divergente"], 0]);
+  assert(maior.corpo.faltando![0].includes("maior que base x alíquota (confira com seu contador)"));
+  // Já descontado o ICMS próprio: menor que base × alíquota, vai como informado.
+  const menor = await emitir(op({ ...st, valor: 6 }));
+  assertEquals([menor.status, impostoIcms(menor).stAmount], [200, 6]);
   const com = await emitir(op(st));
   assertEquals([com.status, com.spedy.emissoes()[0].caminho], [200, "/product-invoices"]);
   assertEquals(impostoIcms(com), { origin: 0, csosn: 202, baseTaxStModality: 4, baseTaxSt: 60, stRate: 18, stAmount: 10.8 });

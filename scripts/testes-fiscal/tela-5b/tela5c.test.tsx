@@ -148,6 +148,11 @@ test("6: 202 sem os valores bloqueia com o texto pedido e oferece informar; com 
   assert.equal(habilitado(com), true);
   assert.match(com, /data-testid="nota-produtos-st"/);
   assert.match(com, /10,80/);
+  const menor = render({ situacao: comPerfil(p, avarias({ modalidade: 4, base: 60, aliquota: 18, valor: 6 }), cliente), onInformarSt: () => {} });
+  assert.equal(habilitado(menor), true);
+  const maior = render({ situacao: comPerfil(p, avarias({ modalidade: 4, base: 60, aliquota: 18, valor: 10.86 }), cliente), onInformarSt: () => {} });
+  assert.equal(habilitado(maior), false);
+  assert.match(maior, /Valor do ICMS-ST maior que base x alíquota \(confira com seu contador\)\./);
 });
 
 test("6: perfil da loja incompleto diz o que falta; sem perfil aponta Fiscal > Perfis fiscais", () => {

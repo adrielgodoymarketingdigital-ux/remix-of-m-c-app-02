@@ -81,7 +81,8 @@ export function DialogIcmsStItem({ ordemId, item, onFechar }: DialogIcmsStItemPr
             </Select>)}
           {campo("base", <InputDecimal id="st-base" value={form.base} onChange={(base) => alterar({ base })} />)}
           {campo("aliquota", <InputDecimal id="st-aliquota" casasDecimais={4} value={form.aliquota} onChange={(aliquota) => alterar({ aliquota })} />)}
-          {campo("valor", <InputDecimal id="st-valor" value={form.valor} onChange={(valor) => alterar({ valor })} />)}
+          {campo("valor", <InputDecimal id="st-valor" value={form.valor} aria-describedby="st-valor-ajuda" onChange={(valor) => alterar({ valor })} />)}
+          <p id="st-valor-ajuda" className="text-xs text-muted-foreground" data-testid="st-valor-ajuda">{t("nfse.os.produtos.icmsSt.ajudaValor")}</p>
           {erros.includes("divergente") && (
             <p className="text-sm text-destructive" role="alert" data-erro="divergente">{t("nfse.os.produtos.icmsSt.erros.divergente")}</p>
           )}

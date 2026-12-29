@@ -94,8 +94,10 @@ function lerFiscalLinha(v: unknown): FiscalLinhaAvulso | null {
   return r.ncm || r.unidade || r.perfil_tributario_id || r.tem_nota_entrada !== null ? r : null;
 }
 
-/** Tolerância entre o valor da ST e base × alíquota, em centavos. */
+/** Quanto o valor da ST pode passar de base × alíquota (arredondamento), em centavos. */
 const TOLERANCIA_ST_CENTAVOS = 5;
+
+export const duasCasas = (n: number): boolean => Number(n.toFixed(2)) === n;
 
 /** ICMS-ST gravado na linha. Faltou um campo ou veio fora do formato: null (nunca completa). */
 export function lerIcmsSt(v: unknown): IcmsStItem | null {
@@ -104,13 +106,17 @@ export function lerIcmsSt(v: unknown): IcmsStItem | null {
   const n = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : NaN);
   const r: IcmsStItem = { modalidade: n(f.modalidade), base: n(f.base), aliquota: n(f.aliquota), valor: n(f.valor) };
   const ok = Number.isInteger(r.modalidade) && r.modalidade >= 0 && r.modalidade <= 6 &&
-    r.base > 0 && r.aliquota > 0 && r.aliquota <= 100 && r.valor > 0;
+    r.base > 0 && duasCasas(r.base) && r.aliquota > 0 && r.aliquota <= 100 && r.valor > 0 && duasCasas(r.valor);
   return ok ? r : null;
 }
 
-/** O valor bate com base × alíquota (diferença de até 5 centavos)? */
-export const icmsStConfere = (st: IcmsStItem): boolean =>
-  Math.abs(Math.round(st.valor * 100) - Math.round(st.base * st.aliquota)) <= TOLERANCIA_ST_CENTAVOS;
+/**
+ * O valor da ST é base × alíquota MENOS o ICMS próprio: menor é o normal, então
+ * base × alíquota é só o teto (com 5 centavos de folga). Nunca exige igualdade.
+ */
+export const icmsStDentroDoLimite = (st: IcmsStItem): boolean =>
+  // 1e-7: só o erro do ponto flutuante.
+  Math.round(st.valor * 100) <= st.base * st.aliquota + TOLERANCIA_ST_CENTAVOS + 1e-7;
 
 /** Itens da OS que iriam na nota de produtos, na ordem da OS. */
 export function itensNotaProdutosOS(avarias: unknown): ItemNotaProdutosOS[] {
@@ -621,7 +627,7 @@ export function situacaoNotaProdutosOS(e: EntradaPendenciasProdutos): SituacaoNo
       const dentroDoEstado = modelo === "nfce" || ufCliente === ufLoja;
       if (CSOSN_COM_ST.includes(texto(perfil.csosn_cst))) {
         if (!item.icmsSt) marcar("st_sem_valores", item.nome);
-        else if (!icmsStConfere(item.icmsSt)) marcar("st_divergente", item.nome);
+        else if (!icmsStDentroDoLimite(item.icmsSt)) marcar("st_divergente", item.nome);
       }
       const problema = problemaPerfil(perfil, { regime, ufLoja, dentroDoEstado });
       if (!problema) return;

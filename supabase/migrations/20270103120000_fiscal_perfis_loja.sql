@@ -275,7 +275,8 @@ BEGIN
        OR v_base <= 0 OR v_base <> round(v_base, 2)
        OR v_aliquota <= 0 OR v_aliquota > 100 OR v_aliquota <> round(v_aliquota, 4)
        OR v_valor <= 0 OR v_valor <> round(v_valor, 2)
-       OR abs(v_valor - round(v_base * v_aliquota / 100, 2)) > 0.05 THEN
+       -- ST = base x alíquota MENOS o ICMS próprio: base x alíquota é só o teto.
+       OR v_valor > v_base * v_aliquota / 100 + 0.05 THEN
       RAISE EXCEPTION 'os_item_fiscal:st_invalido' USING ERRCODE = '22023';
     END IF;
   END IF;

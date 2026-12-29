@@ -435,7 +435,11 @@ test("6 202 (e 201) sem ICMS-ST completo bloqueia; completo passa, com 6403 para
     assert.deepEqual(codigos(comSt(x)), ["st_sem_valores"], JSON.stringify(x));
   }
   assert.deepEqual(codigos(comSt(st)), []);
-  assert.deepEqual(codigos(comSt({ ...st, valor: 9.05 })), []);
+  // ST = base × alíquota menos o ICMS próprio: menor é o normal.
+  for (const valor of [0.01, 3.4, 8.94, 9.05]) assert.deepEqual(codigos(comSt({ ...st, valor })), [], String(valor));
+  for (const valor of [0, -1, 3.456]) assert.deepEqual(codigos(comSt({ ...st, valor })), ["st_sem_valores"], String(valor));
+  // Teto sem arredondar: 10,01 × 18,56% = 1,857856; + 0,05 = 1,907856.
+  assert.deepEqual([1.9, 1.91].map((valor) => codigos(comSt({ modalidade: 4, base: 10.01, aliquota: 18.56, valor }))), [[], ["st_divergente"]]);
   assert.deepEqual(codigos(comSt({ ...st, valor: 9.06 })), ["st_divergente"]);
   assert.deepEqual(situacaoNotaProdutosOS(comSt(st)).exigeSt, [true]);
   // 201 pede a ST E a alíquota de crédito; 202 não pede crédito.

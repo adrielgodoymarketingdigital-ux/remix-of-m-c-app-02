@@ -60,7 +60,7 @@ const FALTA: Record<CodigoPendenciaProdutos, string> = {
   perfil_incompativel: "perfil tributário do regime e do estado da loja",
   cfop_destino: "perfil tributário com CFOP do destino da venda",
   st_sem_valores: "valores do ICMS-ST (base, alíquota e valor), informados no item com seu contador",
-  st_divergente: "valor do ICMS-ST igual a base x alíquota",
+  st_divergente: "valor do ICMS-ST maior que base x alíquota (confira com seu contador)",
   item_sem_valor: "valor do item",
   loja_sem_regime: "regime tributário da loja",
   loja_regime_nao_suportado: "regime do Simples Nacional ou MEI",

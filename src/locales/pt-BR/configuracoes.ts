@@ -688,6 +688,7 @@ const configuracoes = {
           informar: "Informar ICMS-ST",
           alterar: "Alterar ICMS-ST",
           linha: "ICMS-ST: {{valor}} (base {{base}}, {{aliquota}}%)",
+          ajudaValor: "Valor da ST: o que seu contador calculou (base x alíquota menos o ICMS próprio). Não pode ser maior que base x alíquota.",
           ajuda: "O MecApp não calcula o ICMS-ST. Se você editar a OS depois, será preciso informar de novo.",
           salvar: "Salvar",
           salvo: "ICMS-ST do item salvo.",
@@ -711,7 +712,7 @@ const configuracoes = {
             base: "Informe uma base maior que zero.",
             aliquota: "Informe uma alíquota maior que 0 e até 100.",
             valor: "Informe um valor maior que zero.",
-            divergente: "O valor precisa ser igual à base vezes a alíquota (diferença de até 5 centavos).",
+            divergente: "O valor da ST não pode ser maior que base x alíquota. Confira com seu contador.",
           },
         },
         avisoTeste: "NOTA DE TESTE, sem valor fiscal",
@@ -818,7 +819,7 @@ const configuracoes = {
             acao: "Toque em \"Informar ICMS-ST\" no item. O MecApp não calcula esses valores.",
           },
           st_divergente: {
-            motivo: "O valor do ICMS-ST não bate com a base vezes a alíquota.",
+            motivo: "Valor do ICMS-ST maior que base x alíquota (confira com seu contador).",
             acao: "Toque em \"Alterar ICMS-ST\" no item e confira os números com seu contador.",
           },
           item_sem_valor: {

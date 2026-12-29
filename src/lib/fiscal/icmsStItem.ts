@@ -1,11 +1,11 @@
 /**
  * ICMS-ST de um item da OS (fase 6): regras puras do diálogo "Informar ICMS-ST".
- * O MecApp não calcula nada: confere o formato e se o valor bate com base ×
- * alíquota. A RPC os_item_icms_st valida de novo.
+ * O MecApp não calcula nada: confere o formato e se o valor não passa de
+ * base × alíquota (o normal é ser menor: desconta o ICMS próprio). A RPC os_item_icms_st valida de novo.
  *
  * Sem imports "@/": testado com node --test (icmsStItem.test.ts).
  */
-import { type IcmsStItem, icmsStConfere, lerIcmsSt } from "./notaProdutosOS.ts";
+import { duasCasas, type IcmsStItem, icmsStDentroDoLimite, lerIcmsSt } from "./notaProdutosOS.ts";
 
 /** Textos dos campos; números com ponto decimal, como o InputDecimal entrega. */
 export interface FormIcmsSt {
@@ -31,9 +31,9 @@ export function validarIcmsSt(f: FormIcmsSt): { ok: true; dados: IcmsStItem } | 
   const dados: IcmsStItem = { modalidade: n(f.modalidade), base: n(f.base), aliquota: n(f.aliquota), valor: n(f.valor) };
   const erros: ErroCampoSt[] = [];
   if (!(MODALIDADES_ST as readonly string[]).includes(f.modalidade)) erros.push("modalidade");
-  if (!(dados.base > 0)) erros.push("base");
+  if (!(dados.base > 0 && duasCasas(dados.base))) erros.push("base");
   if (!(dados.aliquota > 0 && dados.aliquota <= 100)) erros.push("aliquota");
-  if (!(dados.valor > 0)) erros.push("valor");
+  if (!(dados.valor > 0 && duasCasas(dados.valor))) erros.push("valor");
   if (erros.length > 0 || !lerIcmsSt(dados)) return { ok: false, erros };
-  return icmsStConfere(dados) ? { ok: true, dados } : { ok: false, erros: ["divergente"] };
+  return icmsStDentroDoLimite(dados) ? { ok: true, dados } : { ok: false, erros: ["divergente"] };
 }
