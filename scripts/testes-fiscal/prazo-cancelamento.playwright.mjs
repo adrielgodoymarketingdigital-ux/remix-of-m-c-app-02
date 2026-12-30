@@ -129,7 +129,16 @@ async function cenario(c) {
     const a = await abrirProdutos({ tipo: "nfe", prazo: { autorizada_em: ha(18 * 60 + 5), minutos: 1440 } });
     const t = await a.id("cancelar-nota-prazo").innerText();
     ok(t === (es ? "Quedan 5 horas para cancelar." : "Restam 5 horas para cancelar."), "NF-e em horas", t);
+    await comum(a, "NF-e dentro", "7-nfe-dentro");
     await a.ctx.close();
+    const v = await abrirProdutos({ tipo: "nfe", prazo: { autorizada_em: ha(1441), minutos: 1440 } });
+    const x = await v.id("cancelar-nota-prazo").innerText();
+    ok(x === (es ? "El plazo normal ya pasó. Todavía puede intentarlo; quien decide es la Sefaz." : "O prazo normal já passou. Você ainda pode tentar; quem decide é a Sefaz."), "NF-e vencida: avisa", x);
+    await comum(v, "NF-e vencida", "8-nfe-vencida");
+    await preencher(v);
+    await v.id("cancelar-nfse-confirmar").click(); await v.id("nota-produtos-cancelamento").waitFor();
+    ok(v.funcoes.at(-1).nome === "fiscal-produtos-cancelar", "NF-e vencida: o pedido segue mesmo assim", v.funcoes);
+    await v.ctx.close();
   };
   const fora = async () => {
     const a = await abrirProdutos({ tipo: "nfce", prazo: { autorizada_em: ha(31), minutos: 30 }, recusa: RECUSA_SEFAZ });
