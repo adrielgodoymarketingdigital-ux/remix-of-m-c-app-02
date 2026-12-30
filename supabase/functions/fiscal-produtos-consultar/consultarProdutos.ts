@@ -5,8 +5,8 @@
 //     fiscal desligado não impedem consultar o que já foi emitido;
 //   - envio incerto (sem spedy_id): procura pelo integrationId; sem rastro depois de
 //     PRAZO_SEM_RASTRO_MS vira "erro" e "Tentar de novo" reenvia com a mesma chave;
-//   - autorizada: número, série, chave, protocolo, e XML/PDF no bucket privado; autorizada_em só
-//     com a hora do emissor e fuso explícito (emitida_em segue sendo a hora da consulta);
+//   - autorizada: número, série, chave, protocolo, e XML/PDF no bucket privado; autorizada_em
+//     é a hora do emissor, Brasília se vier sem fuso (emitida_em segue sendo a hora da consulta);
 //   - rejeitada: motivo em português na nota; texto do emissor, sem CPF/CNPJ, só no evento.
 //   - autorizada ou cancelada: guarda também a cópia privada (copiaNotas.ts), sem mudar a nota.
 //   - cancelada só quando o emissor confirma. Cancelamento pedido e recusado depois: a
@@ -151,7 +151,7 @@ export function criarHandler(deps: Dependencias) {
     // Cancelamento pedido: aguardando, ou recusado (o emissor mantém a nota autorizada e diz por quê).
     if (nota.motivo_cancelamento && completa) {
       const recusa = recusaDeCancelamento(remota);
-      await salvar({ ...base, ...campoAutorizadaEm(nota, remota), motivo_erro: recusa });
+      await salvar({ ...base, ...campoAutorizadaEm(nota, remota, agora()), motivo_erro: recusa });
       return await responder({ cancelamento: recusa ? "recusado" : "aguardando" });
     }
 
@@ -163,7 +163,7 @@ export function criarHandler(deps: Dependencias) {
       chave: remota.chave ?? nota.chave ?? null,
       protocolo: remota.protocolo ?? nota.protocolo ?? null,
       emitida_em: nota.emitida_em ?? agora(),
-      ...campoAutorizadaEm(nota, remota),
+      ...campoAutorizadaEm(nota, remota, agora()),
       motivo_erro: null,
     });
     if (completa) return await responder();
