@@ -69,23 +69,29 @@ export async function verificarBloqueiosConversao(
     // produtos.produto_pai_id (auto-referência, ON DELETE SET NULL): não é
     // RESTRICT, mas deletar a raiz orfanaria as filhas em silêncio — tratado
     // como bloqueio de propósito (ver comentário acima da função).
-    const [{ data: vendas }, { data: trocasNovo }, { data: trocasDevolvido }, { data: filhos }] = await Promise.all([
+    const [{ data: vendas }, { data: trocasNovo }, { data: trocasDevolvido }, { data: filhos }, { data: servicosEstoque }] = await Promise.all([
       supabase.from('vendas').select('produto_id').in('produto_id', idsProduto),
       supabase.from('trocas_garantia').select('produto_novo_id').in('produto_novo_id', idsProduto),
       supabase.from('trocas_garantia').select('produto_devolvido_id').in('produto_devolvido_id', idsProduto),
       supabase.from('produtos').select('produto_pai_id').in('produto_pai_id', idsProduto),
+      // servicos.produto_estoque_id: ON DELETE SET NULL — a conversão desfaria o vínculo em silêncio.
+      supabase.from('servicos').select('produto_estoque_id').in('produto_estoque_id', idsProduto),
     ]);
 
     const vendasPorId = contarPorCampo(vendas as any, 'produto_id');
     const trocasPorId = contarPorCampo(trocasNovo as any, 'produto_novo_id');
     contarPorCampo(trocasDevolvido as any, 'produto_devolvido_id').forEach((qtd, id) => trocasPorId.set(id, (trocasPorId.get(id) || 0) + qtd));
     const filhosPorId = contarPorCampo(filhos as any, 'produto_pai_id');
+    const servicosPorId = contarPorCampo(servicosEstoque, 'produto_estoque_id');
 
     for (const id of idsProduto) {
       const qtdVendas = vendasPorId.get(id) || 0;
       const qtdTrocas = trocasPorId.get(id) || 0;
       const qtdFilhos = filhosPorId.get(id) || 0;
-      if (qtdVendas > 0) {
+      const qtdServicos = servicosPorId.get(id) || 0;
+      if (qtdServicos > 0) {
+        bloqueios.set(id, `Está vinculado a ${qtdServicos} ${qtdServicos === 1 ? 'serviço cadastrado' : 'serviços cadastrados'} e não pode ser convertido.`);
+      } else if (qtdVendas > 0) {
         bloqueios.set(id, `Já foi vendido ${qtdVendas} ${qtdVendas === 1 ? 'vez' : 'vezes'} e não pode ser convertido.`);
       } else if (qtdTrocas > 0) {
         bloqueios.set(id, `Está vinculado a ${qtdTrocas} ${qtdTrocas === 1 ? 'troca de garantia' : 'trocas de garantia'} e não pode ser convertido.`);
@@ -101,14 +107,17 @@ export async function verificarBloqueiosConversao(
     // mas silenciosamente desvincula a venda histórica; vira aviso, não bloqueio.
     // pecas.peca_pai_id (auto-referência, SEM ON DELETE → RESTRICT): bloqueio
     // real também — o delete falharia de qualquer forma.
-    const [{ data: vendas }, { data: servicos }, { data: filhos }] = await Promise.all([
+    const [{ data: vendas }, { data: servicos }, { data: filhos }, { data: servicosEstoque }] = await Promise.all([
       supabase.from('vendas').select('peca_id').in('peca_id', idsPeca),
       supabase.from('servicos').select('peca_id').in('peca_id', idsPeca),
       supabase.from('pecas').select('peca_pai_id').in('peca_pai_id', idsPeca),
+      // servicos.peca_estoque_id: ON DELETE SET NULL — a conversão desfaria o vínculo em silêncio.
+      supabase.from('servicos').select('peca_estoque_id').in('peca_estoque_id', idsPeca),
     ]);
 
     const vendasPorId = contarPorCampo(vendas as any, 'peca_id');
     const servicosPorId = contarPorCampo(servicos as any, 'peca_id');
+    contarPorCampo(servicosEstoque, 'peca_estoque_id').forEach((qtd, id) => servicosPorId.set(id, (servicosPorId.get(id) || 0) + qtd));
     const filhosPorId = contarPorCampo(filhos as any, 'peca_pai_id');
 
     for (const id of idsPeca) {
@@ -213,6 +222,7 @@ export async function executarConversaoTipo(
     // Estoque mínimo acompanha o item (é o mesmo item, só muda de tabela). Só vai
     // se a coluna existe na origem (select '*'); as duas tabelas ganham juntas.
     ...('estoque_minimo' in item ? { estoque_minimo: item.estoque_minimo ?? null } : {}),
+    ...('qualidade' in item ? { qualidade: item.qualidade ?? null } : {}),
     [colunaPaiDestino]: null,
     ...(novoTipo === 'produto'
       ? {

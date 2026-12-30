@@ -7,6 +7,7 @@ import { useAssinatura } from './useAssinatura';
 import { useIdentidade } from './useResolvedUserId';
 import { montarEntradaEstoque, mensagemSucessoEntrada, traduzirErroEntradaEstoque, type CamposEntradaEstoque } from '@/lib/estoque/montarEntradaEstoque';
 import { withRetry } from '@/lib/supabase-retry';
+import { buscarCandidatosDuplicados as buscarCandidatosNoBanco, buscarItemDaLoja as buscarItemNoBanco } from '@/lib/produtos/candidatosDuplicados';
 import { criarControleRequisicao, type ResultadoCarregarTodos } from '@/lib/produtos/carregamentoItens';
 import { executarConversaoTipo, renomearVariacao as renomearVariacaoCore, adicionarVariacaoAoGrupo as adicionarVariacaoAoGrupoCore, removerDoGrupo as removerDoGrupoCore } from '@/lib/produtos/conversaoTipo';
 
@@ -155,7 +156,20 @@ export const useProdutos = () => {
     }
   }, [resolvedUserId, empresaFiltro, identidadeCarregando, lojaUserId, podeSincronizarProdutos, isFuncionario, controleRequisicao]);
 
-  const criar = useCallback(async (dados: FormularioProduto) => {
+  /** Possíveis duplicados lidos na hora de salvar (vazio se a leitura falhar). */
+  const buscarCandidatosDuplicados = useCallback(async (nome: string, codigos: string[]) => {
+    if (!resolvedUserId) return [];
+    return buscarCandidatosNoBanco(supabase, { userId: resolvedUserId, empresaId: empresaFiltro, isFilial }, nome, codigos);
+  }, [resolvedUserId, empresaFiltro, isFilial]);
+
+  /** Item da loja atual com preço, custo e estoque de agora; null = não é desta loja ou foi excluído. */
+  const buscarItemDaLoja = useCallback(async (id: string, tipo: 'produto' | 'peca') => {
+    if (!resolvedUserId) return null;
+    return buscarItemNoBanco(supabase, { userId: resolvedUserId, empresaId: empresaFiltro, isFilial }, id, tipo);
+  }, [resolvedUserId, empresaFiltro, isFilial]);
+
+  /** Devolve o id do item criado (verdadeiro) ou false. */
+  const criar = useCallback(async (dados: FormularioProduto): Promise<string | false> => {
     try {
       // Verificar limite do plano antes de criar
       const verificacao = await podeCadastrarProduto();
@@ -172,9 +186,11 @@ export const useProdutos = () => {
       if (!user) throw new Error("Usuário não autenticado");
 
       const userId = resolvedUserId ?? user.id;
+      const id = crypto.randomUUID();
 
       if (dados.tipo === 'produto') {
         const { error } = await supabase.from('produtos').insert({
+          id,
           nome: dados.nome,
           sku: dados.codigo || null,
           codigo_barras: dados.codigo_barras || null,
@@ -191,12 +207,14 @@ export const useProdutos = () => {
           ...(dados.fiscal ?? {}),
           // Estoque mínimo só quando a coluna existe e o valor mudou (o formulário decide).
           ...(dados.estoque_minimo !== undefined ? { estoque_minimo: dados.estoque_minimo } : {}),
+          ...(dados.qualidade !== undefined ? { qualidade: dados.qualidade } : {}),
         } as any);
 
         if (error) throw error;
         toast.success('Produto cadastrado com sucesso!');
       } else {
         const { error } = await supabase.from('pecas').insert({
+          id,
           nome: dados.nome,
           quantidade: dados.quantidade,
           custo: dados.custo,
@@ -212,6 +230,7 @@ export const useProdutos = () => {
           ...(dados.fiscal ?? {}),
           // Estoque mínimo só quando a coluna existe e o valor mudou (o formulário decide).
           ...(dados.estoque_minimo !== undefined ? { estoque_minimo: dados.estoque_minimo } : {}),
+          ...(dados.qualidade !== undefined ? { qualidade: dados.qualidade } : {}),
         } as any);
 
         if (error) throw error;
@@ -244,7 +263,7 @@ export const useProdutos = () => {
       }
 
       await carregarTodos();
-      return true;
+      return id;
     } catch (error: any) {
       toast.error('Erro ao cadastrar', {
         description: error.message,
@@ -276,6 +295,7 @@ export const useProdutos = () => {
           ...(dados.fiscal ?? {}),
           // Estoque mínimo só quando a coluna existe e o valor mudou (o formulário decide).
           ...(dados.estoque_minimo !== undefined ? { estoque_minimo: dados.estoque_minimo } : {}),
+          ...(dados.qualidade !== undefined ? { qualidade: dados.qualidade } : {}),
         } as any).eq('id', id).eq('user_id', userId);
 
         if (error) throw error;
@@ -295,6 +315,7 @@ export const useProdutos = () => {
           ...(dados.fiscal ?? {}),
           // Estoque mínimo só quando a coluna existe e o valor mudou (o formulário decide).
           ...(dados.estoque_minimo !== undefined ? { estoque_minimo: dados.estoque_minimo } : {}),
+          ...(dados.qualidade !== undefined ? { qualidade: dados.qualidade } : {}),
         } as any).eq('id', id).eq('user_id', userId);
 
         if (error) throw error;
@@ -337,15 +358,24 @@ export const useProdutos = () => {
           });
           return false;
         }
+
+        const { data: servicosProduto } = await supabase.from('servicos').select('id').eq('produto_estoque_id', id).limit(1);
+        if (servicosProduto && servicosProduto.length > 0) {
+          toast.error('Não é possível excluir este produto', {
+            description: 'Este produto está vinculado a um serviço cadastrado. Remova o vínculo em Serviços primeiro.'
+          });
+          return false;
+        }
       }
 
       if (tipo === 'peca') {
-        const [{ data: vendasPeca }, { data: servicosPeca }] = await Promise.all([
+        const [{ data: vendasPeca }, { data: servicosPeca }, { data: servicosEstoque }] = await Promise.all([
           supabase.from('vendas').select('id').eq('peca_id', id).is('deleted_at', null).limit(1),
           supabase.from('servicos').select('id').eq('peca_id', id).limit(1),
+          supabase.from('servicos').select('id').eq('peca_estoque_id', id).limit(1),
         ]);
 
-        if ((vendasPeca && vendasPeca.length > 0) || (servicosPeca && servicosPeca.length > 0)) {
+        if ([vendasPeca, servicosPeca, servicosEstoque].some((v) => v && v.length > 0)) {
           toast.error('Não é possível excluir esta peça', {
             description: 'Esta peça possui vendas ou serviços vinculados. Remova os vínculos primeiro ou mantenha a peça no sistema.'
           });
@@ -429,6 +459,16 @@ export const useProdutos = () => {
           (vendasAssociadas || []).forEach(v => {
             if (v.produto_id) idsComVendas.add(v.produto_id);
           });
+
+          // Produto usado por um serviço do cadastro também fica.
+          const { data: servicosProdutos } = await supabase
+            .from('servicos')
+            .select('produto_estoque_id')
+            .eq('user_id', userId)
+            .in('produto_estoque_id', idsChunk);
+          (servicosProdutos || []).forEach((s) => {
+            if (s.produto_estoque_id) idsComVendas.add(s.produto_estoque_id);
+          });
         }
 
         const produtosSemVendas = produtoIds.filter(id => !idsComVendas.has(id));
@@ -451,7 +491,7 @@ export const useProdutos = () => {
         const pecaIdsComVinculos = new Set<string>();
 
         for (const idsChunk of chunkArray(pecaIds, CHUNK_SIZE)) {
-          const [{ data: vendasPecas, error: vendasError }, { data: servicosPecas, error: servicosError }] = await Promise.all([
+          const [{ data: vendasPecas, error: vendasError }, { data: servicosPecas, error: servicosError }, { data: servicosEstoque }] = await Promise.all([
             supabase
               .from('vendas')
               .select('peca_id')
@@ -463,6 +503,11 @@ export const useProdutos = () => {
               .select('peca_id')
               .eq('user_id', userId)
               .in('peca_id', idsChunk),
+            supabase
+              .from('servicos')
+              .select('peca_estoque_id')
+              .eq('user_id', userId)
+              .in('peca_estoque_id', idsChunk),
           ]);
 
           if (vendasError) throw vendasError;
@@ -473,6 +518,9 @@ export const useProdutos = () => {
           });
           (servicosPecas || []).forEach((s: any) => {
             if (s.peca_id) pecaIdsComVinculos.add(s.peca_id);
+          });
+          (servicosEstoque || []).forEach((s) => {
+            if (s.peca_estoque_id) pecaIdsComVinculos.add(s.peca_estoque_id);
           });
         }
 
@@ -1069,6 +1117,8 @@ export const useProdutos = () => {
     loading,
     erroCarregamento,
     carregarTodos,
+    buscarCandidatosDuplicados,
+    buscarItemDaLoja,
     criar,
     atualizar,
     excluir,

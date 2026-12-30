@@ -86,7 +86,7 @@ function separarQualidade(nomeNormalizado: string): { base: string; qualidade: s
   for (const [escrita, qualidade] of TERMOS_QUALIDADE) {
     if (!base.includes(` ${escrita} `)) continue;
     achadas.add(qualidade);
-    base = base.replaceAll(` ${escrita} `, " ");
+    base = base.split(` ${escrita} `).join(" ");
   }
   return { base: base.replace(/\s+/g, " ").trim(), qualidade: [...achadas].sort().join(" ") };
 }

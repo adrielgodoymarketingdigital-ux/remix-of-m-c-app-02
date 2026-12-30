@@ -89,7 +89,7 @@ test("edição: só o que identifica a peça conta como mudança", () => {
 });
 
 test("padrão da consulta acha a mesma peça com acento, maiúscula ou qualidade no nome", () => {
-  const casa = (padrao: string, nome: string) => new RegExp(`^${padrao.replaceAll("%", ".*").replaceAll("_", ".")}$`, "i").test(nome);
+  const casa = (padrao: string, nome: string) => new RegExp(`^${padrao.replace(/%/g, ".*").replace(/_/g, ".")}$`, "i").test(nome);
   const padrao = padraoNomeParaBanco("Conéctor de Cârga iPhone11 Premium")!;
   assert.match(padrao, /^[%_a-z0-9]+$/, "só caracteres seguros no filtro");
   for (const nome of ["conector de carga iphone 11", "CONÉCTOR DE CARGA - iPhone 11 (Original)", "Conector de carga iPhone11"]) assert.ok(casa(padrao, nome), nome);

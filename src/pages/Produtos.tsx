@@ -26,6 +26,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { exportarProdutosPDF, exportarMenosEstoquePDF, exportarMaisVendidosPDF } from '@/lib/exportarProdutosPDF';
 import { useConfiguracaoLoja } from '@/hooks/useConfiguracaoLoja';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { DialogHistoricoVendas } from '@/components/produtos/DialogHistoricoVendas';
 import { DialogReporEstoque } from '@/components/produtos/DialogReporEstoque';
@@ -39,7 +40,8 @@ import { useTrocasGarantia } from '@/hooks/useTrocasGarantia';
 import { useConfiguracaoEstoque } from '@/hooks/useConfiguracaoEstoque';
 
 const Produtos = () => {
-  const { items, loading, carregarTodos, criar, atualizar, excluir, excluirEmMassa, categorizarEmMassa, alterarTipoEmMassa, alterarPrecoEmMassa, adicionarFotoEmMassa, importarEmLote, criarProdutoComVariacoes, criarPecaComVariacoes, reporEstoque, renomearVariacao, adicionarVariacaoAoGrupo, removerDoGrupo } = useProdutos();
+  const { t: tServicos } = useTranslation('servicos');
+  const { items, loading, carregarTodos, criar, atualizar, excluir, excluirEmMassa, categorizarEmMassa, alterarTipoEmMassa, alterarPrecoEmMassa, adicionarFotoEmMassa, importarEmLote, criarProdutoComVariacoes, criarPecaComVariacoes, reporEstoque, renomearVariacao, adicionarVariacaoAoGrupo, removerDoGrupo, buscarCandidatosDuplicados } = useProdutos();
   const { categorias, categoriasArvore, carregarCategorias, criarCategoria, atualizarCategoria, excluirCategoria } = useCategoriasProdutos();
   const { isFuncionario, permissoes, temAcessoModulo } = useFuncionarioPermissoes();
   const { obterContagemProdutosMes, assinatura, carregando: assinaturaCarregando, planoVencido, planoAnterior } = useAssinatura();
@@ -206,7 +208,7 @@ const Produtos = () => {
       }
       return await atualizar(itemParaEditar.id, dados);
     } else {
-      return await criar(dados);
+      return !!(await criar(dados));
     }
   };
 
@@ -580,6 +582,9 @@ const Produtos = () => {
         onRenomearVariacao={renomearVariacao}
         onAdicionarVariacaoAoGrupo={adicionarVariacaoAoGrupo}
         onRemoverDoGrupo={removerDoGrupo}
+        buscarCandidatos={buscarCandidatosDuplicados}
+        onUsarExistente={handleEdit}
+        rotuloUsarExistente={tServicos('pecaDuplicada.abrir')}
       />
 
       {/* Dialog de Importação */}

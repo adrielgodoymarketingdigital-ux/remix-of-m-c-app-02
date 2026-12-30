@@ -49,6 +49,9 @@ import { useTranslation } from 'react-i18next';
 import { useColunaEstoqueMinimo } from '@/hooks/useColunaEstoqueMinimo';
 import { campoInicialEstoqueMinimo, estoqueMinimoParaEnviar } from '@/lib/estoque/estoqueMinimoItem';
 import { LIMITE_BAIXO_MAXIMO } from '@/lib/estoque/configuracaoEstoque';
+import { useConferirDuplicidade, type BuscarCandidatos } from '@/hooks/useConferirDuplicidade';
+import { AvisoPecaDuplicada } from './PecaDuplicada';
+import { compararPecas, identidadeMudou, identidadePeca, QUALIDADE_MAX, QUALIDADES_SUGERIDAS } from '@/lib/produtos/identidadePeca';
 import {
   CAMPOS_FISCAIS_ITEM_VAZIOS,
   camposFiscaisItemDaLinha,
@@ -67,6 +70,7 @@ const formSchema = z.object({
   preco: z.coerce.number().min(0, 'Preço deve ser positivo'),
   preco_atacado: z.coerce.number().min(0, 'Preço de atacado deve ser positivo').nullable().optional(),
   codigo_barras: z.string().optional(),
+  qualidade: z.string().max(QUALIDADE_MAX).nullable().optional(),
   fornecedor_id: z.string().optional(),
   categoria_id: z.string().optional(),
 }).refine(data => data.preco >= data.custo, {
@@ -98,6 +102,13 @@ interface DialogCadastroProdutoProps {
     fornecedor_id?: string | null;
   }) => Promise<boolean>;
   onRemoverDoGrupo?: (id: string, tipo: 'produto' | 'peca') => Promise<boolean>;
+  /** Confere no banco, ao salvar, se a peça já existe (useProdutos.buscarCandidatosDuplicados). */
+  buscarCandidatos?: BuscarCandidatos;
+  /** "Usar a que já existe" no aviso de duplicado. Ausente: o botão não aparece. */
+  onUsarExistente?: (item: ItemEstoque) => void;
+  rotuloUsarExistente?: string;
+  /** Tipo marcado ao abrir para cadastrar (padrão: produto). */
+  tipoInicial?: 'produto' | 'peca';
 }
 
 export const DialogCadastroProduto = ({
@@ -112,7 +123,13 @@ export const DialogCadastroProduto = ({
   onRenomearVariacao,
   onAdicionarVariacaoAoGrupo,
   onRemoverDoGrupo,
+  buscarCandidatos,
+  onUsarExistente,
+  rotuloUsarExistente,
+  tipoInicial = 'produto',
 }: DialogCadastroProdutoProps) => {
+  const { t: tServicos } = useTranslation('servicos');
+  const duplicidade = useConferirDuplicidade({ itens: todosItens, buscarCandidatos, onUsarExistente, rotuloUsar: rotuloUsarExistente });
   const [fotos, setFotos] = useState<string[]>([]);
   const [dialogFornecedorAberto, setDialogFornecedorAberto] = useState(false);
   const { fornecedores, criarFornecedor, refetch: refetchFornecedores } = useFornecedores();
@@ -157,6 +174,7 @@ export const DialogCadastroProduto = ({
       preco: 0,
       preco_atacado: null,
       codigo_barras: '',
+      qualidade: '',
       fornecedor_id: undefined,
       categoria_id: undefined,
     },
@@ -187,6 +205,7 @@ export const DialogCadastroProduto = ({
         preco: itemParaEditar.preco,
         preco_atacado: itemParaEditar.preco_atacado ?? null,
         codigo_barras: (itemParaEditar as any).codigo_barras || '',
+        qualidade: itemParaEditar.qualidade || '',
         fornecedor_id: itemParaEditar.fornecedor_id || undefined,
         categoria_id: itemParaEditar.categoria_id || undefined,
       });
@@ -200,7 +219,7 @@ export const DialogCadastroProduto = ({
       setVariacoes([]);
     } else {
       form.reset({
-        tipo: 'produto',
+        tipo: tipoInicial,
         codigo: '',
         nome: '',
         quantidade: 0,
@@ -208,6 +227,7 @@ export const DialogCadastroProduto = ({
         preco: 0,
         preco_atacado: null,
         codigo_barras: '',
+        qualidade: '',
         fornecedor_id: undefined,
         categoria_id: undefined,
       });
@@ -238,7 +258,18 @@ export const DialogCadastroProduto = ({
           return;
         }
       }
+      const itensNovos = variacoes.map((v) => ({ nome: `${dados.nome} - ${v.label}`, sku: v.sku, codigo_barras: v.codigo_barras }));
+      const identidades = itensNovos.map(identidadePeca);
+      const repetida = identidades.findIndex((a, i) => identidades.slice(0, i).some((b) => ['identica', 'mesma'].includes(compararPecas(a, b) ?? '')));
+      if (repetida >= 0) {
+        toast.error(tServicos('pecaDuplicada.variacaoRepetida', { nome: variacoes[repetida].label }));
+        return;
+      }
       setEnviando(true);
+      if (!(await duplicidade.conferir(itensNovos, { nomeParaBanco: dados.nome }))) {
+        setEnviando(false);
+        return;
+      }
       const callbackVariacoes = dados.tipo === 'peca' && onSubmitPecaComVariacoes
         ? onSubmitPecaComVariacoes
         : onSubmitComVariacoes;
@@ -262,13 +293,24 @@ export const DialogCadastroProduto = ({
       return;
     }
 
+    // A mesma peça já cadastrada: avisa antes de gravar. Na edição, só se o que a identifica mudou.
+    const { qualidade: qualidadeDigitada, ...campos } = dados;
+    const qualidade = qualidadeDigitada?.trim() || null;
+    const alvo = { id: itemParaEditar?.id, nome: dados.nome, qualidade, sku: dados.tipo === 'produto' ? dados.codigo : null, codigo_barras: dados.codigo_barras };
+    if (!itemParaEditar || identidadeMudou({ ...itemParaEditar, sku: itemParaEditar.tipo === 'produto' ? itemParaEditar.sku : null }, alvo)) {
+      setEnviando(true);
+      const seguir = await duplicidade.conferir([alvo], { editando: !!itemParaEditar });
+      setEnviando(false);
+      if (!seguir) return;
+    }
+
     // Sem o bloco fiscal na tela, a chave nem vai: nada existente é sobrescrito.
     // "Tem nota de entrada" (5B): só vai quando mudou, dentro do bloco fiscal.
     const notaEnvio = notaEntradaParaEnviar(
       itemParaEditar ? itemParaEditar.tem_nota_entrada : undefined,
       notaEntrada,
     );
-    const sucesso = await onSubmit({ ...dados, fotos, ...(fiscalVisivel ? { fiscal: { ...colunasFiscaisItem(fiscal), ...notaEnvio } } : {}), ...envioMinimo.campos });
+    const sucesso = await onSubmit({ ...campos, ...(qualidade !== (itemParaEditar?.qualidade?.trim() || null) ? { qualidade } : {}), fotos, ...(fiscalVisivel ? { fiscal: { ...colunasFiscaisItem(fiscal), ...notaEnvio } } : {}), ...envioMinimo.campos });
     if (sucesso) {
       onOpenChange(false);
     }
@@ -450,6 +492,47 @@ export const DialogCadastroProduto = ({
                 )}
               />
 
+              {!temVariacoes && (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="qualidade"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{tServicos('pecaDuplicada.qualidade')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            value={field.value ?? ''}
+                            maxLength={QUALIDADE_MAX}
+                            list="qualidades-sugeridas"
+                            autoComplete="off"
+                            placeholder={tServicos('pecaDuplicada.qualidadeExemplo')}
+                          />
+                        </FormControl>
+                        <datalist id="qualidades-sugeridas">
+                          {QUALIDADES_SUGERIDAS.map((q) => <option key={q} value={q} />)}
+                        </datalist>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <AvisoPecaDuplicada
+                    alvo={{
+                      id: itemParaEditar?.id,
+                      nome: form.watch('nome'),
+                      qualidade: form.watch('qualidade'),
+                      sku: form.watch('tipo') === 'produto' ? form.watch('codigo') : null,
+                      codigo_barras: form.watch('codigo_barras'),
+                    }}
+                    original={itemParaEditar}
+                    indice={duplicidade.indice}
+                    rotuloUsar={rotuloUsarExistente}
+                    onUsar={onUsarExistente}
+                  />
+                </>
+              )}
+
               {itemParaEditar && grupoVariacoes.length > 1 && onRenomearVariacao && onAdicionarVariacaoAoGrupo && onRemoverDoGrupo && (
                 <SecaoVariacoesGrupo
                   grupo={grupoVariacoes}
@@ -457,7 +540,8 @@ export const DialogCadastroProduto = ({
                   tipo={itemParaEditar.tipo}
                   podeEditar={!isFuncionario || podeEditarProdutos}
                   onRenomear={onRenomearVariacao}
-                  onAdicionar={onAdicionarVariacaoAoGrupo}
+                  onAdicionar={async (raizId, tipo, dados) =>
+                    (await duplicidade.conferir([{ nome: dados.nome, codigo_barras: dados.codigo_barras }])) && onAdicionarVariacaoAoGrupo(raizId, tipo, dados)}
                   onRemoverDoGrupo={onRemoverDoGrupo}
                 />
               )}
@@ -821,6 +905,8 @@ export const DialogCadastroProduto = ({
           </Form>
         </DialogContent>
       </Dialog>
+
+      {duplicidade.dialogo}
 
       <DialogCadastroFornecedor
         open={dialogFornecedorAberto}
