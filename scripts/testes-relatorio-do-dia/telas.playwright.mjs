@@ -49,7 +49,7 @@ const passa = (l, col, c) => {
 async function entrar(papel, o = {}) {
   const s = await abrir(papel, o), dono = PAPEIS[papel].funcionario ? DONO : EU, dados = loja(dono, EU), pedidos = [];
   // Quem vendeu e quem é o responsável: a funcionária da loja (f1).
-  if (!PAPEIS[papel].funcionario) s.tabelas.loja_funcionarios.push({ id: "f1", loja_user_id: EU, funcionario_user_id: "00000000-0000-4000-8000-0000000000cc", ativo: true, nome: "Atendente Um", empresa_id: null, permissoes: { modulos: {} } });
+  if (!PAPEIS[papel].funcionario) s.tabelas.loja_funcionarios.push({ id: "f1", loja_user_id: EU, funcionario_user_id: "00000000-0000-4000-8000-0000000000cc", ativo: true, nome: "Atendente Um", email: "atendente@exemplo.test", created_at: "2026-06-10T12:00:00Z", empresa_id: null, permissoes: { modulos: { dashboard: true, pdv: true }, recursos: {} } });
   await s.pg.clock.setFixedTime(new Date(`${HOJE}T18:00:00-03:00`));
   await s.ctx.addInitScript(() => localStorage.setItem("mec_tutorial_completed", "true"));
   for (const [nome, linhas] of Object.entries(dados)) {
@@ -171,14 +171,33 @@ async function filialEErro() {
   await e.ctx.close();
 }
 
+/** O dono liga a permissão na Equipe: começa desligada, não mexe nas outras e é gravada. */
+async function equipe() {
+  const s = await entrar("dono"); await s.ir("/equipe");
+  await s.pg.getByText("Atendente Um").first().waitFor();
+  await s.pg.getByRole("button", { name: /Editar/ }).first().click();
+  const caixa = s.pg.getByLabel("Relatório do dia", { exact: true });
+  await caixa.waitFor();
+  ok(await caixa.getAttribute("aria-checked") === "false", "Equipe: desligada em funcionário já cadastrado");
+  await caixa.click();
+  if (FOTOS) await s.pg.screenshot({ path: `${FOTOS}/equipe.png` });
+  s.gravacoes.length = 0;
+  await s.pg.getByRole("button", { name: /Salvar|Atualizar/ }).last().click(); await assentar(s.pg);
+  const corpo = s.gravacoes.map((g) => g.corpo?.permissoes ?? g.corpo?.[0]?.permissoes).find(Boolean);
+  ok(corpo?.modulos.relatorio_do_dia === true && corpo.modulos.relatorios === false, "Equipe: grava a permissão, sem ligar Relatórios", JSON.stringify(s.gravacoes).slice(0, 300));
+  await s.ctx.close();
+}
+
 const fila = [
   () => visual(1280, "pt-BR", "light"), () => visual(375, "pt-BR", "dark"), () => visual(1280, "es", "dark"), () => visual(375, "es", "light"),
   () => papel("dono", { abre: true, relatorios: true, pdv: true }), () => papel("admin", { abre: true, relatorios: true, pdv: true }),
   () => papel("gerente de filial", { abre: true, relatorios: true, pdv: true }), () => papel("dono plano Free", { abre: false, relatorios: false }),
   () => papel("funcionário só PDV", { abre: false, relatorios: false, pdv: true }), () => papel("só o relatório do dia", { abre: true, relatorios: false }),
   () => papel("relatório do dia + PDV", { abre: true, relatorios: false, pdv: true }), () => papel("Relatórios, sem o do dia", { abre: false, relatorios: false, pdv: true }),
-  () => papelImpresso("pt-BR"), () => papelImpresso("es"), filialEErro,
+  () => papelImpresso("pt-BR"), () => papelImpresso("es"), filialEErro, equipe,
 ];
+// SO=equipe roda só as funções cujo nome ou texto contém isso.
+if (process.env.SO) fila.splice(0, fila.length, ...fila.filter((f) => `${f.name} ${f}`.includes(process.env.SO)));
 await Promise.all(Array.from({ length: 4 }, async () => { while (fila.length) { const f = fila.shift(); await f().catch((e) => ok(false, String(f), e.message.split("\n").slice(0, 3).join(" "))); } }));
 await navegador.close();
 console.log(`\n${feitos - falhas}/${feitos} ok`); process.exit(falhas ? 1 : 0);
