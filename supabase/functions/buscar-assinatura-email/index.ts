@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { contaPorEmailExato } from "./contaPorEmail.ts";
 
 // Piso de tempo de resposta: o caminho "email não encontrado / sem assinatura" é
 // mais curto que o caminho feliz (busca assinatura + profile). Sem isso, dá para
@@ -46,22 +47,10 @@ serve(async (req: Request) => {
       { auth: { persistSession: false } }
     );
 
-    // Buscar usuário pelo email via API Admin REST (listUsers com filtro)
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-
-    const searchRes = await fetch(
-      `${supabaseUrl}/auth/v1/admin/users?filter=${encodeURIComponent(email.trim().toLowerCase())}&page=1&per_page=1`,
-      {
-        headers: {
-          "apikey": serviceKey,
-          "Authorization": `Bearer ${serviceKey}`,
-        },
-      }
-    );
-
-    const searchData = await searchRes.json();
-    const authUser = searchData?.users?.[0];
+    const authUser = await contaPorEmailExato(email, {
+      supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
+      serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    });
 
     if (!authUser) {
       return respondAfterFloor(startedAt, { error: "Nenhuma conta encontrada com este email." }, 404);
