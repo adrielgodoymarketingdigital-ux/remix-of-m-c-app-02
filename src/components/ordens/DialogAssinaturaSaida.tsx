@@ -43,6 +43,7 @@ import {
 import { fatiasQuitacaoEntregaOS, lerSegundaFormaOS, montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
 import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import type { OrdemParaCaixa } from "@/lib/caixa/servicosCaixa";
+import { preservarDadosFiscaisItens } from "@/lib/ordemServico/dadosFiscaisItemOS";
 import { aplicarEscolhaFotosDoBanco } from "@/lib/acompanhamento/fotosAcompanhamento";
 import { useOsDispositivosAdicionais } from "@/hooks/useOsDispositivosAdicionais";
 import { marcaModelo, numeroAdicional, tituloDispositivo } from "@/lib/ordemServico/dispositivosAdicionaisOS";
@@ -280,6 +281,10 @@ export const DialogAssinaturaSaida = ({
         .eq("id", ordem.id)
         .maybeSingle();
       if (osNoBanco) aplicarEscolhaFotosDoBanco(novasAvarias, osNoBanco.avarias);
+      // Dados fiscais da peça informados depois que esta OS foi carregada: idem.
+      if (osNoBanco && novasAvarias.produtos_utilizados) {
+        novasAvarias.produtos_utilizados = preservarDadosFiscaisItens(novasAvarias.produtos_utilizados, osNoBanco.avarias);
+      }
       // Conta criada na entrega herda a loja da OS (do banco; se a leitura falhar,
       // a do objeto da tela; por último a do gerente, como antes).
       const empresaIdDaOS = osNoBanco

@@ -24,6 +24,7 @@ import { montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/or
 import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { baixarEstoqueNovaOS, sincronizarEstoqueEdicaoOS, ItemOSEstoque } from "@/lib/ordemServico/estoqueItensOS";
 import { lucroLinhaServico, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
+import { preservarDadosFiscaisItens } from "@/lib/ordemServico/dadosFiscaisItemOS";
 import { ajustarCaixasFechadosOS } from "@/lib/caixa/ajustarCaixasFechadosOS";
 import type { OrdemParaCaixa } from "@/lib/caixa/servicosCaixa";
 import { TaxaCartao } from "@/hooks/useTaxasCartao";
@@ -1069,6 +1070,11 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
       // banco (se a leitura falhar, o do objeto da tela) — perder um "desmarcado"
       // faria as fotos voltarem ao link do cliente.
       aplicarEscolhaFotosDoBanco(avariasData, osAntes ? osAntes.avarias : ordemAvarias);
+      // Dados fiscais informados na linha da peça (fora deste formulário): mantém os do banco.
+      avariasData.produtos_utilizados = preservarDadosFiscaisItens(
+        avariasData.produtos_utilizados ?? [],
+        osAntes ? osAntes.avarias : ordemAvarias,
+      );
 
       // Atualizar ordem existente
       const { error } = await supabase
