@@ -18,3 +18,15 @@ export function isContaVencida(conta: Pick<Conta, "data" | "status">, hoje: Date
   const dataVencimento = new Date(conta.data + "T00:00:00");
   return dataVencimento < hoje && conta.status === "pendente";
 }
+
+/**
+ * Vencimento mostrado na lista de contas (null = "Sem prazo").
+ * Conta a pagar: sempre a coluna `data`, com ou sem OS. Conta a receber: a regra
+ * de sempre (data_vencimento; sem ela, só a conta de OS fica "Sem prazo").
+ */
+export function vencimentoNaLista(
+  conta: Pick<Conta, "tipo" | "data" | "data_vencimento" | "os_numero">,
+): string | null {
+  if (conta.tipo === "pagar" && conta.data) return conta.data;
+  return conta.data_vencimento || (conta.os_numero ? null : conta.data);
+}

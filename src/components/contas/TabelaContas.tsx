@@ -27,6 +27,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { DialogConfirmarBaixa } from "./DialogConfirmarBaixa";
 import { calcTotalFalta } from "@/lib/contas/totalConta";
+import { vencimentoNaLista } from "@/lib/contas/contaVencida";
 
 interface AcoesTabelaContas {
   onEditar: (conta: Conta) => void;
@@ -129,13 +130,14 @@ export function TabelaContas({
     return (
       <div className="flex flex-col gap-[15px]">
         {contas.map((conta) => {
-          const dataVencimento = conta.data_vencimento ? new Date(conta.data_vencimento) : (conta.os_numero ? null : new Date(conta.data));
+          const vencimento = vencimentoNaLista(conta);
+          const dataVencimento = vencimento ? new Date(vencimento) : null;
           const hoje = new Date();
           const vencida = dataVencimento ? dataVencimento < hoje && conta.status === "pendente" : false;
           const selecionada = contasSelecionadas.includes(conta.id);
 
           const parcial = conta.valor_pago != null && conta.valor_pago > 0 && conta.status === 'pendente';
-          const textoVencimento = conta.data_vencimento ? formatDate(conta.data_vencimento) : (conta.os_numero ? "Sem prazo" : formatDate(conta.data));
+          const textoVencimento = vencimento ? formatDate(vencimento) : "Sem prazo";
 
           return (
             <article
@@ -337,7 +339,8 @@ export function TabelaContas({
         </TableHeader>
         <TableBody>
           {contas.map((conta) => {
-            const dataVencimento = conta.data_vencimento ? new Date(conta.data_vencimento) : (conta.os_numero ? null : new Date(conta.data));
+            const vencimento = vencimentoNaLista(conta);
+            const dataVencimento = vencimento ? new Date(vencimento) : null;
             const hoje = new Date();
             const vencida = dataVencimento ? dataVencimento < hoje && conta.status === "pendente" : false;
             const selecionada = contasSelecionadas.includes(conta.id);
@@ -389,7 +392,7 @@ export function TabelaContas({
                 </TableCell>
                 <TableCell>
                   <div>
-                    <p>{conta.data_vencimento ? formatDate(conta.data_vencimento) : (conta.os_numero ? "Sem prazo" : formatDate(conta.data))}</p>
+                    <p>{vencimento ? formatDate(vencimento) : "Sem prazo"}</p>
                     {vencida && (
                       <p className="text-xs font-medium text-red-600 dark:text-red-400">Vencida</p>
                     )}
