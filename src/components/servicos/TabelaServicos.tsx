@@ -33,6 +33,9 @@ interface TabelaServicosProps {
   onExcluir: (id: string) => void;
 }
 
+/** Peça vinculada ao serviço: a do estoque ou a do vínculo antigo. */
+const nomePeca = (servico: Servico) => servico.peca_estoque_nome || servico.peca_nome;
+
 export function TabelaServicos({
   servicos,
   tipoNomePorId = {},
@@ -68,8 +71,8 @@ export function TabelaServicos({
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1">
-                {servico.peca_nome && (
-                  <Badge variant="secondary" className="text-xs">{servico.peca_nome}</Badge>
+                {nomePeca(servico) && (
+                  <Badge variant="secondary" className="text-xs">{nomePeca(servico)}</Badge>
                 )}
                 {nomeTipo(servico) && (
                   <Badge variant="outline" className="text-xs">Tipo: {nomeTipo(servico)}</Badge>
@@ -165,8 +168,8 @@ export function TabelaServicos({
                 )}
               </TableCell>
               <TableCell>
-                {servico.peca_nome ? (
-                  <Badge variant="secondary">{servico.peca_nome}</Badge>
+                {nomePeca(servico) ? (
+                  <Badge variant="secondary">{nomePeca(servico)}</Badge>
                 ) : (
                   <span className="text-muted-foreground">-</span>
                 )}

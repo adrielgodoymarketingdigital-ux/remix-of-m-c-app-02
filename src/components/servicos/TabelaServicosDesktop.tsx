@@ -46,6 +46,9 @@ interface TabelaServicosDesktopProps {
 
 const VAZIO = "-";
 
+/** Peça vinculada ao serviço: a do estoque ou a do vínculo antigo. */
+const nomePeca = (servico: Servico) => servico.peca_estoque_nome || servico.peca_nome;
+
 export function TabelaServicosDesktop(p: TabelaServicosDesktopProps) {
   const { t } = useTranslation("servicos", { keyPrefix: "telaDesktop.tabela" });
   const { t: tTopo } = useTranslation("servicos", { keyPrefix: "telaDesktop" });
@@ -150,9 +153,9 @@ export function TabelaServicosDesktop(p: TabelaServicosDesktopProps) {
                   )}
                 </TableCell>
                 <TableCell className="px-2 py-3">
-                  {servico.peca_nome ? (
-                    <Badge variant="secondary" className="inline-block max-w-full truncate align-middle" title={servico.peca_nome}>
-                      {servico.peca_nome}
+                  {nomePeca(servico) ? (
+                    <Badge variant="secondary" className="inline-block max-w-full truncate align-middle" title={nomePeca(servico)}>
+                      {nomePeca(servico)}
                     </Badge>
                   ) : (
                     <span className="text-muted-foreground">{VAZIO}</span>

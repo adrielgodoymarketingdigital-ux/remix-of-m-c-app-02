@@ -28,8 +28,9 @@ import { InputDecimal } from "@/components/ui/input-decimal";
 import { Button } from "@/components/ui/button";
 import { Check, Plus, X } from "lucide-react";
 import { Servico } from "@/types/servico";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { colunasPecaDoCadastro, pecaDoCadastro } from "@/lib/ordemServico/pecaVinculadaServico";
+import { CampoPecaDoServico, type PecaDoServico } from "./CampoPecaDoServico";
 import { useTiposServico } from "@/hooks/useTiposServico";
 import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
 import { CamposFiscaisServico } from "@/components/fiscal/CamposFiscais";
@@ -40,7 +41,6 @@ import {
   type CamposFiscaisServico as ValoresFiscaisServico,
   type ColunasFiscaisServico,
 } from "@/lib/fiscal/dadosFiscais";
-import { cn } from "@/lib/utils";
 
 const NENHUM_TIPO = "__nenhum__";
 
@@ -62,7 +62,9 @@ type FormValues = z.infer<typeof formSchema>;
 export interface DadosSubmitServico
   extends Omit<FormValues, "tempo_medio_estimado">,
     /** Colunas fiscais: só vêm quando useFiscalVisivel (bloco na tela). */
-    Partial<ColunasFiscaisServico> {
+    Partial<ColunasFiscaisServico>,
+    /** Peça do estoque: só vem quando mudou. */
+    Partial<ReturnType<typeof colunasPecaDoCadastro>> {
   tempo_medio_estimado_horas: number | null;
 }
 
@@ -79,7 +81,8 @@ export function DialogCadastroServico({
   onSubmit,
   servicoParaEditar,
 }: DialogCadastroServicoProps) {
-  const [pecas, setPecas] = useState<Array<{ id: string; nome: string }>>([]);
+  const { t } = useTranslation("servicos");
+  const [pecaEstoque, setPecaEstoque] = useState<PecaDoServico | null>(null);
   const { tiposServico, criar: criarTipoServico } = useTiposServico();
   const [criandoTipo, setCriandoTipo] = useState(false);
   const [novoTipoNome, setNovoTipoNome] = useState("");
@@ -104,6 +107,7 @@ export function DialogCadastroServico({
     },
   });
 
+  const pecaAntigaId = form.watch("peca_id");
   const custo = form.watch("custo");
   const preco = form.watch("preco");
   const lucro = preco - custo;
@@ -135,6 +139,8 @@ export function DialogCadastroServico({
   useEffect(() => {
     setCriandoTipo(false);
     setNovoTipoNome("");
+    const vinculada = servicoParaEditar && pecaDoCadastro(servicoParaEditar);
+    setPecaEstoque(vinculada ? { ...vinculada, nome: servicoParaEditar.peca_estoque_nome || "—" } : null);
     setFiscal(servicoParaEditar ? camposFiscaisServicoDaLinha(servicoParaEditar) : CAMPOS_FISCAIS_SERVICO_VAZIOS);
     if (servicoParaEditar) {
       form.reset({
@@ -171,34 +177,6 @@ export function DialogCadastroServico({
     }
   };
 
-  useEffect(() => {
-    const carregarPecas = async () => {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!user) throw new Error("Usuário não autenticado");
-
-        const { data, error } = await supabase
-          .from("pecas")
-          .select("id, nome")
-          .eq("user_id", user.id)
-          .order("nome", { ascending: true });
-
-        if (error) throw error;
-
-        setPecas(data || []);
-      } catch (error) {
-        console.error("Erro ao carregar peças:", error);
-        toast.error("Erro ao carregar peças");
-      }
-    };
-
-    if (open) {
-      carregarPecas();
-    }
-  }, [open]);
-
   const handleSubmit = async (data: FormValues) => {
     const tempoDigitado = data.tempo_medio_estimado
       ? Number(data.tempo_medio_estimado.replace(",", "."))
@@ -211,8 +189,13 @@ export function DialogCadastroServico({
       : null;
 
     const { tempo_medio_estimado, ...resto } = data;
+    const colunasPeca = colunasPecaDoCadastro(pecaEstoque);
+    const mudouPeca =
+      colunasPeca.peca_estoque_id !== (servicoParaEditar?.peca_estoque_id ?? null) ||
+      colunasPeca.produto_estoque_id !== (servicoParaEditar?.produto_estoque_id ?? null);
     await onSubmit({
       ...resto,
+      ...(mudouPeca ? colunasPeca : {}),
       tipo_servico_id:
         resto.tipo_servico_id && resto.tipo_servico_id !== NENHUM_TIPO
           ? resto.tipo_servico_id
@@ -222,13 +205,14 @@ export function DialogCadastroServico({
       ...(fiscalVisivel ? colunasFiscaisServico(fiscal) : {}),
     });
     form.reset();
+    setPecaEstoque(null);
     setFiscal(CAMPOS_FISCAIS_SERVICO_VAZIOS);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Com o bloco fiscal o formulário fica mais alto: rola dentro do diálogo (celular). */}
-      <DialogContent className={cn("sm:max-w-2xl", fiscalVisivel && "max-h-[90vh] overflow-y-auto")}>
+      {/* Com a lista de peças ou o bloco fiscal o formulário fica mais alto: rola dentro do diálogo. */}
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {servicoParaEditar ? "Editar Serviço" : "Cadastrar Novo Serviço"}
@@ -267,33 +251,21 @@ export function DialogCadastroServico({
               />
             </div>
 
-            <FormField
-              control={form.control}
-              name="peca_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Peça Vinculada (Opcional)</FormLabel>
-                  <Select
-                    onValueChange={(value) => field.onChange(value === "none" ? undefined : value)}
-                    value={field.value || "none"}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione uma peça" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="none">Nenhuma peça</SelectItem>
-                      {pecas.map((peca) => (
-                        <SelectItem key={peca.id} value={peca.id}>
-                          {peca.nome}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
+            <CampoPecaDoServico
+              // Outro serviço (ou reabrir): a escolha recomeça fechada.
+              key={`${servicoParaEditar?.id ?? "novo"}-${open}`}
+              peca={pecaEstoque}
+              antiga={pecaAntigaId ? { id: pecaAntigaId, tipo: "peca", nome: servicoParaEditar?.peca_nome || "—" } : null}
+              onEscolher={(peca) => {
+                setPecaEstoque(peca);
+                form.setValue("peca_id", undefined);
+                // O custo passa a ser o da peça, lido na hora de lançar na OS.
+                form.setValue("custo", 0);
+              }}
+              onRemover={() => {
+                setPecaEstoque(null);
+                form.setValue("peca_id", undefined);
+              }}
             />
 
             <FormField
@@ -417,6 +389,7 @@ export function DialogCadastroServico({
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {!pecaEstoque && (
               <FormField
                 control={form.control}
                 name="custo"
@@ -433,13 +406,14 @@ export function DialogCadastroServico({
                   </FormItem>
                 )}
               />
+              )}
 
               <FormField
                 control={form.control}
                 name="preco"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Preço de Venda *</FormLabel>
+                    <FormLabel>{pecaEstoque ? t("pecaVinculada.cadastroMaoDeObra") : "Preço de Venda *"}</FormLabel>
                     <FormControl>
                       <InputDecimal
                         placeholder="0.00"

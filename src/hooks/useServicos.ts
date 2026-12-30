@@ -6,6 +6,7 @@ import { useFuncionarioPermissoes } from "./useFuncionarioPermissoes";
 import { withRetry, shouldSuppressToast } from "@/lib/supabase-retry";
 import { useEmpresaFiltro } from "./useResolvedUserId";
 import i18n from "@/lib/i18n/instancia";
+import { nomesPecasEstoque } from "@/lib/servicos/pecasEstoqueServicos";
 import { textoNumerosOs } from "@/lib/servicos/numerosOsBloqueio";
 
 // Toasts lidos na hora (saem depois de um await; ver docs/i18n/convencoes.md, item 10).
@@ -58,6 +59,10 @@ export const useServicos = () => {
         pecas: undefined,
       }));
       
+      // Fora do select principal: se esta leitura falhar, a lista de serviços continua inteira.
+      const nomes = await nomesPecasEstoque(supabase, servicosComPecas);
+      for (const s of servicosComPecas) s.peca_estoque_nome = nomes.get(s.peca_estoque_id ?? s.produto_estoque_id) ?? null;
+
       const servicosOrdenados = servicosComPecas.sort((a, b) =>
         a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" })
       );

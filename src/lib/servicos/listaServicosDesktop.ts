@@ -13,6 +13,8 @@ export interface ServicoDaLista {
   custo: number | null;
   preco: number | null;
   peca_id?: string | null;
+  peca_estoque_id?: string | null;
+  produto_estoque_id?: string | null;
   tipo_servico_id?: string | null;
 }
 
@@ -31,7 +33,8 @@ export function lucroDoServico(s: Pick<ServicoDaLista, "custo" | "preco">): numb
 
 // ---------- Indicadores ----------
 
-export const temPecaVinculada = (s: Pick<ServicoDaLista, "peca_id">) => !!s.peca_id;
+export const temPecaVinculada = (s: Pick<ServicoDaLista, "peca_id" | "peca_estoque_id" | "produto_estoque_id">) =>
+  !!(s.peca_id || s.peca_estoque_id || s.produto_estoque_id);
 export const temTipoVinculado = (s: Pick<ServicoDaLista, "tipo_servico_id">) => !!s.tipo_servico_id;
 
 export interface ResumoServicos {
