@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { ERRO_CONTA_DE_FORA, podeAlterarAcesso } from "../_shared/contaDaLoja.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -72,6 +73,12 @@ serve(async (req) => {
       }
 
       if (Object.keys(updates).length === 0) return json({ error: "Nenhum dado para atualizar" }, 400);
+
+      // Só gerente criado por este proprietário
+      const permitido = await podeAlterarAcesso(supabase, {
+        contaId: gerenteId, lojaUserId: proprietario.id, papel: "gerente", funcao: "gerente-filial",
+      });
+      if (!permitido) return json({ error: ERRO_CONTA_DE_FORA }, 403);
 
       const { error: updateError } = await supabase.auth.admin.updateUserById(gerenteId, updates);
       if (updateError) return json({ error: "Erro ao atualizar: " + updateError.message }, 500);

@@ -79,7 +79,7 @@ serve(async (req) => {
         email: email_gerente,
         password: senha_gerente,
         email_confirm: true,
-        user_metadata: { nome: nome.trim(), tipo_usuario: "gerente_filial" },
+        user_metadata: { nome: nome.trim(), tipo_usuario: "gerente_filial", loja_user_id: user.id },
       }),
     });
 

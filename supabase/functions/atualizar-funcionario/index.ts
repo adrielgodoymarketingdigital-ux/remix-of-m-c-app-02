@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { ERRO_CONTA_DE_FORA, podeAlterarAcesso } from "../_shared/contaDaLoja.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -53,6 +54,12 @@ serve(async (req) => {
 
     const funcionarioUserId = funcionario.funcionario_user_id;
     if (!funcionarioUserId) return json({ error: "Funcionário ainda não aceitou o convite e não possui conta de acesso" }, 400);
+
+    // Só conta desta loja (critério em _shared/contaDaLoja.ts)
+    const permitido = await podeAlterarAcesso(supabase, {
+      contaId: funcionarioUserId, lojaUserId: lojaUserIdEfetivo, papel: "funcionario", funcao: "atualizar-funcionario",
+    });
+    if (!permitido) return json({ error: ERRO_CONTA_DE_FORA }, 403);
 
     // Atualiza email no Auth
     const { error: updateAuthError } = await supabase.auth.admin.updateUserById(funcionarioUserId, {

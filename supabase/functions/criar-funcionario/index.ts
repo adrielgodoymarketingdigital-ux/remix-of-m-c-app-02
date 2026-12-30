@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { ERRO_CONTA_DE_FORA, podeAlterarAcesso } from "../_shared/contaDaLoja.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -167,6 +168,12 @@ serve(async (req: Request) => {
         funcionarioUserId = usuarioExistente.id;
         // Only reset password if this is an employee already linked to THIS store
         if (isExistingFuncionario && vinculoExistente && vinculoExistente.loja_user_id === lojaUserIdEfetivo) {
+          const permitido = await podeAlterarAcesso(supabaseAdmin, {
+            contaId: funcionarioUserId, lojaUserId: lojaUserIdEfetivo, papel: "funcionario", funcao: "criar-funcionario",
+          });
+          if (!permitido) {
+            return new Response(JSON.stringify({ error: ERRO_CONTA_DE_FORA }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
           await supabaseAdmin.auth.admin.updateUserById(funcionarioUserId, { password: senha });
         }
       } else {
