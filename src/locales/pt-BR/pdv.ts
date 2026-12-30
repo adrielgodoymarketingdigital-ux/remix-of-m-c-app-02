@@ -20,6 +20,7 @@ const pdv = {
       sangria: "Sangria / Suprimento",
       statusCaixa: "Status do Caixa",
       historico: "Histórico",
+      relatorioDoDia: "Relatório do dia",
       configuracoes: "Configurações",
       layoutImpressao: "Layout de Impressão",
       taxasCartao: "Taxas de Cartão",

@@ -21,6 +21,7 @@ const pdv: Traducao<typeof pdvPtBR> = {
       sangria: "Retiro / Ingreso",
       statusCaixa: "Estado de caja",
       historico: "Historial",
+      relatorioDoDia: "Informe del día",
       configuracoes: "Configuración",
       layoutImpressao: "Diseño de impresión",
       taxasCartao: "Comisiones de tarjeta",

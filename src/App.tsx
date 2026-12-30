@@ -22,6 +22,7 @@ const Auth = lazy(() => import("./pages/Auth"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 import { TrialEndWarning } from "./components/trial/TrialEndWarning";
 import { ComVerificacaoPlano } from "./components/auth/ComVerificacaoPlano";
+import { PlanoSoDoDono } from "./components/auth/PlanoSoDoDono";
 import { ComVerificacaoFuncionario } from "./components/auth/ComVerificacaoFuncionario";
 import { ProtectedAppRoute } from "./components/auth/ProtectedAppRoute";
 import { RedirecionarRotaAntiga } from "@/components/configuracoes/RedirecionarRotaAntiga";
@@ -61,6 +62,7 @@ const Plano = lazy(() => import("./pages/Plano"));
 const Financeiro = lazy(() => import("./pages/Financeiro"));
 const Extrato = lazy(() => import("./pages/Extrato"));
 const Relatorios = lazy(() => import("./pages/Relatorios"));
+const RelatorioDoDia = lazy(() => import("./pages/RelatorioDoDia"));
 const Vendas = lazy(() => import("./pages/Vendas"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
 const NotasFiscais = lazy(() => import("./pages/NotasFiscais"));
@@ -402,6 +404,16 @@ function AppRoutes() {
                 <ComVerificacaoPlano modulo="vendas">
                   <Relatorios />
                 </ComVerificacaoPlano>
+              </ComVerificacaoFuncionario>
+            </ProtectedAppRoute>
+          } />
+          {/* Funcionário: só a permissão própria (não depende de "relatorios"). */}
+          <Route path="/relatorio-do-dia" element={
+            <ProtectedAppRoute>
+              <ComVerificacaoFuncionario modulo="relatorio_do_dia">
+                <PlanoSoDoDono modulo="vendas">
+                  <RelatorioDoDia />
+                </PlanoSoDoDono>
               </ComVerificacaoFuncionario>
             </ProtectedAppRoute>
           } />

@@ -17,6 +17,7 @@ import { useRelatorios } from "@/hooks/useRelatorios";
 import { useMovimentosDoPeriodo } from "@/hooks/useMovimentosDoPeriodo";
 import i18n from "@/lib/i18n/instancia";
 import { toast } from "sonner";
+import { AtalhoRelatorioDoDia } from "@/components/relatorios/AtalhoRelatorioDoDia";
 import { AvisoCustoNaoConfirmado } from "@/components/financeiro/AvisoCustoNaoConfirmado";
 import { RelatorioDispositivosComponent } from "@/components/relatorios/RelatorioDispositivos";
 import { RelatorioProdutosComponent } from "@/components/relatorios/RelatorioProdutos";
@@ -493,6 +494,8 @@ export default function Relatorios() {
               </div>
             </div>
 
+            <AtalhoRelatorioDoDia />
+
             {/* Filtros */}
             <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
               <div className="flex items-center gap-3">
@@ -719,6 +722,8 @@ export default function Relatorios() {
               Análise de vendas e exportação de relatórios em PDF
             </p>
           </div>
+
+          <AtalhoRelatorioDoDia />
 
           {/* Filtros */}
           <Card>

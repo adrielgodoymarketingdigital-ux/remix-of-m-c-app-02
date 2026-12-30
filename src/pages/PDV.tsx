@@ -19,10 +19,11 @@ import { useToast } from "@/hooks/use-toast";
 import { useClientes } from "@/hooks/useClientes";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useFuncionarios } from "@/hooks/useFuncionarios";
+import { usePodeVerRelatorioDoDia } from "@/hooks/usePodeVerRelatorioDoDia";
 import { useEmpresa } from "@/contexts/EmpresaContext";
 import { empresaIdHerdado, papelDeGravacao, precisaDaMatriz, resolverLojaGravacao } from "@/lib/multiempresas/resolverLojaGravacao";
 import { buscarMatrizId } from "@/lib/multiempresas/identidadeGravacao";
-import { ShoppingCart, Plus, Layout, Settings, CreditCard, DollarSign, History, XCircle, Info, ShoppingBag, Smartphone, Settings2, Banknote, QrCode, Clock, ArrowDownCircle, UserRound, ShieldCheck, FileText } from "lucide-react";
+import { ShoppingCart, Plus, Layout, Settings, CreditCard, DollarSign, History, XCircle, Info, ShoppingBag, Smartphone, Settings2, Banknote, QrCode, Clock, ArrowDownCircle, UserRound, ShieldCheck, FileText, ClipboardCheck } from "lucide-react";
 import { DialogSelecionarItem, ItemVenda } from "@/components/pdv/DialogSelecionarItem";
 import { DialogConfiguracaoLayoutPDV } from "@/components/pdv/DialogConfiguracaoLayoutPDV";
 import { DialogPersonalizarReciboVendaSobDemanda, ItemMenuPersonalizarReciboVenda } from "@/components/vendas/recibo-config/AcessoPersonalizarReciboVenda";
@@ -173,6 +174,7 @@ interface EscolhaFechamento {
 
 const PDV = () => {
   const navigate = useNavigate();
+  const podeVerRelatorioDoDia = usePodeVerRelatorioDoDia();
   const location = useLocation();
   const { toast } = useToast();
   // Textos: namespace "pdv"; moeda: useFormatadores (conta).
@@ -1247,6 +1249,22 @@ const PDV = () => {
               {t("pagina.atalhos.historico")}
             </span>
           </button>
+
+          {podeVerRelatorioDoDia && (
+            <button
+              type="button"
+              data-testid="pdv-relatorio-do-dia"
+              onClick={() => navigate("/relatorio-do-dia")}
+              className="flex flex-col items-center justify-center gap-2 rounded-xl border bg-card p-3 sm:p-4 lg:p-3 lg:w-28 lg:shrink-0 text-center transition-colors hover:bg-accent"
+            >
+              <span className="flex h-10 w-10 sm:h-11 sm:w-11 lg:h-9 lg:w-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+                <ClipboardCheck className="h-5 w-5" />
+              </span>
+              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide leading-tight">
+                {t("pagina.atalhos.relatorioDoDia")}
+              </span>
+            </button>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

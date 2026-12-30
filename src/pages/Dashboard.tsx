@@ -27,6 +27,7 @@ import { CardCotacaoDolar } from "@/components/dashboard/CardCotacaoDolar";
 import { CardPlanoDesktop } from "@/components/dashboard/desktop/CardPlanoDesktop";
 import { CardsHojeDesktop } from "@/components/dashboard/desktop/CardsHojeDesktop";
 import { HeroFaturamentoDesktop } from "@/components/dashboard/desktop/HeroFaturamentoDesktop";
+import { AtalhoRelatorioDoDia } from "@/components/relatorios/AtalhoRelatorioDoDia";
 import { KpisDesktop } from "@/components/dashboard/desktop/KpisDesktop";
 
 import { SecaoVendasPeriodo } from "@/components/dashboard/SecaoVendasPeriodo";
@@ -1139,6 +1140,8 @@ const Dashboard = () => {
 
       {/* Avisos do Sistema */}
       <CardAvisosSistema />
+
+      <AtalhoRelatorioDoDia className="mb-6" />
 
       {/* Dashboard bloqueado para funcionário - mostra layout sem dados */}
       {dashboardBloqueado && (
