@@ -99,6 +99,19 @@ export interface ProdutoUtilizado {
   avulso?: boolean;
   /** Chave da linha de serviço de onde a peça foi separada (idempotência da separação). */
   separado_da_linha?: string;
+  /**
+   * Linhas de serviço que usam esta peça do estoque (serviço com peça vinculada). O item
+   * continua sendo UMA linha comum da OS: só serve para a etiqueta, para perguntar ao
+   * remover o serviço e para o recibo "só o total". Ver lib/ordemServico/pecaVinculadaServico.
+   */
+  vinculos_servico?: VinculoServicoPeca[];
+}
+
+export interface VinculoServicoPeca {
+  /** linha_id da linha em servicos_realizados. */
+  linha_id: string;
+  /** Unidades do item usadas por essa linha; 0 = usa a unidade que já era de outra linha. */
+  quantidade: number;
 }
 
 export interface CustoAdicional {
