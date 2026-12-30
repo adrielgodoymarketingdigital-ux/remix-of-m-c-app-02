@@ -23,6 +23,8 @@ import catalogoPtBR from "../../src/locales/pt-BR/catalogo.ts";
 import catalogoEs from "../../src/locales/es/catalogo.ts";
 import marketingPtBR from "../../src/locales/pt-BR/marketing.ts";
 import marketingEs from "../../src/locales/es/marketing.ts";
+import financeiroPtBR from "../../src/locales/pt-BR/financeiro.ts";
+import financeiroEs from "../../src/locales/es/financeiro.ts";
 import { ADMIN_MENU, GRUPOS_MENU, MENU_PRINCIPAL } from "../../src/lib/menu/menuPrincipal.ts";
 import { chaveDaRota } from "../../src/lib/i18n/chaves.ts";
 
@@ -79,6 +81,7 @@ const NAMESPACES: [string, Arvore, Arvore][] = [
   ["pedidos", pedidosPtBR as Arvore, pedidosEs as Arvore],
   ["catalogo", catalogoPtBR as Arvore, catalogoEs as Arvore],
   ["marketing", marketingPtBR as Arvore, marketingEs as Arvore],
+  ["financeiro", financeiroPtBR as Arvore, financeiroEs as Arvore],
 ];
 
 // Listas (frases do dia) viram folhas "frases.0", "frases.1"...
