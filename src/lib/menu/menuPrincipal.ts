@@ -112,7 +112,7 @@ export interface ContextoMenu {
   temAssinatura: boolean;
   isUltra: boolean;
   isAdmin: boolean;
-  /** Vê a Saída (useFiscalVisivel) ou a Entrada (useImportacaoXmlCompraVisivel) de Notas fiscais. Ausente = não. */
+  /** useNotasFiscaisVisivel (hoje, só o admin do MecApp). Ausente = não. */
   veNotasFiscais?: boolean;
   /** Plano do dono libera o módulo (useAssinatura().temAcessoModulo). */
   temAcessoPlano: (modulo: string) => boolean;

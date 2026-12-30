@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { RedirecionarRotaAntiga } from "@/components/configuracoes/RedirecionarRotaAntiga";
 import { BarraAbas, BarraSecoes } from "@/components/configuracoes/NavegacaoConfiguracoes";
 import { FormularioPerfilLoja } from "@/components/configuracoes/FormularioPerfilLoja";
 import { UploadLogoLoja } from "@/components/configuracoes/UploadLogoLoja";
@@ -147,9 +148,8 @@ export default function Configuracoes() {
     }
   };
 
-  // Link antigo da importação de XML: agora é Notas fiscais › Entrada (que confere quem pode ver).
-  const xmlCompra = destinoSecaoXmlCompra(location.search, location.hash);
-  if (xmlCompra) return <Navigate to={xmlCompra} state={location.state} replace />;
+  // Link antigo da importação de XML: Notas fiscais › Entrada para quem vê; Dashboard para os demais.
+  if (destinoSecaoXmlCompra(location.search, location.hash)) return <RedirecionarRotaAntiga rota="/configuracoes/fiscal/xml-compra" />;
   if (local.situacao === "negado") return <Navigate to="/dashboard" replace />;
 
   if (loading || local.situacao === "carregando") {

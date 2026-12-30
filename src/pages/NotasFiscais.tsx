@@ -13,8 +13,9 @@ import { abaNotasDaUrl, abasNotasVisiveis, type AbaNotas } from "@/lib/fiscal/li
 
 /**
  * /notas-fiscais?aba=saida|entrada: notas que a loja emitiu e notas de compra importadas.
- * Saída segue useFiscalVisivel; Entrada, useImportacaoXmlCompraVisivel. Quem não vê nenhuma
- * vai para o Dashboard, como nas outras rotas fiscais. ?importar=1 abre a importação.
+ * Quem abre a tela é decidido antes, na rota (RotaNotasFiscais → useNotasFiscaisVisivel). Aqui, só
+ * as abas: Saída segue useFiscalVisivel; Entrada, useImportacaoXmlCompraVisivel. Quem não vê
+ * nenhuma vai para o Dashboard, como nas outras rotas fiscais. ?importar=1 abre a importação.
  */
 export default function NotasFiscais() {
   const { t } = useTranslation("configuracoes", { keyPrefix: "notasFiscais" });

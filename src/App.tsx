@@ -25,6 +25,7 @@ import { ComVerificacaoPlano } from "./components/auth/ComVerificacaoPlano";
 import { ComVerificacaoFuncionario } from "./components/auth/ComVerificacaoFuncionario";
 import { ProtectedAppRoute } from "./components/auth/ProtectedAppRoute";
 import { RedirecionarRotaAntiga } from "@/components/configuracoes/RedirecionarRotaAntiga";
+import { RotaNotasFiscais } from "@/components/notas-fiscais/RotaNotasFiscais";
 import { InstallPrompt } from "./components/pwa/InstallPrompt";
 import { PWAUpdateBanner } from "./components/pwa/PWAUpdateBanner";
 import AuthCallback from "@/components/AuthCallback";
@@ -431,14 +432,16 @@ function AppRoutes() {
               </ComVerificacaoFuncionario>
             </ProtectedAppRoute>
           } />
-          {/* Mesmas travas de Configurações, onde o Fiscal e a importação de XML ficam: ninguém ganha acesso */}
+          {/* Só quem passa em useNotasFiscaisVisivel (hoje, admin do MecApp) + as mesmas travas de Configurações */}
           <Route path="/notas-fiscais" element={
             <ProtectedAppRoute>
-              <ComVerificacaoFuncionario modulo="configuracoes">
-                <ComVerificacaoPlano modulo="configuracoes">
-                  <NotasFiscais />
-                </ComVerificacaoPlano>
-              </ComVerificacaoFuncionario>
+              <RotaNotasFiscais>
+                <ComVerificacaoFuncionario modulo="configuracoes">
+                  <ComVerificacaoPlano modulo="configuracoes">
+                    <NotasFiscais />
+                  </ComVerificacaoPlano>
+                </ComVerificacaoFuncionario>
+              </RotaNotasFiscais>
             </ProtectedAppRoute>
           } />
           {/* Rotas do Fiscal de antes das abas de Configurações: só redirecionam */}

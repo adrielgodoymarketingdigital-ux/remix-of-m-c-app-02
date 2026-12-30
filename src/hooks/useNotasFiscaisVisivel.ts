@@ -1,9 +1,16 @@
-import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
-import { useImportacaoXmlCompraVisivel } from "@/hooks/useImportacaoXmlCompraVisivel";
+import { useIsAdminMecApp } from "@/hooks/useCompatibilidadePelicula";
 
-/** Item "Notas fiscais" do menu: quem vê a Saída (Fiscal) ou a Entrada (importação de XML de compra). */
+/**
+ * ÚNICA regra de quem vê Notas fiscais (menu, rota e links antigos da importação de XML):
+ * por enquanto, só o admin do MecApp. Para liberar aos lojistas, basta mudar esta função.
+ * carregando: ainda verificando (para a rota não redirecionar o admin antes da hora).
+ */
+export function useNotasFiscaisVisivelStatus(): { visivel: boolean; carregando: boolean } {
+  const { data: isAdmin, isLoading } = useIsAdminMecApp();
+  return { visivel: isAdmin === true, carregando: isLoading };
+}
+
+/** Item "Notas fiscais" do menu. Enquanto carrega, false. */
 export function useNotasFiscaisVisivel(): boolean {
-  const saida = useFiscalVisivel();
-  const entrada = useImportacaoXmlCompraVisivel();
-  return saida || entrada;
+  return useNotasFiscaisVisivelStatus().visivel;
 }
