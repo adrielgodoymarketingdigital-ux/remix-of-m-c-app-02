@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { format, subDays } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,6 +81,16 @@ export default function Vendas() {
   const fiscalVenda = useNotaVendaDisponivel();
   const notasVendas = useNotasVendas(fiscalVenda.conectada);
   const [notaAberta, setNotaAberta] = useState<string | null>(null);
+  // ?nota=<grupo_venda> (link "Venda" de Notas fiscais): abre a nota daquela venda, mesmo fora do período da lista.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const grupo = params.get("nota");
+    if (!grupo || !fiscalVenda.conectada) return;
+    setNotaAberta(grupo);
+    const resto = new URLSearchParams(params);
+    resto.delete("nota");
+    setParams(resto, { replace: true });
+  }, [params, setParams, fiscalVenda.conectada]);
   const seloNota = (venda: Venda): SeloNota | null => {
     if (!notasVendas || !venda.grupo_venda || (venda.tipo !== "produto" && venda.tipo !== "dispositivo") || isVendaDeItemOS(venda.observacoes)) return null;
     const status = notasVendas.get(venda.grupo_venda);
