@@ -10,15 +10,18 @@ import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { DialogZipNotas } from "@/components/notas-fiscais/DialogZipNotas";
 import { EstadosLista, PaginacaoNotas } from "@/components/notas-fiscais/EstadosLista";
 import { FiltrosNotas } from "@/components/notas-fiscais/FiltrosNotas";
+import { BarraSelecao, CaixaNota, CaixaPagina, FaixaFiltro, MotivoCaixa } from "@/components/notas-fiscais/SelecaoNotas";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { urlAssinadaNota } from "@/hooks/useNfse";
 import { useGuardarCopia, useNaMatriz, useNotasSaida, useNumerosOS } from "@/hooks/useNotasSaida";
+import type { SelecaoDaAba } from "@/hooks/useSelecaoNotas";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { arquivosParaBaixar, copiaPendente, nomeArquivoNota, origemArquivoNota, type TipoArquivoNota } from "@/lib/fiscal/copiaNota";
 import {
   ambientesNoPeriodo, diasDoPeriodo, filtrarSaida, type FiltroSaida, NOME_TIPO, nomeDoZip, type NotaSaida, paginar, type PeriodoNotas,
   planejarZipSaida, STATUS_NOTA, type StatusNota, temArquivo, TIPOS_NOTA, totaisSaida,
 } from "@/lib/fiscal/listaNotas";
+import { bloqueioSaida, comDadosAtuais, marcar, type PacoteZip, planejarSelecaoSaida, situacaoSelecao } from "@/lib/fiscal/selecaoNotas";
 import { cn } from "@/lib/utils";
 
 const COR_STATUS: Record<StatusNota, string> = {
@@ -30,7 +33,7 @@ const COR_STATUS: Record<StatusNota, string> = {
 };
 
 /** Notas que a loja emitiu. Só leitura e download: emitir, cancelar e reemitir ficam na OS e na venda. */
-export function AbaSaida() {
+export function AbaSaida({ selecao, onSelecao }: SelecaoDaAba<NotaSaida>) {
   const { t } = useTranslation("configuracoes", { keyPrefix: "notasFiscais" });
   const naMatriz = useNaMatriz();
   const [periodo, setPeriodo] = useState<PeriodoNotas>({ tipo: "este_mes", inicio: "", fim: "" });
@@ -51,23 +54,38 @@ export function AbaSaida() {
   const numerosOS = useNumerosOS([...new Set(visiveis.itens.filter((n) => n.origem === "os").map((n) => n.origem_id))]);
   const { guardando, guardar } = useGuardarCopia();
   const [baixando, setBaixando] = useState<string | null>(null);
+  const [pacotes, setPacotes] = useState<PacoteZip[] | null>(null);
+  const situacao = situacaoSelecao(selecao, visiveis.itens, filtradas, bloqueioSaida);
+  const selecionar = (lista: NotaSaida[], ligar: boolean) => onSelecao(marcar(selecao, lista, ligar, bloqueioSaida));
+  const marcadasTeste = [...selecao.values()].filter((n) => n.ambiente !== "producao").length;
 
   const mudar = (parte: Partial<typeof filtro>) => {
     setFiltro((f) => ({ ...f, ...parte }));
     setPagina(1);
   };
 
-  const baixar = async (nota: NotaSaida, tipo: TipoArquivoNota) => {
+  /** true = o arquivo foi aberto para baixar. */
+  const baixar = async (nota: NotaSaida, tipo: TipoArquivoNota): Promise<boolean> => {
     const origem = origemArquivoNota(nota, nota.copias, tipo);
-    if (!origem) return;
+    if (!origem) return false;
     setBaixando(`${nota.id}-${tipo}`);
     try {
       window.open(await urlAssinadaNota(origem.bucket, origem.caminho, nomeArquivoNota(NOME_TIPO[nota.tipo], nota.numero, tipo)), "_blank", "noopener");
+      return true;
     } catch {
       toast.error(t("erroDownload"));
+      return false;
     } finally {
       setBaixando(null);
     }
+  };
+
+  const exportar = async () => {
+    const exportacao = planejarSelecaoSaida(comDadosAtuais(selecao, notas), dataBrasiliaISO());
+    if (exportacao.tipo === "zip") setPacotes(exportacao.pacotes);
+    if (exportacao.tipo !== "xml") return;
+    const { nota } = exportacao;
+    if (await baixar(nota, "xml") && origemArquivoNota(nota, nota.copias, "xml_cancelamento")) toast.info(t("selecao.cancelamentoAParte"));
   };
 
   if (!naMatriz) {
@@ -86,6 +104,13 @@ export function AbaSaida() {
     baixando,
     onBaixar: (tipo: TipoArquivoNota) => void baixar(nota, tipo),
     onGuardar: () => void guardar(nota),
+  });
+
+  const caixa = (nota: NotaSaida) => ({
+    nome: `${NOME_TIPO[nota.tipo]} ${nota.numero ?? t("lista.semNumero")}`,
+    marcada: selecao.has(nota.id),
+    motivo: bloqueioSaida(nota),
+    onMudar: (v: boolean) => selecionar([nota], v),
   });
 
   return (
@@ -134,10 +159,12 @@ export function AbaSaida() {
         carregando={consulta.isLoading} erro={consulta.isError} onTentar={() => void consulta.refetch()} periodoInvalido={!dias}
         noPeriodo={notas.length} filtradas={filtradas.length} dicaVazio={t("saida.dicaVazio")}
       >
+        <FaixaFiltro situacao={situacao} onTodas={() => selecionar(filtradas, true)} />
         <div className="hidden rounded-2xl border bg-card xl:block">
           <Table className="min-w-0">
             <TableHeader>
               <TableRow>
+                <TableHead className="w-11 p-0"><CaixaPagina situacao={situacao} onMudar={(v) => selecionar(visiveis.itens, v)} /></TableHead>
                 <TableHead>{t("colunas.nota")}</TableHead>
                 <TableHead>{t("colunas.emissao")}</TableHead>
                 <TableHead>{t("colunas.origem")}</TableHead>
@@ -148,7 +175,8 @@ export function AbaSaida() {
             </TableHeader>
             <TableBody>
               {visiveis.itens.map((n) => (
-                <TableRow key={n.id} data-testid="nota-saida" data-nota={n.id}>
+                <TableRow key={n.id} data-testid="nota-saida" data-nota={n.id} data-state={selecao.has(n.id) ? "selected" : undefined}>
+                  <TableCell className="p-0"><CaixaNota {...caixa(n)} /></TableCell>
                   <TableCell><Identificacao nota={n} /></TableCell>
                   <TableCell className="whitespace-nowrap"><Emissao quando={n.created_at} /></TableCell>
                   <TableCell className="whitespace-nowrap"><Origem nota={n} numeroOS={numerosOS.get(n.origem_id) ?? null} /></TableCell>
@@ -161,9 +189,14 @@ export function AbaSaida() {
           </Table>
         </div>
         <div className="space-y-3 xl:hidden">
+          <CaixaPagina comTexto situacao={situacao} onMudar={(v) => selecionar(visiveis.itens, v)} />
           {visiveis.itens.map((n) => (
             <article key={n.id} className="space-y-2 rounded-2xl border bg-card p-4" data-testid="nota-saida" data-nota={n.id}>
-              <div className="flex items-start justify-between gap-2"><Identificacao nota={n} /><StatusSaida status={n.status} /></div>
+              <div className="flex items-start gap-1">
+                <CaixaNota {...caixa(n)} className="-mb-2.5 -ml-3 -mt-2.5" />
+                <div className="min-w-0 flex-1"><Identificacao nota={n} /><MotivoCaixa motivo={bloqueioSaida(n)} /></div>
+                <StatusSaida status={n.status} />
+              </div>
               <div className="flex items-end justify-between gap-2 text-sm">
                 <div className="min-w-0 text-muted-foreground"><Emissao quando={n.created_at} /> · <Origem nota={n} numeroOS={numerosOS.get(n.origem_id) ?? null} /></div>
                 <span className="whitespace-nowrap font-semibold"><ValorMonetario valor={n.valor_total} /></span>
@@ -176,8 +209,16 @@ export function AbaSaida() {
       </EstadosLista>
 
       {zipAberto && dias && (
-        <DialogZipNotas nomeZip={nomeDoZip("saida", dias, teste)} planejar={(comPdf) => planejarZipSaida(filtradas, comPdf)} permitePdf onFechar={() => setZipAberto(false)} />
+        <DialogZipNotas planejar={(comPdf) => [{ nome: nomeDoZip("saida", dias, teste), plano: planejarZipSaida(filtradas, comPdf) }]} permitePdf onFechar={() => setZipAberto(false)} />
       )}
+      <BarraSelecao
+        quantidade={selecao.size}
+        detalhe={marcadasTeste > 0 && marcadasTeste < selecao.size ? t("selecao.mistura", { reais: selecao.size - marcadasTeste, teste: marcadasTeste }) : undefined}
+        gerando={baixando !== null}
+        onLimpar={() => onSelecao(new Map())}
+        onExportar={() => void exportar()}
+      />
+      {pacotes && <DialogZipNotas selecionadas={selecao.size} planejar={() => pacotes} permitePdf={false} onFechar={() => setPacotes(null)} />}
     </div>
   );
 }

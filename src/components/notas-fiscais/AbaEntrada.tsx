@@ -9,14 +9,17 @@ import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { DialogZipNotas } from "@/components/notas-fiscais/DialogZipNotas";
 import { EstadosLista, PaginacaoNotas } from "@/components/notas-fiscais/EstadosLista";
 import { FiltrosNotas } from "@/components/notas-fiscais/FiltrosNotas";
+import { BarraSelecao, CaixaNota, CaixaPagina, FaixaFiltro, MotivoCaixa } from "@/components/notas-fiscais/SelecaoNotas";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { urlAssinadaNota } from "@/hooks/useNfse";
 import { useNotasEntrada } from "@/hooks/useNotasEntrada";
+import type { SelecaoDaAba } from "@/hooks/useSelecaoNotas";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import {
   BUCKET_XML_COMPRA, diasDoPeriodo, filtrarEntrada, type FiltroEntrada, nomeDoZip, type NotaEntrada, paginar, type PeriodoNotas,
   planejarZipEntrada, totaisEntrada,
 } from "@/lib/fiscal/listaNotas";
+import { bloqueioEntrada, comDadosAtuais, marcar, type PacoteZip, planejarSelecaoEntrada, situacaoSelecao } from "@/lib/fiscal/selecaoNotas";
 import { cn } from "@/lib/utils";
 
 const ImportarXmlCompra = lazy(() => import("@/pages/ImportarXmlCompra"));
@@ -27,9 +30,9 @@ const documento = (d: string) =>
     : d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
 
 /** Notas de compra importadas por XML. A importação é a de sempre (LeitorXmlCompra), aberta aqui dentro. */
-export function AbaEntrada({ importando, onImportando }: { importando: boolean; onImportando: (v: boolean) => void }) {
+export function AbaEntrada({ importando, onImportando, selecao, onSelecao }: SelecaoDaAba<NotaEntrada> & { importando: boolean; onImportando: (v: boolean) => void }) {
   const { t } = useTranslation("configuracoes", { keyPrefix: "notasFiscais" });
-  if (!importando) return <ListaEntrada onImportar={() => onImportando(true)} />;
+  if (!importando) return <ListaEntrada selecao={selecao} onSelecao={onSelecao} onImportar={() => onImportando(true)} />;
   return (
     <div className="space-y-4" data-testid="entrada-importar">
       <Button type="button" variant="ghost" className="-ml-3 h-11" onClick={() => onImportando(false)} data-testid="entrada-voltar">
@@ -43,7 +46,7 @@ export function AbaEntrada({ importando, onImportando }: { importando: boolean; 
   );
 }
 
-function ListaEntrada({ onImportar }: { onImportar: () => void }) {
+function ListaEntrada({ onImportar, selecao, onSelecao }: SelecaoDaAba<NotaEntrada> & { onImportar: () => void }) {
   const { t } = useTranslation("configuracoes", { keyPrefix: "notasFiscais" });
   const fmt = useFormatadores();
   const [periodo, setPeriodo] = useState<PeriodoNotas>({ tipo: "este_mes", inicio: "", fim: "" });
@@ -58,6 +61,16 @@ function ListaEntrada({ onImportar }: { onImportar: () => void }) {
   const filtradas = useMemo(() => filtrarEntrada(notas, filtro), [notas, filtro]);
   const total = totaisEntrada(filtradas);
   const visiveis = paginar(filtradas, pagina);
+
+  const [pacotes, setPacotes] = useState<PacoteZip[] | null>(null);
+  const situacao = situacaoSelecao(selecao, visiveis.itens, filtradas, bloqueioEntrada);
+  const selecionar = (lista: NotaEntrada[], ligar: boolean) => onSelecao(marcar(selecao, lista, ligar, bloqueioEntrada));
+  const caixa = (nota: NotaEntrada) => ({
+    nome: `${t("lista.numero", { numero: nota.numero })}, ${nota.emitente_nome}`,
+    marcada: selecao.has(nota.id),
+    motivo: bloqueioEntrada(nota),
+    onMudar: (v: boolean) => selecionar([nota], v),
+  });
 
   const mudar = (parte: Partial<FiltroEntrada>) => {
     setFiltro((f) => ({ ...f, ...parte }));
@@ -74,6 +87,11 @@ function ListaEntrada({ onImportar }: { onImportar: () => void }) {
     } finally {
       setBaixando(null);
     }
+  };
+  const exportar = async () => {
+    const exportacao = planejarSelecaoEntrada(comDadosAtuais(selecao, notas), dataBrasiliaISO());
+    if (exportacao.tipo === "zip") setPacotes(exportacao.pacotes);
+    if (exportacao.tipo === "xml") await baixar(exportacao.nota);
   };
   const copiar = async (chave: string) => {
     try {
@@ -154,10 +172,12 @@ function ListaEntrada({ onImportar }: { onImportar: () => void }) {
         carregando={consulta.isLoading} erro={consulta.isError} onTentar={() => void consulta.refetch()} periodoInvalido={!dias}
         noPeriodo={notas.length} filtradas={filtradas.length} dicaVazio={t("entrada.dicaVazio")}
       >
+        <FaixaFiltro situacao={situacao} onTodas={() => selecionar(filtradas, true)} />
         <div className="hidden rounded-2xl border bg-card xl:block">
           <Table className="min-w-0">
             <TableHeader>
               <TableRow>
+                <TableHead className="w-11 p-0"><CaixaPagina situacao={situacao} onMudar={(v) => selecionar(visiveis.itens, v)} /></TableHead>
                 <TableHead>{t("colunas.fornecedor")}</TableHead>
                 <TableHead>{t("colunas.nota")}</TableHead>
                 <TableHead>{t("colunas.emissao")}</TableHead>
@@ -168,7 +188,8 @@ function ListaEntrada({ onImportar }: { onImportar: () => void }) {
             </TableHeader>
             <TableBody>
               {visiveis.itens.map((n) => (
-                <TableRow key={n.id} data-testid="nota-entrada" data-nota={n.id}>
+                <TableRow key={n.id} data-testid="nota-entrada" data-nota={n.id} data-state={selecao.has(n.id) ? "selected" : undefined}>
+                  <TableCell className="p-0"><CaixaNota {...caixa(n)} /></TableCell>
                   <TableCell className="min-w-[150px]">{fornecedor(n)}</TableCell>
                   <TableCell className="whitespace-nowrap"><Numero nota={n} /></TableCell>
                   <TableCell className="whitespace-nowrap">{emissao(n)}</TableCell>
@@ -181,9 +202,14 @@ function ListaEntrada({ onImportar }: { onImportar: () => void }) {
           </Table>
         </div>
         <div className="space-y-3 xl:hidden">
+          <CaixaPagina comTexto situacao={situacao} onMudar={(v) => selecionar(visiveis.itens, v)} />
           {visiveis.itens.map((n) => (
             <article key={n.id} className="space-y-2 rounded-2xl border bg-card p-4" data-testid="nota-entrada" data-nota={n.id}>
-              <div className="flex items-start justify-between gap-2">{fornecedor(n)}{status(n)}</div>
+              <div className="flex items-start gap-1">
+                <CaixaNota {...caixa(n)} className="-mb-2.5 -ml-3 -mt-2.5" />
+                <div className="min-w-0 flex-1">{fornecedor(n)}<MotivoCaixa motivo={bloqueioEntrada(n)} /></div>
+                {status(n)}
+              </div>
               <div className="flex items-end justify-between gap-2 text-sm">
                 <div><Numero nota={n} /><p className="text-muted-foreground">{emissao(n)}</p></div>
                 <span className="whitespace-nowrap font-semibold"><ValorMonetario valor={n.valor_total_centavos / 100} /></span>
@@ -197,8 +223,10 @@ function ListaEntrada({ onImportar }: { onImportar: () => void }) {
       </EstadosLista>
 
       {zipAberto && dias && (
-        <DialogZipNotas nomeZip={nomeDoZip("entrada", dias)} planejar={() => planejarZipEntrada(filtradas)} permitePdf={false} onFechar={() => setZipAberto(false)} />
+        <DialogZipNotas planejar={() => [{ nome: nomeDoZip("entrada", dias), plano: planejarZipEntrada(filtradas) }]} permitePdf={false} onFechar={() => setZipAberto(false)} />
       )}
+      <BarraSelecao quantidade={selecao.size} gerando={baixando !== null} onLimpar={() => onSelecao(new Map())} onExportar={() => void exportar()} />
+      {pacotes && <DialogZipNotas selecionadas={selecao.size} planejar={() => pacotes} permitePdf={false} onFechar={() => setPacotes(null)} />}
     </div>
   );
 }

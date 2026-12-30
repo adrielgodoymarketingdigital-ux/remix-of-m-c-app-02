@@ -9,6 +9,7 @@ import { FormatoMoedaProvider } from "@/components/ui/valor-monetario";
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { useFormatadores } from "@/hooks/useFormatadores";
 import { useImportacaoXmlCompraVisivelStatus } from "@/hooks/useImportacaoXmlCompraVisivel";
+import { useSelecaoNotas } from "@/hooks/useSelecaoNotas";
 import { abaNotasDaUrl, abasNotasVisiveis, type AbaNotas } from "@/lib/fiscal/listaNotas";
 
 /**
@@ -24,6 +25,7 @@ export default function NotasFiscais() {
   const fmt = useFormatadores();
   const fiscal = useFiscalVisivelStatus();
   const xml = useImportacaoXmlCompraVisivelStatus();
+  const selecoes = useSelecaoNotas();
 
   if (fiscal.carregando || xml.carregando) {
     return (
@@ -64,8 +66,8 @@ export default function NotasFiscais() {
               </TabsList>
               <TabsContent value={aba} className="mt-4">
                 {aba === "saida"
-                  ? <AbaSaida />
-                  : <AbaEntrada importando={params.get("importar") === "1"} onImportando={(v) => ir("entrada", v, !v)} />}
+                  ? <AbaSaida {...selecoes.saida} />
+                  : <AbaEntrada {...selecoes.entrada} importando={params.get("importar") === "1"} onImportando={(v) => ir("entrada", v, !v)} />}
               </TabsContent>
             </Tabs>
           </div>
