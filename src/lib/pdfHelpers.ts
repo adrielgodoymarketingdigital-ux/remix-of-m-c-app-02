@@ -89,14 +89,21 @@ export async function adicionarCabecalhoPDF(
   return y + 2;
 }
 
-export function adicionarRodapePDF(doc: jsPDF, config?: ConfiguracaoLoja | null) {
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
+/** Textos do rodapé em outro idioma; sem isto, o português de sempre. */
+export interface TextosRodapePDF {
+  gerado: (data: string, hora: string) => string;
+  pagina: (atual: number, total: number) => string;
+}
+
+export function adicionarRodapePDF(doc: jsPDF, config?: ConfiguracaoLoja | null, textos?: TextosRodapePDF) {
   const margin = 15;
   const pageCount = doc.getNumberOfPages();
 
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
+    // Medido página a página: o DRE mistura retrato e paisagem.
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
 
     doc.setDrawColor(200, 200, 200);
     doc.setLineWidth(0.3);
@@ -106,10 +113,12 @@ export function adicionarRodapePDF(doc: jsPDF, config?: ConfiguracaoLoja | null)
     doc.setFont("helvetica", "normal");
     doc.setTextColor(150, 150, 150);
 
-    const dataGerado = `Gerado em ${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+    const data = new Date().toLocaleDateString("pt-BR");
+    const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const dataGerado = textos?.gerado(data, hora) ?? `Gerado em ${data} às ${hora}`;
     doc.text(dataGerado, margin, pageHeight - 10);
 
-    doc.text(`Página ${i} de ${pageCount}`, pageWidth - margin, pageHeight - 10, { align: "right" });
+    doc.text(textos?.pagina(i, pageCount) ?? `Página ${i} de ${pageCount}`, pageWidth - margin, pageHeight - 10, { align: "right" });
 
     if (config?.nome_loja) {
       doc.text(config.nome_loja, pageWidth / 2, pageHeight - 10, { align: "center" });

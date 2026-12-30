@@ -1,5 +1,4 @@
-import { adicionarMovimentosFinanceirosPDF } from "@/lib/financeiro/movimentosPdf";
-import type { TotaisMovimentos } from "@/lib/financeiro/movimentosDono";
+import { montarDREPDF, type DREExportData } from "@/lib/financeiro/drePdf";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { ConfiguracaoLoja } from "@/types/configuracao-loja";
@@ -219,120 +218,12 @@ export async function gerarRelatorioVendasCompletoPDF(
 
 // ==================== FINANCEIRO (DRE) ====================
 
-export interface DREExportData {
-  receitaTotal: number;
-  custoTotal: number;
-  lucroTotal: number;
-  custoOperacional: number;
-  lucroLiquido: number;
-  taxasCartao: number;
-  margemLucroMedia: number;
-  evolucaoMensal: Array<{ mes: string; receita: number; custo: number; lucro: number }>;
-  /** Só com movimento no período; sem isto o PDF é o de sempre. */
-  movimentos?: TotaisMovimentos | null;
-}
-
 export async function gerarRelatorioFinanceiroPDF(
   dados: DREExportData,
   config: ConfiguracaoLoja | null,
   periodo: string
 ) {
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-  const margin = 15;
-  const pageWidth = doc.internal.pageSize.getWidth();
-
-  let y = await adicionarCabecalhoPDF(doc, config, "Relatório Financeiro — DRE", `Período: ${periodo}`);
-
-  y = adicionarCardsPDF(doc, y, [
-    { label: "Receita Total", value: formatCurrencyPDF(dados.receitaTotal), sub: "Vendas + OS + Receitas", color: [40, 100, 210] },
-    { label: "Lucro Bruto", value: formatCurrencyPDF(dados.lucroTotal), sub: "Receita - Custo Direto", color: [30, 160, 80] },
-    { label: "Lucro Líquido", value: formatCurrencyPDF(dados.lucroLiquido), sub: "Bruto - Operacional", color: dados.lucroLiquido >= 0 ? [20, 140, 60] : [180, 40, 40] },
-    { label: "Margem", value: `${dados.margemLucroMedia.toFixed(1)}%`, sub: "Margem bruta", color: [140, 80, 200] },
-  ]);
-
-  // DRE em formato de demonstração
-  y = adicionarTituloSecao(doc, y, "Demonstração de Resultado (DRE)");
-
-  const dreRows = [
-    ["(+) Receita Total", formatCurrencyPDF(dados.receitaTotal), ""],
-    ["(-) Custo de Produtos/Serviços", formatCurrencyPDF(dados.custoTotal), ""],
-    ["(-) Taxas de Cartão", formatCurrencyPDF(dados.taxasCartao), ""],
-    ["(=) Lucro Bruto", formatCurrencyPDF(dados.lucroTotal), `${dados.margemLucroMedia.toFixed(1)}%`],
-    ["(-) Custos Operacionais", formatCurrencyPDF(dados.custoOperacional), ""],
-    ["(=) Lucro Líquido", formatCurrencyPDF(dados.lucroLiquido), dados.receitaTotal > 0 ? `${((dados.lucroLiquido / dados.receitaTotal) * 100).toFixed(1)}%` : "-"],
-  ];
-
-  autoTable(doc, {
-    startY: y,
-    head: [["Descrição", "Valor (R$)", "Margem"]],
-    body: dreRows,
-    margin: { left: margin, right: margin },
-    styles: { fontSize: 9, cellPadding: 3 },
-    headStyles: { fillColor: [40, 40, 40], textColor: [255, 255, 255], fontStyle: "bold" },
-    columnStyles: {
-      0: { cellWidth: "auto" },
-      1: { cellWidth: 40, halign: "right" },
-      2: { cellWidth: 25, halign: "right" },
-    },
-    didDrawCell: (data) => {
-      if (data.section === "body" && (data.row.index === 3 || data.row.index === 5)) {
-        doc.setFont("helvetica", "bold");
-        doc.setTextColor(40, 40, 40);
-      }
-    },
-  });
-
-  y = (doc as any).lastAutoTable.finalY + 10;
-
-  if (dados.movimentos) y = adicionarMovimentosFinanceirosPDF(doc, y, dados.movimentos);
-
-  if (dados.evolucaoMensal.length > 0) {
-    y = adicionarTituloSecao(doc, y, "Evolução Mensal");
-
-    const mesesLabel: Record<string, string> = {
-      "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr", "05": "Mai", "06": "Jun",
-      "07": "Jul", "08": "Ago", "09": "Set", "10": "Out", "11": "Nov", "12": "Dez",
-    };
-
-    const evolRows = dados.evolucaoMensal.map((m) => {
-      const [ano, mes] = m.mes.split("-");
-      return [
-        `${mesesLabel[mes] ?? mes}/${ano}`,
-        formatCurrencyPDF(m.receita),
-        formatCurrencyPDF(m.custo),
-        formatCurrencyPDF(m.lucro),
-        m.receita > 0 ? `${((m.lucro / m.receita) * 100).toFixed(1)}%` : "-",
-      ];
-    });
-
-    autoTable(doc, {
-      startY: y,
-      head: [["Mês", "Receita", "Custo Total", "Lucro", "Margem"]],
-      body: evolRows,
-      margin: { left: margin, right: margin },
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [40, 40, 40], textColor: [255, 255, 255], fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [250, 250, 252] },
-      columnStyles: {
-        0: { cellWidth: 25 },
-        1: { cellWidth: 38, halign: "right" },
-        2: { cellWidth: 38, halign: "right" },
-        3: { cellWidth: 38, halign: "right" },
-        4: { cellWidth: 22, halign: "right" },
-      },
-    });
-  }
-
-  // Linha de total da evolução no rodapé do gráfico
-  const totalEvolReceita = dados.evolucaoMensal.reduce((a, m) => a + m.receita, 0);
-  if (totalEvolReceita > 0) {
-    y = (doc as any).lastAutoTable.finalY + 4;
-    doc.setFontSize(7.5);
-    doc.setTextColor(110, 110, 110);
-    doc.text(`* Totais da evolução mensal podem diferir dos cards acima devido a arredondamentos por competência.`, margin, y);
-  }
-
-  adicionarRodapePDF(doc, config);
+  const doc = await montarDREPDF(dados, config, periodo);
   doc.save(`relatorio-financeiro-${DATA_HOJE()}.pdf`);
 }
 

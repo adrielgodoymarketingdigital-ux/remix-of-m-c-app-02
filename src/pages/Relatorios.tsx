@@ -115,7 +115,7 @@ export default function Relatorios() {
     buscarRelatorioVendasAvulsas,
   } = useRelatoriosVendas();
 
-  const { calcularResumo, calcularEvolucaoMensal } = useRelatorios();
+  const { carregarDRE } = useRelatorios();
   const buscarMovimentos = useMovimentosDoPeriodo();
   const { config } = useConfiguracaoLoja();
   // Loja da visão (filtroLeituraLoja): filial = só a loja; matriz = matriz + sem loja.
@@ -215,6 +215,14 @@ export default function Relatorios() {
       return `${inicio} a ${fim}`;
     }
     return "Todo o período";
+  };
+
+  /** Em outro idioma, os dias em vez do nome do mês em português. */
+  const periodoDoDRE = ({ dataInicio, dataFim }: FiltrosRelatorio) => {
+    if (i18n.language === "pt-BR") return getPeriodoTexto();
+    if (!dataInicio || !dataFim) return i18n.t("dre.todoPeriodo", { ns: "financeiro" });
+    const dia = (data: string) => data.split("-").reverse().join("/");
+    return i18n.t("dre.entre", { ns: "financeiro", inicio: dia(dataInicio), fim: dia(dataFim) });
   };
 
   const getFiltrosRelatorio = (): FiltrosRelatorio => {
@@ -348,17 +356,19 @@ export default function Relatorios() {
     setExportandoTipo("financeiro");
     try {
       const filtros = getFiltrosRelatorio();
-      const [resumo, evolucao, movimentos] = await Promise.all([
-        calcularResumo(filtros),
-        calcularEvolucaoMensal(filtros),
+      const [{ resumo, evolucao, ...detalhes }, movimentos] = await Promise.all([
+        carregarDRE(filtros),
         buscarMovimentos({ dataInicio: filtros.dataInicio, dataFim: filtros.dataFim }),
       ]);
       await gerarRelatorioFinanceiroPDF(
-        { ...resumo, evolucaoMensal: evolucao, movimentos: movimentos.totais },
+        { ...resumo, ...detalhes, evolucaoMensal: evolucao, movimentos: movimentos.totais },
         config,
-        getPeriodoTexto()
+        periodoDoDRE(filtros)
       );
       if (movimentos.falhou) toast.warning(i18n.t("relatorio.erroPdf", { ns: "financeiro" }));
+    } catch (erro) {
+      console.error("Erro ao gerar o DRE:", erro);
+      toast.error(i18n.t("dre.erro", { ns: "financeiro" }));
     } finally {
       setExportandoTipo(null);
     }
