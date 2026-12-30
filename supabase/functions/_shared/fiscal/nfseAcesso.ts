@@ -3,6 +3,7 @@
 // DependenciasFiscais (acesso.ts) sem alterá-la.
 import {
   type AcessoFiscal,
+  autenticarDonoLiberado,
   chaveDaEmpresa,
   type DependenciasFiscais,
   hojeBrasilia,
@@ -303,6 +304,31 @@ export async function autenticarOuNotaReal(
       if (!notaId) throw recusa;
       const r = await deps.db.from("notas_fiscais").select("id,ambiente")
         .eq("id", notaId).eq("user_id", userId).in("tipo", tipos).eq("ambiente", "producao").maybeSingle();
+      if (r.error || !r.data) throw recusa;
+      return { userId, papel: "dono" };
+    } catch {
+      throw recusa;
+    }
+  }
+}
+
+/**
+ * Trocar o certificado da empresa REAL já ativa vale mesmo sem acesso ao fiscal (plano
+ * vencido, loja bloqueada, fiscal desligado): sem certificado válido o dono não consegue
+ * cancelar o que já emitiu. Mesmas regras de autenticarOuNotaReal, com a empresa ativa
+ * no lugar da nota. Com a empresa ativa, fiscal-producao-ativar só RENOVA.
+ */
+export async function autenticarOuEmpresaAtiva(req: Request, deps: DependenciasFiscais): Promise<AcessoFiscal> {
+  try {
+    return await autenticarDonoLiberado(req, deps);
+  } catch (recusa) {
+    if (!(recusa instanceof RespostaPronta) || recusa.resposta.status !== 403) throw recusa;
+    try {
+      const userId = await deps.usuarioDoToken((req.headers.get("Authorization") ?? "").replace(/^Bearer /, "").trim());
+      if (!userId) throw recusa;
+      const status = await deps.acessoDono(userId);
+      if (status !== "liberado" && status !== "nao_liberado") throw recusa;
+      const r = await deps.db.from("fiscal_empresas_producao").select("id").eq("user_id", userId).eq("estado", "ativa").maybeSingle();
       if (r.error || !r.data) throw recusa;
       return { userId, papel: "dono" };
     } catch {

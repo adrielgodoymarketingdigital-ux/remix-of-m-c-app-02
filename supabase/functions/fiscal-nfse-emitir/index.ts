@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { comAvisoCapacidade } from "../_shared/fiscal/avisosAdmin.ts";
+import { avisosReais } from "../_shared/fiscal/avisosAdminReais.ts";
 import { dependenciasNfseReais } from "../_shared/fiscal/nfseDependenciasReais.ts";
 import { criarHandler } from "./emitirNfse.ts";
 
@@ -10,4 +12,6 @@ import { criarHandler } from "./emitirNfse.ts";
 //     precisa bater com o do MecApp.
 //   - Uma NFS-e ativa por OS; nunca reenvia nota autorizada nem resultado incerto.
 // Fluxo e ordem das guardas: emitirNfse.ts.
-serve(criarHandler(dependenciasNfseReais("FISCAL-NFSE-EMITIR", { producao: true })));
+// Depois de responder, avisa o admin se um limite da Spedy foi cruzado (avisosAdmin.ts).
+const NOME = "FISCAL-NFSE-EMITIR";
+serve(comAvisoCapacidade(criarHandler(dependenciasNfseReais(NOME, { producao: true })), avisosReais(NOME)));

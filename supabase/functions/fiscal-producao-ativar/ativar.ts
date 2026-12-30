@@ -5,7 +5,7 @@
 // os dois vêm do banco, pelo usuário do token.
 //
 // ATIVAR (config em homologação), nesta ordem:
-//   1. só o dono liberado; nunca o admin (a titular é configurada à mão)
+//   1. só o dono liberado (ou, para RENOVAR, com a empresa real já ativa); nunca o admin (a titular é configurada à mão)
 //   2. freio, liberação da produção e termos (as mesmas travas da emissão), cadastro
 //      completo e secrets: antes do .pfx, para ninguém usar isto como testador de senhas
 //   3. confere o .pfx aqui dentro (limite de tentativas; iterações limitadas): senha,
@@ -18,7 +18,7 @@
 //   9. envia o certificado (tipo "own") e relê
 //  10. só então marca ativa (o banco confere tudo de novo) e a loja vai a produção
 // RENOVAR (loja já ativa): 1, 3 (CNPJ igual ao CONGELADO) e 9. Não gasta vaga, não
-//   mexe em série/número e funciona com o freio puxado ou a loja bloqueada: sem
+//   mexe em série/número e funciona com o freio puxado, a loja bloqueada ou o plano vencido: sem
 //   certificado válido o dono não consegue nem cancelar.
 //
 // Falhas:
@@ -38,7 +38,6 @@
 //
 // Certificado, senha e chaves: só em memória, nunca em log, Error ou resposta.
 import {
-  autenticarDonoLiberado,
   comTratamento,
   hojeBrasilia,
   json,
@@ -50,7 +49,7 @@ import {
 import { cifrarProducao, ErroCifra } from "../_shared/fiscal/cifra.ts";
 import { type NumeracaoNfse, validarNumeracao } from "../_shared/fiscal/configurarNfseProducao.ts";
 import { type DadosPfx, ErroPfx, lerPfx } from "../_shared/fiscal/lerPfx.ts";
-import { type DependenciasNfse, lerMatrizNfse } from "../_shared/fiscal/nfseAcesso.ts";
+import { autenticarOuEmpresaAtiva, type DependenciasNfse, lerMatrizNfse } from "../_shared/fiscal/nfseAcesso.ts";
 import { pendenciasNfse } from "../_shared/fiscal/nfseRegras.ts";
 import { chaveDaLojaEmProducao, conferirLiberacaoDono, type EmpresaProducao, MSG_PRODUCAO } from "../_shared/fiscal/producaoLoja.ts";
 import { ErroProvedor, statusDoCertificado } from "../_shared/fiscal/provedor.ts";
@@ -121,7 +120,7 @@ export function criarHandler(deps: Dependencias) {
   return comTratamento("fiscal-producao-ativar", deps, async (req) => {
     const inicio = relogio();
     // 1
-    const acesso = await autenticarDonoLiberado(req, deps);
+    const acesso = await autenticarOuEmpresaAtiva(req, deps);
     const { userId } = acesso;
     if (acesso.papel !== "dono") return json({ error: MSG_ATIVAR.soDono, motivo: "so_dono" }, 403);
     const { config, ambiente } = await lerMatrizNfse(deps, userId);

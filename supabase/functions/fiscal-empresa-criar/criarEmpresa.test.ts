@@ -10,6 +10,7 @@ import {
   CNPJ_TITULAR_FALSO,
   CONFIG_ID,
   configMatriz,
+  DONO_LIBERADO,
   type Linha,
   lojaMatriz,
   montarDeps,
@@ -482,4 +483,24 @@ Deno.test("perfil em CNPJ (tipo_documento='cnpj' ou ausente, antes da migration)
   const comColuna = montarDadosEmpresa(configMatriz(), lojaMatriz({ tipo_documento: "cnpj", cpf: "52998224725" }));
   assert(semColuna.ok && comColuna.ok);
   assertEquals(comColuna, semColuna);
+});
+
+Deno.test("vagas de teste cheias: o dono é parado antes de reservar e de criar; admin e erro de leitura seguem", async () => {
+  const doDono = () => ({ fiscal_config: [configMatriz({ user_id: DONO_LIBERADO })], configuracoes_loja: [lojaMatriz({ user_id: DONO_LIBERADO })], fiscal_segredos: [] as Linha[] });
+  const cheia = montar(doDono(), {}, { vagaLivre: () => Promise.resolve(false) });
+  const r = await cheia.handler(postJson("token-dono"));
+  assertEquals([r.status, (await r.json()).error], [409, MSG_CRIAR.semVaga]);
+  assertEquals([criacoes(cheia.chamadas).length, cheia.tabelas.fiscal_segredos.length], [0, 0]);
+
+  for (const vagaLivre of [() => Promise.resolve(true), () => Promise.reject(new Error("fora"))]) {
+    const m = montar(doDono(), {}, { vagaLivre });
+    assertEquals((await m.handler(postJson("token-dono"))).status, 200);
+    assertEquals(criacoes(m.chamadas).length, 1);
+  }
+  const admin = montar(undefined, {}, { vagaLivre: () => Promise.resolve(false) });
+  assertEquals((await admin.handler(postJson("token-admin"))).status, 200);
+
+  // Já conectada não precisa de vaga.
+  const ja = montar({ ...doDono(), fiscal_config: [configMatriz({ user_id: DONO_LIBERADO, spedy_company_id: "emp-1" })] }, {}, { vagaLivre: () => Promise.resolve(false) });
+  assertEquals((await ja.handler(postJson("token-dono"))).status, 200);
 });

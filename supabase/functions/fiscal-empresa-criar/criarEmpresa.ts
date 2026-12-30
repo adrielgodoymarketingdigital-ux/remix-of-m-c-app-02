@@ -52,6 +52,8 @@ export type Dependencias = DependenciasFiscais & {
   agora?: () => Date;
   /** Ajusta a NFS-e da empresa no sandbox. Ausente = não configura (nada muda). */
   configurarNfse?: (empresaId: string) => Promise<unknown>;
+  /** Ainda cabe empresa na conta de testes do emissor? Ausente ou com erro = segue (o emissor decide). */
+  vagaLivre?: () => Promise<boolean>;
 };
 
 export const MSG_CRIAR = {
@@ -66,6 +68,8 @@ export const MSG_CRIAR = {
     "A empresa foi criada no emissor, mas a chave de acesso NÃO foi salva. Precisa de intervenção do suporte (não tente de novo).",
   vinculoNaoSalvo:
     "A empresa foi criada no emissor e a chave foi salva, mas o vínculo com a loja não foi gravado. Precisa de intervenção do suporte (não tente de novo).",
+  semVaga:
+    "As vagas para conectar novas lojas estão cheias no momento. O suporte já foi avisado. Nada foi criado; tente de novo mais tarde.",
   titularConsultaFalhou: "Nada foi criado. Tente de novo em instantes.",
   titularCnpjMudou:
     "Esta loja estava sendo vinculada à empresa titular do emissor, mas o CNPJ do cadastro mudou. Precisa de intervenção do suporte (não tente de novo).",
@@ -145,6 +149,18 @@ export function criarHandler(deps: Dependencias) {
         return json({ error: MSG.cifraServidor }, 500);
       }
       throw err;
+    }
+
+    // Só para dono: sem vaga na conta de testes, para antes de reservar e de chamar o emissor.
+    if (papel === "dono" && deps.vagaLivre) {
+      const livre = await deps.vagaLivre().catch(() => {
+        log("vagas de teste não conferidas", { configId });
+        return true;
+      });
+      if (!livre) {
+        log("sem vaga de teste; nada foi criado", { configId });
+        return json({ error: MSG_CRIAR.semVaga, motivo: "sem_vaga" }, 409);
+      }
     }
 
     // Reserva atômica.

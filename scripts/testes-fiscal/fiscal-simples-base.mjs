@@ -1,4 +1,4 @@
-// Fiscal simples: banco PGlite com a CADEIA COMPLETA das migrations fiscais até 20270109120000,
+// Fiscal simples: banco PGlite com a cadeia das migrations fiscais até 20270105120000 (as de PDV e prazo não tocam nestas funções),
 // mais uma réplica mínima de public.assinaturas. Só dados fictícios; nenhum acesso ao Supabase.
 import assert from "node:assert/strict";
 import { A, ADMIN, B, BASE, C, criarRunner, lerMigration, novoBanco } from "./baseFiscalPglite.mjs";
@@ -41,6 +41,8 @@ CREATE TABLE public.assinaturas (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), 
   plano_tipo public.plano_tipo NOT NULL, status public.status_assinatura NOT NULL, data_fim timestamptz, updated_at timestamptz DEFAULT now(),
   bloqueado_admin boolean DEFAULT false, bloqueado_tipo text);
 ALTER TABLE public.assinaturas ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.notifications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, title text NOT NULL,
+  body text NOT NULL, url text, type text, sent_at timestamptz DEFAULT now());
 `;
 // notas_fiscais aqui é a REAL (etapa 1 + fase 4), não a réplica da base.
 const baseSemNotas = () => {
