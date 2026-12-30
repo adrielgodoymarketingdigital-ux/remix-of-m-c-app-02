@@ -233,11 +233,15 @@ export function planejarZipSaida(notas: NotaSaida[], comPdf: boolean): PlanoZip 
   return plano;
 }
 
-/** Concluídas do filtro; o nome é a chave de acesso. */
-export function planejarZipEntrada(notas: NotaEntrada[]): PlanoZip {
+/**
+ * Concluídas do filtro; o nome é a chave de acesso. Com `comCanceladas` (notas escolhidas uma a
+ * uma), a mesma chave pode vir duas vezes: importação cancelada e importada de novo.
+ */
+export function planejarZipEntrada(notas: NotaEntrada[], comCanceladas = false): PlanoZip {
   const plano: PlanoZip = { arquivos: [], fora: [] };
-  for (const n of notas.filter((x) => x.status === "concluida")) {
-    const nome = `${limpo(n.chave_acesso)}.xml`;
+  const unico = criarNomesUnicos();
+  for (const n of notas.filter((x) => comCanceladas || x.status === "concluida")) {
+    const nome = unico(`${limpo(n.chave_acesso)}.xml`);
     if (n.xml_path) plano.arquivos.push({ nome, bucket: BUCKET_XML_COMPRA, caminho: n.xml_path });
     else plano.fora.push({ nome, motivo: "sem_xml" });
   }
