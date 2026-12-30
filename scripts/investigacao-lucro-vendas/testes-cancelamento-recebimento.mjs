@@ -355,7 +355,9 @@ secao("[4] Fallback perigoso do relatório (custo ATUAL do item) não existe mai
   check("venda com custo salvo: idêntico a getVendaCustoTotal", resolverCustoVendaParaLucro(comCusto, 999).custo === getVendaCustoTotal(comCusto));
 
   // código-fonte: os 2 pontos de useRelatorios usam o resolver e o fallback antigo sumiu
-  const src = readFileSync(new URL("../../src/hooks/useRelatorios.ts", import.meta.url), "utf8");
+  // Os dois cálculos do useRelatorios moram em lib/financeiro (lucro por item e evolução mensal).
+  const src = ["hooks/useRelatorios.ts", "lib/financeiro/lucroPorItem.core.ts", "lib/financeiro/evolucaoMensal.core.ts"]
+    .map((f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8")).join("\n");
   check("useRelatorios usa resolverCustoVendaParaLucro nos 2 cálculos", (src.match(/resolverCustoVendaParaLucro\(venda,/g) || []).length === 2);
   check("useRelatorios: sumiu 'itemCusto * quantidade' (fallback do lucro por item)", !/itemCusto \* quantidade/.test(src));
   check("useRelatorios: sumiu o fallback 'venda.dispositivos.custo * quantidade' da evolução", !/Number\(venda\.dispositivos\.custo \|\| 0\) \* quantidade/.test(src) && !/Number\(venda\.produtos\.custo \|\| 0\) \* quantidade/.test(src));
