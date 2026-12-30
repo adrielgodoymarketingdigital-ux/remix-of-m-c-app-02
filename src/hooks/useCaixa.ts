@@ -371,5 +371,5 @@ export function useCaixa() {
 
   const caixaEstaAberto = caixaAtual?.status === "aberto";
 
-  return { caixaAtual, caixaEstaAberto, loading, abrirCaixa, fecharCaixa, carregarCaixaAtual, ultimoBreakdownFormaPagamento, estimarDinheiroNaGaveta };
+  return { caixaAtual, caixaEstaAberto, loading, abrirCaixa, fecharCaixa, carregarCaixaAtual, ultimoBreakdownFormaPagamento, estimarDinheiroNaGaveta, calcularTotaisDoCaixa };
 }
