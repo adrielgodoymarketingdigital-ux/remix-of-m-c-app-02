@@ -18,13 +18,22 @@
 // Corpo de erro sem schema: os textos só servem para reconhecer casos e para o
 // evento bruto (notas_fiscais_eventos); nunca vão para a tela nem para o log.
 
+import { dataComFuso } from "./autorizacao.ts";
 import type { ArquivoBaixado, ConfigNfseEmpresa, MunicipioNfse, NotaServicoEmissor, ProvedorNfse } from "./nfse.ts";
 import { ErroProvedor, type MotivoErroProvedor, type ProvedorFiscal } from "./provedor.ts";
 import { type AmbienteSpedy, escolherCertificado, listaDeCertificados, TEMPO_LIMITE_PADRAO_MS, urlSpedy } from "./spedy.ts";
 
 /** ErroProvedor com o texto bruto do emissor (só para o evento; nunca exibir). */
 export class ErroNfse extends ErroProvedor {
-  constructor(motivo: MotivoErroProvedor, mensagem: string, incerto: boolean, status?: number, public readonly detalhe?: string) {
+  constructor(
+    motivo: MotivoErroProvedor,
+    mensagem: string,
+    incerto: boolean,
+    status?: number,
+    public readonly detalhe?: string,
+    /** Códigos achados no corpo do erro (ver codigosDoErro). */
+    public readonly codigos: string[] = [],
+  ) {
     super(motivo, mensagem, incerto, status);
     this.name = "ErroNfse";
   }
@@ -46,8 +55,8 @@ export const MSG_NFSE: Record<MotivoErroProvedor, string> = {
   certificado_ja_cadastrado: "O emissor recusou os dados da nota.",
 };
 
-const erro = (motivo: MotivoErroProvedor, incerto: boolean, status?: number, detalhe?: string) =>
-  new ErroNfse(motivo, MSG_NFSE[motivo], incerto, status, detalhe);
+const erro = (motivo: MotivoErroProvedor, incerto: boolean, status?: number, detalhe?: string, codigos?: string[]) =>
+  new ErroNfse(motivo, MSG_NFSE[motivo], incerto, status, detalhe, codigos);
 
 /** ErroNfse com a mensagem em português do motivo (sem detalhe do emissor). */
 export const erroNfse = (motivo: MotivoErroProvedor, incerto: boolean) => erro(motivo, incerto);
@@ -55,6 +64,35 @@ export const erroNfse = (motivo: MotivoErroProvedor, incerto: boolean) => erro(m
 /** Recusa (400) do pedido de cancelamento: a Spedy não documenta códigos para cada caso. */
 export const MSG_CANCELAMENTO_RECUSADO =
   "O emissor recusou o cancelamento. Confira se ainda está dentro do prazo do município; se a dúvida continuar, fale com seu contador.";
+
+/** Texto igual em src/lib/fiscal/prazoCancelamento.ts (a tela o traduz): se mudar um, mude o outro. */
+export const MSG_PRAZO_ENCERRADO_MUNICIPIO =
+  "Prazo de cancelamento encerrado. O prazo definido pelo município para cancelar esta nota já passou. Fale com seu contador.";
+
+const semAcento = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Recusa do cancelamento da NFS-e, pelo texto: cada município tem os próprios códigos
+ * (o 501 da Sefaz não vale aqui).
+ */
+export function traduzirRecusaCancelamentoNfse(mensagem: string | null | undefined): string {
+  const t = semAcento(mensagem);
+  if (/prazo|intempestiv|extemporane/.test(t)) return MSG_PRAZO_ENCERRADO_MUNICIPIO;
+  if (/certificad/.test(t)) return "Houve um problema com o certificado digital. Confira o certificado na tela Fiscal.";
+  if (/justificativa|motivo/.test(t)) return "O motivo do cancelamento foi recusado. Escreva o motivo com mais detalhes e tente de novo.";
+  return MSG_CANCELAMENTO_RECUSADO;
+}
+
+/**
+ * Recusa do município que chega DEPOIS do pedido: o emissor mantém a nota autorizada e
+ * explica no processamento. null = nenhuma recusa reconhecível (continua aguardando).
+ */
+export function recusaDeCancelamentoNfse(r: { codigoProcessamento: string | null; mensagemProcessamento: string | null }): string | null {
+  const t = semAcento(r.mensagemProcessamento);
+  if (semAcento(r.codigoProcessamento).trim() === "spd002" || !/cancel/.test(t)) return null;
+  if (!/rejei|recusad|negad|indeferid|prazo|intempestiv|extemporane|nao (e |foi )?(permitid|autorizad|possivel)|nao pode/.test(t)) return null;
+  return traduzirRecusaCancelamentoNfse(r.mensagemProcessamento);
+}
 
 /**
  * SPD002 "Cancelamento em processamento" (docs.spedy.com.br, erros e rejeições):
@@ -73,6 +111,15 @@ function textos(corpo: unknown, prof = 0): string[] {
   return [];
 }
 
+/** Valores dos campos de código do corpo de erro (a doc não traz o schema), texto ou número. */
+function codigosDoErro(corpo: unknown, prof = 0): string[] {
+  if (prof > 4 || !corpo || typeof corpo !== "object") return [];
+  if (Array.isArray(corpo)) return corpo.flatMap((c) => codigosDoErro(c, prof + 1));
+  return Object.entries(corpo).flatMap(([campo, v]) =>
+    /^(code|codigo|cstat|errorcode)$/i.test(campo) && (typeof v === "string" || typeof v === "number") ? [String(v).trim()] : codigosDoErro(v, prof + 1)
+  );
+}
+
 /** A doc mostra respostas ora com envelope "result", ora sem: aceita os dois. */
 const semEnvelope = (c: unknown): unknown =>
   c && typeof c === "object" && !Array.isArray(c) && "result" in c ? (c as { result: unknown }).result : c;
@@ -87,6 +134,7 @@ export function notaDoEmissor(corpo: unknown): NotaServicoEmissor {
   const pd = (n.processingDetail ?? {}) as Record<string, unknown>;
   const aut = (n.authorization ?? {}) as Record<string, unknown>;
   const num = n.number;
+  const autorizadaEm = dataComFuso(aut.date);
   return {
     id,
     status,
@@ -95,6 +143,7 @@ export function notaDoEmissor(corpo: unknown): NotaServicoEmissor {
     protocolo: texto(aut.protocol),
     codigoProcessamento: texto(pd.code),
     mensagemProcessamento: texto(pd.message),
+    ...(autorizadaEm && { autorizadaEm }),
   };
 }
 
@@ -209,7 +258,7 @@ export function criarChamada(op: OpcoesSpedyNfse) {
     if (s === 401 || s === 403) throw erro("chave_invalida", false, s);
     if (s === 429) throw erro("limite", false, s);
     if (s >= 500) throw erro("indisponivel", true, s, detalhe);
-    throw erro("validacao", false, s, detalhe);
+    throw erro("validacao", false, s, detalhe, codigosDoErro(json));
   };
 }
 
@@ -285,7 +334,7 @@ export function criarSpedyNfse(op: OpcoesSpedyNfse): ProvedorNfse {
       } catch (err) {
         // 400: mensagem própria do cancelamento; o texto bruto segue em `detalhe` (só para o evento).
         if (err instanceof ErroNfse && err.motivo === "validacao") {
-          throw new ErroNfse("validacao", MSG_CANCELAMENTO_RECUSADO, false, err.status, err.detalhe);
+          throw new ErroNfse("validacao", traduzirRecusaCancelamentoNfse(err.detalhe), false, err.status, err.detalhe, err.codigos);
         }
         throw err;
       }

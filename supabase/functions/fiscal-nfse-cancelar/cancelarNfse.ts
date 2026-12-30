@@ -11,7 +11,8 @@
 //   5. config da loja no mesmo ambiente da nota (admin; o dono tem uma chave por ambiente); dependências e chave do ambiente
 //      (depsDoAmbiente / chaveDaEmpresaNoAmbiente, como a emissão)
 //   6. cancelamento já pedido (motivo_cancelamento gravado): NÃO pede de novo;
-//      consulta o emissor e devolve o estado
+//      consulta o emissor e devolve o estado. Só pede outra vez se o município
+//      RECUSOU o pedido anterior e a nota continua autorizada
 //   7. DELETE no emissor. A Spedy cancela de forma ASSÍNCRONA: a nota segue
 //      'autorizada' (com motivo_cancelamento) até o emissor devolver "canceled";
 //      sem status novo e sem migration.
@@ -37,7 +38,7 @@ import {
   UUID,
 } from "../_shared/fiscal/nfseAcesso.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
-import { cancelamentoEmProcessamento, ErroNfse } from "../_shared/fiscal/spedyNfse.ts";
+import { cancelamentoEmProcessamento, ErroNfse, recusaDeCancelamentoNfse } from "../_shared/fiscal/spedyNfse.ts";
 
 export type Dependencias = DependenciasNfse;
 
@@ -126,10 +127,15 @@ export function criarHandler(deps: Dependencias) {
       Object.assign(nota, campos);
     };
     /** Campos do pedido aceito: motivo + hora do pedido (não sobrescreve outras chaves de retorno). */
-    const pedido = (): Linha => ({
-      motivo_cancelamento: v.motivo,
-      retorno: { ...((nota.retorno as Linha | null) ?? {}), cancelamento_solicitado_em: agora() },
-    });
+    const pedido = (): Linha => {
+      // Pedido novo depois de uma recusa: a recusa antiga sai da nota.
+      const { cancelamento_recusado_em: recusadoEm, ...retorno } = (nota.retorno as Linha | null) ?? {};
+      return {
+        motivo_cancelamento: v.motivo,
+        retorno: { ...retorno, cancelamento_solicitado_em: agora() },
+        ...(recusadoEm ? { motivo_erro: null } : {}),
+      };
+    };
     const responder = (estado: EstadoCancelamento) => json({ nota: notaPublica(nota), cancelamento: estado });
 
     /** O emissor confirmou: 'cancelada' + cancelada_em; o motivo gravado fica. */
@@ -165,11 +171,12 @@ export function criarHandler(deps: Dependencias) {
       }
     };
 
-    // 6: já pedido -> só consulta
+    // 6: já pedido -> só consulta (a não ser que o município tenha recusado)
     if (nota.motivo_cancelamento) {
       const remota = await conferir();
       if (remota && statusDaNota(remota.status) === "cancelada") return await marcarCancelada(remota);
-      return responder("aguardando");
+      const recusado = !!(nota.retorno as Linha | null)?.cancelamento_recusado_em || (!!remota && recusaDeCancelamentoNfse(remota) !== null);
+      if (!recusado || !remota || statusDaNota(remota.status) !== "autorizada") return responder("aguardando");
     }
 
     // 7

@@ -10,14 +10,18 @@
 //     usou (integrationIdDaNota: id da OS na 1ª; outro depois de cancelada).
 //     Não achou depois de PRAZO_SEM_RASTRO_MS: o envio não chegou -> "erro", e
 //     "Tentar de novo" reenvia com o MESMO integrationId (a Spedy não duplica).
-//   - Autorizada: grava número/protocolo e guarda XML e PDF no bucket privado.
+//   - Autorizada: grava número/protocolo e guarda XML e PDF no bucket privado. autorizada_em só
+//     com a hora do emissor e fuso explícito (emitida_em segue sendo a hora da consulta).
 //   - Rejeitada: motivo em português na nota; o texto bruto só em notas_fiscais_eventos.
 //   - Cancelada ("canceled"): status 'cancelada' + cancelada_em; motivo_cancelamento,
 //     travas e arquivos ficam como estão. Cancelamento pedido (fiscal-nfse-cancelar)
 //     e nota ainda autorizada no emissor: nada muda, a tela mostra "aguardando o emissor".
+//     Se o município recusou: motivo em português na nota e retorno.cancelamento_recusado_em;
+//     a tela sai do "aguardando", e a loja pode consultar de novo ou pedir outra vez.
 //   - Autorizada ou cancelada: guarda também a cópia privada (copiaNotas.ts). Vale para nota
 //     antiga, já completa, quando alguém a consulta. Falhar aqui não muda nada na nota.
 import { autenticarDonoLiberado, comTratamento, hojeBrasilia, json, type Linha } from "../_shared/fiscal/acesso.ts";
+import { campoAutorizadaEm } from "../_shared/fiscal/autorizacao.ts";
 import { guardarCopias, type TipoCopia } from "../_shared/fiscal/copiaNotas.ts";
 import { AMBIENTE_EMISSOR_ESPERADO, arquivoReal, integrationIdDaNota, type NotaServicoEmissor, statusDaNota } from "../_shared/fiscal/nfse.ts";
 import {
@@ -34,7 +38,9 @@ import {
   uuidDoCorpo,
 } from "../_shared/fiscal/nfseAcesso.ts";
 import { MOTIVO_GENERICO, traduzirMotivo } from "../_shared/fiscal/nfseRegras.ts";
+import { semDadosPessoais } from "../_shared/fiscal/produtos.ts";
 import { ErroProvedor } from "../_shared/fiscal/provedor.ts";
+import { recusaDeCancelamentoNfse } from "../_shared/fiscal/spedyNfse.ts";
 
 export type Dependencias = DependenciasNfse;
 
@@ -149,9 +155,23 @@ export function criarHandler(deps: Dependencias) {
       return await responder();
     }
     // Cancelamento pedido e o emissor ainda mostra autorizada: aguardando (sem mudar status nem repetir eventos).
-    if (st === "autorizada" && nota.motivo_cancelamento && nota.xml_url && nota.pdf_url) {
-      await salvar(base);
-      return await responder({ cancelamento: "aguardando" });
+    const recusa = st === "autorizada" && nota.motivo_cancelamento ? recusaDeCancelamentoNfse(remota) : null;
+    if (st === "autorizada" && nota.motivo_cancelamento && (recusa || (nota.xml_url && nota.pdf_url))) {
+      const retorno = (nota.retorno as Linha | null) ?? {};
+      const jaRecusado = !!retorno.cancelamento_recusado_em;
+      await salvar({
+        ...base,
+        ...campoAutorizadaEm(nota, remota),
+        ...(recusa && { motivo_erro: recusa, retorno: { ...retorno, cancelamento_recusado_em: retorno.cancelamento_recusado_em ?? agora() } }),
+      });
+      if (recusa && !jaRecusado) {
+        await registrarEvento(deps, notaId, "nfse.cancelamento_recusado", {
+          spedy_status: remota.status,
+          codigo: remota.codigoProcessamento,
+          motivo_bruto: semDadosPessoais(remota.mensagemProcessamento, [String(nota.motivo_cancelamento)]),
+        });
+      }
+      return await responder({ cancelamento: recusa || jaRecusado ? "recusado" : "aguardando" });
     }
     if (st !== "autorizada") {
       const semTomador = !((nota.payload_enviado as Linha | null)?.receiver);
@@ -174,6 +194,7 @@ export function criarHandler(deps: Dependencias) {
       numero: remota.numero,
       protocolo: remota.protocolo,
       emitida_em: nota.emitida_em ?? agora(),
+      ...campoAutorizadaEm(nota, remota),
       motivo_erro: null,
     });
     const pendentes: string[] = [];

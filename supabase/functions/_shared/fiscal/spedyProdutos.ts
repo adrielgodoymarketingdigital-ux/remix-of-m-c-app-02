@@ -139,7 +139,7 @@ export function criarSpedyProdutos(op: { fetch: typeof fetch; tempoLimiteMs?: nu
       } catch (err) {
         // Recusa: mensagem própria do cancelamento; o texto bruto segue em `detalhe` (só para o evento).
         if (err instanceof ErroNfse && err.motivo === "validacao") {
-          throw new ErroNfse("validacao", traduzirRecusaCancelamento(err.detalhe), false, err.status, err.detalhe);
+          throw new ErroNfse("validacao", traduzirRecusaCancelamento(err.detalhe, err.codigos), false, err.status, err.detalhe, err.codigos);
         }
         throw err;
       }

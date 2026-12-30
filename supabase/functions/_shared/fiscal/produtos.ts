@@ -275,10 +275,23 @@ export function traduzirMotivoProdutos(m: { codigo?: string | null; mensagem?: s
 export const MOTIVO_GENERICO_CANCELAMENTO =
   "O cancelamento foi recusado. O cancelamento tem prazo e regras da Sefaz; se a dúvida continuar, fale com seu contador.";
 
-/** Recusa do CANCELAMENTO, pelo texto devolvido (a Spedy não documenta códigos para cada caso). */
-export function traduzirRecusaCancelamento(mensagem: string | null | undefined): string {
+/** Texto igual em src/lib/fiscal/prazoCancelamento.ts (a tela o traduz): se mudar um, mude o outro. */
+export const MSG_PRAZO_ENCERRADO_SEFAZ =
+  "Prazo de cancelamento encerrado. O prazo da Sefaz para cancelar esta nota já passou. Fale com seu contador.";
+
+/** cStat da Sefaz para "Prazo de cancelamento superior ao previsto na legislação". */
+const CODIGOS_PRAZO = ["501", "220"];
+/** O mesmo código dentro do texto: "Rejeição 501: ...", "cStat 501" ou "501 - ..." no começo de um trecho. */
+const CODIGO_PRAZO_NO_TEXTO = /(rejeicao|cstat|codigo)\W{0,4}(501|220)\b|(^|\| )\s*(501|220)\s*([-:|]|$)/;
+
+const recusaPorPrazo = (texto: string, codigos: (string | null | undefined)[]) =>
+  codigos.some((c) => CODIGOS_PRAZO.includes(String(c ?? "").trim())) || CODIGO_PRAZO_NO_TEXTO.test(texto) ||
+  /prazo|intempestiv|extemporane/.test(texto);
+
+/** Recusa do CANCELAMENTO: primeiro o código da Sefaz; sem ele, o texto devolvido. */
+export function traduzirRecusaCancelamento(mensagem: string | null | undefined, codigos: (string | null | undefined)[] = []): string {
   const t = semAcento(mensagem);
-  if (/prazo|intempestiv|extemporane/.test(t)) return "O prazo da Sefaz para cancelar esta nota já passou. Fale com seu contador.";
+  if (recusaPorPrazo(t, codigos)) return MSG_PRAZO_ENCERRADO_SEFAZ;
   if (/contingenc/.test(t)) return "Esta nota ainda está em contingência e só pode ser cancelada depois da autorização definitiva. Consulte a situação mais tarde.";
   if (/circulacao|mdf-?e|ct-?e|vinculad/.test(t)) return "A Sefaz não deixa cancelar esta nota porque ela já tem outro registro ligado a ela. Fale com seu contador.";
   if (/justificativa|motivo/.test(t)) return "O motivo do cancelamento foi recusado. Escreva o motivo com mais detalhes e tente de novo.";
@@ -292,6 +305,7 @@ export function traduzirRecusaCancelamento(mensagem: string | null | undefined):
  */
 export function recusaDeCancelamento(r: { codigoProcessamento: string | null; mensagemProcessamento: string | null }): string | null {
   const t = semAcento(r.mensagemProcessamento);
+  if (CODIGOS_PRAZO.includes(texto(r.codigoProcessamento))) return MSG_PRAZO_ENCERRADO_SEFAZ;
   if (texto(r.codigoProcessamento).toUpperCase() === "SPD002" || !/cancel/.test(t) || !/rejei|recusad|prazo|nao (permitid|autorizad)/.test(t)) return null;
   return traduzirRecusaCancelamento(r.mensagemProcessamento);
 }

@@ -32,6 +32,8 @@ export interface NotaServicoEmissor {
   codigoProcessamento: string | null;
   /** processingDetail.message: texto bruto da autoridade. NUNCA vai para a tela; só para notas_fiscais_eventos. */
   mensagemProcessamento: string | null;
+  /** authorization.date em UTC, só quando veio com fuso explícito (dataComFuso). */
+  autorizadaEm?: string;
 }
 
 /** Provedor do município (GET /v1/service-invoices/cities/{cityCode}/settings). Só informativo. */
