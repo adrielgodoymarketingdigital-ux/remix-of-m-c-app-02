@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputDecimal } from "@/components/ui/input-decimal";
-import { Plus, Minus, X, Package, Check, ChevronsUpDown, Pencil } from "lucide-react";
+import { Plus, Minus, X, Package, Check, ChevronsUpDown, Pencil, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
 import { formatCurrency } from "@/lib/formatters";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
 import { useProdutos } from "@/hooks/useProdutos";
@@ -14,10 +16,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { DialogCadastroProduto } from "@/components/produtos/DialogCadastroProduto";
-import { FormularioProduto } from "@/types/produto";
+import type { FormularioProduto, ItemEstoque } from "@/types/produto";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarComRenovacaoDeSessao, deveRecarregarAoAbrir } from "@/lib/produtos/carregamentoItens";
+import { mudarQuantidadeItem, servicoQueRepassaPeca, servicosDoItem } from "@/lib/ordemServico/pecaVinculadaServico";
 import { pecaSeparadaRenomeavel, renomearPecaSeparada } from "@/lib/ordemServico/separarPecaOS";
 import { EtiquetaOrigemPecaSeparada, linhasFormParaEtiqueta, NomePecaSeparadaEditavel } from "./PecaSeparadaNaLista";
 
@@ -35,10 +38,24 @@ interface SelecionadorProdutoProps {
    * das peças vindas de "Separar a peça". Ausente: etiqueta genérica.
    */
   servicos?: readonly object[];
+  /**
+   * Estoque já carregado pela tela, para dividir a mesma lista com o "Novo serviço".
+   * Ausente: o seletor carrega o próprio.
+   */
+  estoque?: EstoqueOS;
 }
 
-export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorProdutoProps) => {
-  const { items, loading, erroCarregamento, carregarTodos, criar, criarProdutoComVariacoes } = useProdutos();
+export type EstoqueOS = ReturnType<typeof useProdutos>;
+
+/** Estoque para os seletores de serviço e de peça da mesma OS (uma carga só). */
+export const ComEstoqueOS = ({ children }: { children: (estoque: EstoqueOS) => ReactNode }) => <>{children(useProdutos())}</>;
+
+export const SelecionadorProduto = ({ estoque, ...props }: SelecionadorProdutoProps) =>
+  estoque ? <ListaProdutosOS {...props} estoque={estoque} /> : <ComEstoqueOS>{(proprio) => <ListaProdutosOS {...props} estoque={proprio} />}</ComEstoqueOS>;
+
+const ListaProdutosOS = ({ value, onChange, servicos, estoque }: SelecionadorProdutoProps & { estoque: EstoqueOS }) => {
+  const { t } = useTranslation("servicos");
+  const { items, loading, erroCarregamento, carregarTodos, criar, criarProdutoComVariacoes, buscarCandidatosDuplicados } = estoque;
   const [open, setOpen] = useState(false);
   const [itemSelecionado, setItemSelecionado] = useState("");
   const [dialogCadastroOpen, setDialogCadastroOpen] = useState(false);
@@ -87,7 +104,17 @@ export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorP
   };
 
   const handleAdicionarProduto = (itemId: string) => {
-    const item = items.find(i => i.id === itemId);
+    adicionarItem(items.find(i => i.id === itemId));
+  };
+
+  // "Usar esta" no aviso de peça duplicada do cadastro: entra na OS em vez de criar outra.
+  const handleUsarExistente = (item: ItemEstoque) => {
+    setDialogCadastroOpen(false);
+    if (value.some(p => p.id === item.id)) toast.info(t("pecaVinculada.jaEstaNaOS", { nome: item.nome }));
+    else adicionarItem(item);
+  };
+
+  const adicionarItem = (item: ItemEstoque | undefined) => {
     if (item && !value.find(p => p.id === item.id)) {
       const novoProduto: ProdutoUtilizado = {
         id: item.id,
@@ -115,7 +142,7 @@ export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorP
     if (novaQuantidade < 1) return;
     onChange(value.map(p =>
       p.id === id
-        ? { ...p, quantidade: novaQuantidade, preco_total: p.preco_unitario * novaQuantidade }
+        ? { ...mudarQuantidadeItem(p, novaQuantidade), preco_total: p.preco_unitario * novaQuantidade }
         : p
     ));
   };
@@ -233,7 +260,10 @@ export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorP
             Produtos/Peças Selecionados
           </Label>
           <div className="space-y-2">
-            {value.map((produto) => (
+            {value.map((produto) => {
+              const usadoEm = servicosDoItem(produto, servicos ?? []);
+              const repassadaEm = servicoQueRepassaPeca(servicos ?? [], produto.id);
+              return (
               <div key={produto.id} className="flex items-center justify-between p-3 bg-muted rounded-lg gap-2">
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -264,6 +294,17 @@ export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorP
                   </div>
                   {produto.separado_da_linha && (
                     <EtiquetaOrigemPecaSeparada chave={produto.separado_da_linha} servicos={linhasEtiqueta} />
+                  )}
+                  {usadoEm.length > 0 && (
+                    <p className="text-xs text-muted-foreground" data-testid="etiqueta-peca-vinculada">
+                      {t("pecaVinculada.etiqueta", { servico: usadoEm.join(", ") })}
+                    </p>
+                  )}
+                  {repassadaEm && (
+                    <p className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400" role="status" data-testid="aviso-peca-repassada">
+                      <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {t("pecaVinculada.jaRepassada", { servico: repassadaEm })}
+                    </p>
                   )}
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm text-muted-foreground">Valor unit.:</span>
@@ -325,7 +366,8 @@ export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorP
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           <div className="mt-4 pt-4 border-t">
             <div className="flex justify-between items-center">
@@ -341,6 +383,9 @@ export const SelecionadorProduto = ({ value, onChange, servicos }: SelecionadorP
         onOpenChange={setDialogCadastroOpen}
         onSubmit={handleCriarProduto}
         onSubmitComVariacoes={criarProdutoComVariacoes}
+        todosItens={items}
+        buscarCandidatos={buscarCandidatosDuplicados}
+        onUsarExistente={handleUsarExistente}
       />
     </div>
   );

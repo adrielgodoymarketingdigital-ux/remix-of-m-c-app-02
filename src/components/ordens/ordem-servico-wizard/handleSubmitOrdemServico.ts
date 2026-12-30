@@ -30,6 +30,7 @@ import { montarDadosPagamentoWizardOS } from "@/lib/ordemServico/dadosPagamentoO
 import { montarContasTaxaCartaoOS, planejarRecebimentoEntregaOS } from "@/lib/ordemServico/pagamentoOS";
 import { traduzirErroGravacaoSegundaFormaOS } from "@/lib/ordemServico/colunasPagamentoDuploOS";
 import { baixarEstoqueNovaOS, sincronizarEstoqueEdicaoOS, ItemOSEstoque } from "@/lib/ordemServico/estoqueItensOS";
+import { camposVinculoParaGravar } from "@/lib/ordemServico/pecaVinculadaServico";
 import { lucroLinhaServico, valorLinhaServico } from "@/lib/ordemServico/totaisPecasOS";
 import { preservarDadosFiscaisItens } from "@/lib/ordemServico/dadosFiscaisItemOS";
 import { ajustarCaixasFechadosOS } from "@/lib/caixa/ajustarCaixasFechadosOS";
@@ -795,6 +796,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
         // Peça avulsa (separada do serviço para a NFS-e): marca preservada ao regravar.
         ...(p.avulso ? { avulso: true } : {}),
         ...(p.separado_da_linha ? { separado_da_linha: p.separado_da_linha } : {}),
+        ...camposVinculoParaGravar(p),
       })),
       custos_adicionais: formData.custosAdicionais,
       assinaturas: {

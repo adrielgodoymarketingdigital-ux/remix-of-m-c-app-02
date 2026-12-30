@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SelecionadorServico } from "../SelecionadorServico";
 import { SelecionadorProduto } from "../SelecionadorProduto";
+import { useProdutos } from "@/hooks/useProdutos";
 import { DicaSepararPecaOS } from "@/components/fiscal/DicaSepararPecaOS";
 import { AvisoPecaSeparadaOS } from "../AvisoPecaSeparadaOS";
 import { EtapaCabecalho } from "./EtapaCabecalho";
@@ -55,6 +56,8 @@ export function EtapaServicosProdutos({
   dispositivosAdicionais,
 }: EtapaServicosProdutosProps) {
   const permitirQuantidade = useQuantidadeServicoOSVisivel();
+  // Uma lista só para o seletor de peças e o serviço com peça do estoque.
+  const estoque = useProdutos();
   const opcoesAparelho = dispositivosAdicionais && dispositivosAdicionais.length > 0
     ? opcoesAparelhoServico(dispositivosAdicionais)
     : null;
@@ -106,6 +109,7 @@ export function EtapaServicosProdutos({
             comissaoLucroAtiva={comissaoLucroAtiva}
             permitirQuantidade={permitirQuantidade}
             extraLinha={seletorAparelho}
+            pecas={{ estoque, produtos: formData.produtos, onChange: (servicos, produtos) => setFormData({ ...formData, servicos, produtos }) }}
           />
           <DicaSepararPecaOS servicos={formData.servicos} produtos={formData.produtos} />
         </div>
@@ -116,6 +120,7 @@ export function EtapaServicosProdutos({
             value={formData.produtos}
             onChange={(produtos) => setFormData({ ...formData, produtos })}
             servicos={formData.servicos}
+            estoque={estoque}
           />
           <AvisoPecaSeparadaOS avarias={{ produtos_utilizados: formData.produtos }} className="mt-3" />
         </div>

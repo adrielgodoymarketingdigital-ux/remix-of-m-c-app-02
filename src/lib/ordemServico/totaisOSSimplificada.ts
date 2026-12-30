@@ -1,3 +1,5 @@
+import type { ProdutoUtilizado } from "../../types/ordem-servico";
+import { camposVinculoParaGravar } from "./pecaVinculadaServico";
 import { custoLinhaServico, valorLinhaServico, type LinhaServicoOS } from "./totaisPecasOS";
 
 /**
@@ -17,6 +19,7 @@ export interface LinhaProdutoSimplificada {
   preco_total: number;
   preco_cadastro?: number;
   preco_editado?: boolean;
+  vinculos_servico?: ProdutoUtilizado["vinculos_servico"];
 }
 
 export interface EntradaTotaisOSSimplificada {
@@ -79,5 +82,7 @@ export function produtosUtilizadosParaGravar(produtos: LinhaProdutoSimplificada[
     preco_total: p.preco_total,
     preco_cadastro: p.preco_cadastro,
     preco_editado: p.preco_editado,
+    // Serviços que usam a peça; sem vínculo, nenhuma chave nova.
+    ...camposVinculoParaGravar(p),
   }));
 }

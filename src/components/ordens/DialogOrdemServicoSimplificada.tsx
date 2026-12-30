@@ -37,7 +37,7 @@ import { useEventTracking } from "@/hooks/useEventTracking";
 import { useEventDispatcher } from "@/hooks/useEventDispatcher";
 import { ChecklistDispositivo } from "./ChecklistDispositivo";
 import { SelecionadorServico, type ServicoComPrecoEditado } from "./SelecionadorServico";
-import { SelecionadorProduto } from "./SelecionadorProduto";
+import { ComEstoqueOS, SelecionadorProduto } from "./SelecionadorProduto";
 import { CampoRetiradaPrevista } from "./retirada/CampoRetiradaPrevista";
 import { ESTADO_RETIRADA_VAZIO, camposRetiradaParaGravar, chavePreferenciaAvisos, retiradaIncompleta, type EstadoRetirada } from "@/lib/ordemServico/avisoRetirada";
 import { useTranslation } from "react-i18next";
@@ -469,6 +469,8 @@ export const DialogOrdemServicoSimplificada = ({
             peca_status_pagamento: s.peca_status_pagamento || undefined,
             peca_data_pagamento: s.peca_data_pagamento || undefined,
             peca_conta_id: contasFornecedor[indice],
+            // linha_id da linha com peça do estoque (vinculos_servico aponta para ele); nas outras, nada.
+            ...s.linha_os,
           };
         }),
         // Mesmo formato da OS completa; OS só com serviço não ganha a chave (igual a antes).
@@ -997,7 +999,8 @@ export const DialogOrdemServicoSimplificada = ({
           </Card>
           </SecaoRecolhivel>
 
-          {/* Serviços */}
+          {/* Serviços + Peças: o mesmo estoque carregado serve aos dois seletores */}
+          <ComEstoqueOS>{(estoque) => (<>
           <SecaoRecolhivel {...secao("servicos", resumoItens("servicos", formData.servicos.length, totalServicos))}>
           <Card>
             <CardHeader className="py-3">
@@ -1008,6 +1011,7 @@ export const DialogOrdemServicoSimplificada = ({
               <SelecionadorServico
                 value={formData.servicos}
                 onChange={(servicos) => setFormData({ ...formData, servicos })}
+                pecas={{ estoque, produtos: formData.produtos, onChange: (servicos, produtos) => setFormData((atual) => ({ ...atual, servicos, produtos })) }}
               />
               <DicaSepararPecaOS servicos={formData.servicos} produtos={formData.produtos} />
             </CardContent>
@@ -1027,11 +1031,13 @@ export const DialogOrdemServicoSimplificada = ({
                 value={formData.produtos}
                 onChange={(produtos) => setFormData((atual) => ({ ...atual, produtos }))}
                 servicos={formData.servicos}
+                estoque={estoque}
               />
             </CardContent>
             </ConteudoSecaoRecolhivel>
           </Card>
           </SecaoRecolhivel>
+          </>)}</ComEstoqueOS>
 
           {/* Resumo Financeiro */}
           <SecaoRecolhivel

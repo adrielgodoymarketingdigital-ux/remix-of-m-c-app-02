@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -7,7 +9,12 @@ import { InputDecimal } from "@/components/ui/input-decimal";
 import { Plus, Minus, X, Pencil, Check, User, AlertCircle, CheckCircle2, ChevronsUpDown, Package, ChevronDown, ChevronUp, Wrench } from "lucide-react";
 import { formatCurrency } from "@/lib/formatters";
 import { ValorMonetario } from "@/components/ui/valor-monetario";
-import { DialogNovoServico, ServicoComFornecedor } from "./DialogNovoServico";
+import { DialogNovoServico, ServicoComFornecedor, type ServicoComPecaEstoque } from "./DialogNovoServico";
+import type { EstoqueOS } from "./SelecionadorProduto";
+import { DialogPecaDoServicoRepetida, DialogRemoverServicoComPeca } from "./DialogosPecaVinculada";
+import type { ItemEstoque } from "@/types/produto";
+import type { ProdutoUtilizado } from "@/types/ordem-servico";
+import { acompanharQuantidadeServico, colunasPecaDoCadastro, desvincularServico, itensDoServico, pecaDoCadastro, vincularPeca, type ModoPecaRepetida } from "@/lib/ordemServico/pecaVinculadaServico";
 import { useServicos } from "@/hooks/useServicos";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useFornecedores } from "@/hooks/useFornecedores";
@@ -58,11 +65,21 @@ interface SelecionadorServicoProps {
    * dispositivos adicionais, só admin). Ausente: a linha é a de sempre.
    */
   extraLinha?: (servico: ServicoComPrecoEditado) => ReactNode;
+  /**
+   * Peças da mesma OS, para o serviço com peça do estoque. `onChange` troca serviços e peças
+   * de uma vez (dois setState seguidos perderiam o primeiro). Ausente: seletor como sempre foi.
+   */
+  pecas?: {
+    estoque: EstoqueOS;
+    produtos: ProdutoUtilizado[];
+    onChange: (servicos: ServicoComPrecoEditado[], produtos: ProdutoUtilizado[]) => void;
+  };
 }
 
 const novoLinhaId = () => crypto.randomUUID();
 
-export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = false, permitirQuantidade = false, extraLinha }: SelecionadorServicoProps) => {
+export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = false, permitirQuantidade = false, extraLinha, pecas }: SelecionadorServicoProps) => {
+  const { t } = useTranslation("servicos");
   const { servicos, criarServico } = useServicos();
   const { isFuncionario, isDonoLoja, permissoes } = useFuncionarioPermissoes();
   const podeCriarServico = isDonoLoja || (isFuncionario && (permissoes?.recursos?.criar_servico_os ?? false));
@@ -89,6 +106,51 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
     precoEditado: (s as ServicoComPrecoEditado).precoEditado,
   }));
 
+  // Estado da OS no momento da resposta: buscar a peça e criar o serviço são assíncronos.
+  const atual = useRef({ servicosValue, pecas });
+  atual.current = { servicosValue, pecas };
+  const [removendo, setRemovendo] = useState<{ chave: string; nome: string; itens: string[] } | null>(null);
+  const [repetida, setRepetida] = useState<{ linha: ServicoComPrecoEditado; item: ItemEstoque; naOS: ProdutoUtilizado } | null>(null);
+
+  /** Serviço (só a mão de obra) + peça do estoque como item da OS, numa alteração só. */
+  const adicionarComPeca = (linha: ServicoComPrecoEditado, item: ItemEstoque, opcoes: { preco?: number; modo?: ModoPecaRepetida } = {}) => {
+    const { servicosValue: servicosAgora, pecas: pecasAgora } = atual.current;
+    const linhaId = linha.linha_os?.linha_id;
+    if (!pecasAgora || !linhaId) return;
+    pecasAgora.onChange([...servicosAgora, linha], vincularPeca(pecasAgora.produtos, item, { linhaId, ...opcoes }));
+  };
+
+  // A peça tem o próprio custo no item: o do serviço é zero de verdade (não pede confirmação).
+  const linhaComPeca = (servico: Servico): ServicoComPrecoEditado =>
+    definirLinhaForm({ ...servico, custo: 0, custo_confirmado: true, precoOriginal: servico.preco }, { quantidade: 1 }, novoLinhaId);
+
+  const adicionarServicoComPecaDoCadastro = async (servico: Servico, peca: { id: string; tipo: "peca" | "produto" }) => {
+    const linha = linhaComPeca(servico);
+    let item: ItemEstoque | null;
+    try {
+      item = await pecas!.estoque.buscarItemDaLoja(peca.id, peca.tipo);
+    } catch {
+      toast.error(t("pecaVinculada.erroPeca"));
+      return;
+    }
+    if (!item) {
+      // Peça de outra loja ou excluída: entra só a mão de obra e nada sai do estoque.
+      toast.warning(t("pecaVinculada.foraDaLoja", { servico: servico.nome }), { duration: 10000 });
+      onChange([...atual.current.servicosValue, linha]);
+      return;
+    }
+    const naOS = atual.current.pecas?.produtos.find((p) => p.id === item.id);
+    if (naOS) setRepetida({ linha, item, naOS });
+    else adicionarComPeca(linha, item);
+  };
+
+  const handleCriarServicoComPeca = async (dados: ServicoComPecaEstoque): Promise<boolean> => {
+    const criado = await criarServico({ nome: dados.nome, custo: 0, preco: dados.maoDeObra, quantidade: 0, ...colunasPecaDoCadastro(dados.item) } as Omit<Servico, "id" | "created_at">);
+    if (!criado) return false;
+    adicionarComPeca(linhaComPeca(criado as Servico), dados.item, { preco: dados.precoPeca, modo: dados.modo });
+    return true;
+  };
+
   // Linhas são identificadas por chaveLinhaForm (linha_id, senão o id do
   // serviço — sem linha_id é a mesma chave de sempre). Linha com linha_os
   // (quantidade) é editada pelos valores UNITÁRIOS; preco/custo seguem sendo o
@@ -99,6 +161,12 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
   const handleAdicionarServico = (servicoId: string) => {
     const servico = servicos.find(s => s.id === servicoId);
     if (servico && (permitirQuantidade || !servicosValue.find(s => s.id === servico.id))) {
+      const pecaEstoque = pecas ? pecaDoCadastro(servico) : null;
+      if (pecaEstoque) {
+        setOpen(false);
+        void adicionarServicoComPecaDoCadastro(servico, pecaEstoque);
+        return;
+      }
       // Serviço com peça vinculada: o preço é só a mão de obra e a peça é
       // repassada ao cliente pelo custo (somada ao valor da linha).
       const pecaRepassada = !!(servico.peca_id && servico.peca_nome);
@@ -113,11 +181,33 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
   };
 
   const handleRemoverServico = (chave: string) => {
-    onChange(servicosValue.filter(s => chaveLinhaForm(s) !== chave));
+    const vinculadas = pecas ? itensDoServico(pecas.produtos, chave) : [];
+    if (vinculadas.some(v => v.quantidade > 0)) {
+      setRemovendo({
+        chave,
+        nome: servicosValue.find(s => chaveLinhaForm(s) === chave)?.nome ?? "",
+        itens: vinculadas.filter(v => v.quantidade > 0).map(v => v.item.nome),
+      });
+      return;
+    }
+    removerServico(chave, false);
+  };
+
+  const temPecaDoEstoque = (chave: string) => !!pecas && itensDoServico(pecas.produtos, chave).length > 0;
+
+  const removerServico = (chave: string, removerPeca: boolean) => {
+    const restantes = servicosValue.filter(s => chaveLinhaForm(s) !== chave);
+    if (pecas && temPecaDoEstoque(chave)) pecas.onChange(restantes, desvincularServico(pecas.produtos, chave, removerPeca));
+    else onChange(restantes);
+    setRemovendo(null);
   };
 
   const handleQuantidade = (chave: string, quantidade: number) => {
-    onChange(servicosValue.map(s => (chaveLinhaForm(s) === chave ? definirLinhaForm(s, { quantidade }, novoLinhaId) : s)));
+    const novos = servicosValue.map(s => (chaveLinhaForm(s) === chave ? definirLinhaForm(s, { quantidade }, novoLinhaId) : s));
+    const antes = servicosValue.find(s => chaveLinhaForm(s) === chave);
+    if (pecas && antes && temPecaDoEstoque(chave)) {
+      pecas.onChange(novos, acompanharQuantidadeServico(pecas.produtos, chave, unitariosLinhaForm(antes).quantidade, quantidade));
+    } else onChange(novos);
   };
 
   const handleIniciarEdicao = (servico: ServicoComPrecoEditado) => {
@@ -137,7 +227,8 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
     const novoPreco = parseFloat(precoEditando);
     const novoCusto = parseFloat(custoEditando);
     if (!isNaN(novoPreco) && novoPreco >= 0) {
-      const custo = !isNaN(novoCusto) && novoCusto >= 0 ? novoCusto : undefined;
+      // Com peça do estoque o custo mora na peça: a linha do serviço é só mão de obra.
+      const custo = !temPecaDoEstoque(chave) && !isNaN(novoCusto) && novoCusto >= 0 ? novoCusto : undefined;
       onChange(servicosValue.map(s => {
         if (chaveLinhaForm(s) !== chave) return s;
         if (s.linha_os) {
@@ -374,6 +465,7 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
             {servicosValue.map((servico) => {
               const chave = chaveLinhaForm(servico);
               const { quantidade, precoUnitario, custoUnitario } = unitariosLinhaForm(servico);
+              const pecasDaLinha = pecas ? itensDoServico(pecas.produtos, chave) : [];
               return (
               <div key={chave} className="p-3 bg-muted rounded-lg space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -421,7 +513,13 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
                       </div>
                     )}
 
-                    {/* Peça/Fornecedor - Badge clicável para expandir */}
+                    {pecasDaLinha.length > 0 ? (
+                      <p className="flex items-start gap-1 text-xs text-muted-foreground" data-testid="peca-do-servico">
+                        <Package className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
+                        {t("pecaVinculada.naLinha", { peca: pecasDaLinha.map((v) => v.item.nome).join(", ") })}
+                      </p>
+                    ) : (
+                    /* Peça/Fornecedor - Badge clicável para expandir */
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge 
                         variant="outline" 
@@ -461,9 +559,11 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
                         </Badge>
                       )}
                     </div>
+                    )}
 
                     {editandoId === chave ? (
                       <div className="flex flex-wrap items-center gap-2 mt-1">
+                        {pecasDaLinha.length === 0 && (
                         <div className="flex items-center gap-1">
                           <span className="text-xs text-muted-foreground">Custo R$</span>
                           <InputDecimal
@@ -479,6 +579,7 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
                             }}
                           />
                         </div>
+                        )}
                         <div className="flex items-center gap-1">
                           <span className="text-xs text-muted-foreground">Venda R$</span>
                           <InputDecimal
@@ -515,7 +616,7 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
                     ) : (
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm text-muted-foreground">
-                          {servico.peca_repassada && <span className="text-xs">Mão de obra </span>}
+                          {(servico.peca_repassada || pecasDaLinha.length > 0) && <span className="text-xs">Mão de obra </span>}
                           {quantidade > 1 && (
                             <span className="text-xs">{quantidade} × <ValorMonetario valor={precoUnitario} tipo="preco" /> = </span>
                           )}
@@ -774,7 +875,24 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
         open={dialogNovoOpen}
         onOpenChange={setDialogNovoOpen}
         onCriar={handleCriarServico}
+        pecaEstoque={pecas && { estoque: pecas.estoque, produtosDaOS: pecas.produtos, servicosDaOS: servicosValue, onCriar: handleCriarServicoComPeca }}
       />
+      {removendo && (
+        <DialogRemoverServicoComPeca
+          servico={removendo.nome}
+          pecas={removendo.itens}
+          onRemover={(comPeca) => removerServico(removendo.chave, comPeca)}
+          onCancelar={() => setRemovendo(null)}
+        />
+      )}
+      {repetida && (
+        <DialogPecaDoServicoRepetida
+          servico={repetida.linha.nome}
+          naOS={repetida.naOS}
+          onConfirmar={(modo) => { adicionarComPeca(repetida.linha, repetida.item, { modo }); setRepetida(null); }}
+          onCancelar={() => setRepetida(null)}
+        />
+      )}
     </div>
   );
 };

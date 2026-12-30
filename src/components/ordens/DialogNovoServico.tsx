@@ -14,6 +14,15 @@ import { Calendar, Package, User, CreditCard, AlertCircle, CheckCircle2, Plus } 
 import { toast } from "sonner";
 import { DialogCadastroFornecedor } from "@/components/fornecedores/DialogCadastroFornecedor";
 import { FormularioFornecedor } from "@/types/fornecedor";
+import { useTranslation } from "react-i18next";
+import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
+import { DialogCadastroProduto } from "@/components/produtos/DialogCadastroProduto";
+import { ValorMonetario } from "@/components/ui/valor-monetario";
+import type { FormularioProduto, ItemEstoque } from "@/types/produto";
+import type { ProdutoUtilizado } from "@/types/ordem-servico";
+import { servicoQueRepassaPeca, type ModoPecaRepetida } from "@/lib/ordemServico/pecaVinculadaServico";
+import type { EstoqueOS } from "./SelecionadorProduto";
+import { EscolhaPecaRepetida, ListaPecasEstoque, PecaEscolhida } from "./PecaDoEstoqueNoServico";
 
 export interface ServicoComFornecedor {
   nome: string;
@@ -25,13 +34,39 @@ export interface ServicoComFornecedor {
   data_pagamento?: string;
 }
 
+/** Serviço com peça do estoque: `maoDeObra` é o preço do serviço; a peça vira item da OS. */
+export interface ServicoComPecaEstoque {
+  nome: string;
+  maoDeObra: number;
+  item: ItemEstoque;
+  /** Preço da peça só nesta OS. */
+  precoPeca: number;
+  modo: ModoPecaRepetida;
+}
+
 interface DialogNovoServicoProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCriar: (servico: ServicoComFornecedor) => void;
+  /** Opção "Usar peça do estoque". Ausente: o diálogo só tem o custo digitado, como sempre. */
+  pecaEstoque?: {
+    estoque: EstoqueOS;
+    produtosDaOS: readonly ProdutoUtilizado[];
+    servicosDaOS: readonly object[];
+    /** Devolve false se não criou (o diálogo fica aberto). */
+    onCriar: (servico: ServicoComPecaEstoque) => Promise<boolean>;
+  };
 }
 
-export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoServicoProps) => {
+export const DialogNovoServico = ({ open, onOpenChange, onCriar, pecaEstoque }: DialogNovoServicoProps) => {
+  const { t } = useTranslation("servicos");
+  const { podeVerCustos, podeVerLucros, podeEditarProdutos } = useFuncionarioPermissoes();
+  const [origem, setOrigem] = useState<"custo" | "estoque">("custo");
+  const [item, setItem] = useState<ItemEstoque | null>(null);
+  const [precoPeca, setPrecoPeca] = useState("");
+  const [maoDeObra, setMaoDeObra] = useState("");
+  const [modoRepetida, setModoRepetida] = useState<ModoPecaRepetida>("usar_existente");
+  const [dialogPecaOpen, setDialogPecaOpen] = useState(false);
   const [nome, setNome] = useState("");
   const [custo, setCusto] = useState("");
   const [preco, setPreco] = useState("");
@@ -60,8 +95,55 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
       setFornecedorId("");
       setStatusPagamento('pago');
       setDataPagamento(format(new Date(), 'yyyy-MM-dd'));
+      setOrigem("custo");
+      setItem(null);
+      setPrecoPeca("");
+      setMaoDeObra("");
+      setModoRepetida("usar_existente");
     }
   }, [open]);
+
+  const estoque = pecaEstoque?.estoque;
+  const usaEstoque = !!estoque && origem === "estoque";
+
+  const escolherOrigem = (nova: "custo" | "estoque") => {
+    setOrigem(nova);
+    if (nova === "estoque" && estoque && !estoque.loading && (estoque.erroCarregamento || estoque.items.length === 0)) void estoque.carregarTodos();
+  };
+
+  const escolherItem = (escolhido: ItemEstoque) => {
+    setItem(escolhido);
+    setPrecoPeca(String(escolhido.preco || 0));
+    setModoRepetida("usar_existente");
+  };
+
+  const naOS = item ? pecaEstoque?.produtosDaOS.find((p) => p.id === item.id) : undefined;
+  const repassadaEm = item && pecaEstoque ? servicoQueRepassaPeca(pecaEstoque.servicosDaOS, item.id) : null;
+  const maoDeObraNum = parseFloat(maoDeObra) || 0;
+  // Peça que já está na OS mantém o preço da linha dela; "é a mesma" não cobra de novo.
+  const precoPecaNum = naOS ? naOS.preco_unitario : parseFloat(precoPeca) || 0;
+  const cobraPeca = !naOS || modoRepetida === "mais_unidades";
+  const totalEstoque = maoDeObraNum + (cobraPeca ? precoPecaNum : 0);
+  const lucroEstoque = item ? totalEstoque - (cobraPeca ? (naOS ? naOS.custo_unitario : item.custo) : 0) : 0;
+  const prontoEstoque = !!nome.trim() && !!item && maoDeObra !== "" && (!!naOS || precoPeca !== "");
+
+  const handleSubmitEstoque = async () => {
+    if (!prontoEstoque || !item || !pecaEstoque || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      if (await pecaEstoque.onCriar({ nome: nome.trim(), maoDeObra: maoDeObraNum, item, precoPeca: precoPecaNum, modo: modoRepetida })) onOpenChange(false);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCriarPeca = async (dados: FormularioProduto): Promise<boolean> => {
+    const id = await estoque?.criar(dados);
+    if (!id) return false;
+    const criada = await estoque?.buscarItemDaLoja(id, dados.tipo).catch(() => null);
+    if (criada) escolherItem(criada);
+    return true;
+  };
 
   const handleSubmit = async () => {
     if (!nome || !custo || !preco) {
@@ -159,6 +241,74 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
             />
           </div>
 
+          {pecaEstoque && (
+            <div className="space-y-2">
+              <Label>{t("pecaVinculada.origemTitulo")}</Label>
+              <RadioGroup value={origem} onValueChange={(v) => escolherOrigem(v as "custo" | "estoque")} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {(["custo", "estoque"] as const).map((opcao) => (
+                  <Label key={opcao} htmlFor={`origem-${opcao}`} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border p-3 font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5">
+                    <RadioGroupItem value={opcao} id={`origem-${opcao}`} />
+                    {t(opcao === "custo" ? "pecaVinculada.origemCusto" : "pecaVinculada.origemEstoque")}
+                  </Label>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {usaEstoque && estoque ? (
+            <>
+              {item ? (
+                <PecaEscolhida item={item} onTrocar={() => setItem(null)} />
+              ) : (
+                <ListaPecasEstoque
+                  itens={estoque.items}
+                  carregando={estoque.loading}
+                  erro={!!estoque.erroCarregamento}
+                  onTentarDeNovo={() => void estoque.carregarTodos()}
+                  onEscolher={escolherItem}
+                  onCadastrar={podeEditarProdutos ? () => setDialogPecaOpen(true) : undefined}
+                />
+              )}
+              {repassadaEm && (
+                <p className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400" role="status">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  {t("pecaVinculada.jaRepassada", { servico: repassadaEm })}
+                </p>
+              )}
+              {naOS && <EscolhaPecaRepetida naOS={naOS} modo={modoRepetida} onModo={setModoRepetida} />}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="preco-peca-servico">{t("pecaVinculada.precoPeca")}</Label>
+                  <InputDecimal
+                    id="preco-peca-servico"
+                    min="0"
+                    value={naOS ? naOS.preco_unitario : precoPeca}
+                    onChange={setPrecoPeca}
+                    disabled={!item || !!naOS}
+                    placeholder="0,00"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="mao-de-obra-servico">{t("pecaVinculada.maoDeObra")}</Label>
+                  <InputDecimal id="mao-de-obra-servico" min="0" value={maoDeObra} onChange={setMaoDeObra} placeholder="0,00" />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">{t("pecaVinculada.precoDica")}</p>
+              <div className="space-y-1 rounded-md border bg-muted/50 p-3 text-sm" data-testid="total-servico-peca">
+                <p className="flex justify-between gap-2 font-medium">
+                  <span>{t(cobraPeca ? "pecaVinculada.total" : "pecaVinculada.totalSemPeca")}</span>
+                  <ValorMonetario valor={totalEstoque} tipo="preco" />
+                </p>
+                {item && podeVerCustos && podeVerLucros && (
+                  <p className="flex justify-between gap-2 text-muted-foreground">
+                    <span>{t("pecaVinculada.lucro")}</span>
+                    <ValorMonetario valor={lucroEstoque} tipo="lucro" />
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+          <>
           {/* Custo e Preço */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -290,14 +440,17 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
             </div>
           )}
 
+          </>
+          )}
+
           {/* Botões */}
           <div className="flex justify-end gap-2 pt-4 border-t">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button 
-              onClick={handleSubmit} 
-              disabled={!nome || !custo || !preco || isSubmitting}
+              onClick={usaEstoque ? handleSubmitEstoque : handleSubmit} 
+              disabled={isSubmitting || (usaEstoque ? !prontoEstoque : !nome || !custo || !preco)}
             >
               {isSubmitting ? "Criando..." : "Criar e Adicionar"}
             </Button>
@@ -315,6 +468,19 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
           setDialogFornecedorOpen(value);
         }}
         onSubmit={handleCriarFornecedor}
+      />
+    )}
+    {estoque && dialogPecaOpen && (
+      <DialogCadastroProduto
+        open={dialogPecaOpen}
+        onOpenChange={setDialogPecaOpen}
+        tipoInicial="peca"
+        onSubmit={handleCriarPeca}
+        onSubmitComVariacoes={estoque.criarProdutoComVariacoes}
+        onSubmitPecaComVariacoes={estoque.criarPecaComVariacoes}
+        todosItens={estoque.items}
+        buscarCandidatos={estoque.buscarCandidatosDuplicados}
+        onUsarExistente={(existente) => { setDialogPecaOpen(false); escolherItem(existente); }}
       />
     )}
   </>
