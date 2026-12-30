@@ -14,11 +14,8 @@ const AuthCallback = () => {
       const refreshToken = hashParams.get('refresh_token');
       const hashType = hashParams.get('type');
 
-      console.log('[AuthCallback] URL completa:', window.location.href);
-      console.log('[AuthCallback] query params:', Object.fromEntries(url.searchParams));
-      console.log('[AuthCallback] hash:', window.location.hash);
+      // Não registrar a URL, o hash nem o code no console.
       console.log('[AuthCallback] hashType:', hashType);
-      console.log('[AuthCallback] code:', code);
       console.log('[AuthCallback] accessToken:', !!accessToken);
 
       // Implicit flow (hash com tokens)
