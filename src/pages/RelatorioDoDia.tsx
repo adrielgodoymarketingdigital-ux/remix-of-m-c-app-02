@@ -27,7 +27,13 @@ export default function RelatorioDoDia() {
   const pedido = parametros.get("dia");
   const dia = diaValido(pedido, hoje) ? pedido : hoje;
   const irPara = (novo: string) => {
-    if (diaValido(novo, hoje)) setParametros(novo === hoje ? {} : { dia: novo }, { replace: true });
+    if (!diaValido(novo, hoje)) return;
+    setParametros((atuais) => {
+      const proximos = new URLSearchParams(atuais);
+      if (novo === hoje) proximos.delete("dia");
+      else proximos.set("dia", novo);
+      return proximos;
+    }, { replace: true });
   };
 
   const { data, isError, isFetching, refetch } = useRelatorioDoDia(dia);
@@ -97,10 +103,10 @@ export default function RelatorioDoDia() {
               <Input type="date" aria-label={t("escolherDia")} title={t("escolherDia")} value={dia} max={hoje} onChange={(e) => irPara(e.target.value)} className="col-span-2 h-11 sm:w-44" />
             </div>
             <div className="grid grid-cols-[1fr_1fr_auto] gap-2 sm:flex">
-              <Button type="button" className="h-11" disabled={!pronto} onClick={imprimir}>
+              <Button type="button" className="h-11 px-3 sm:px-4" disabled={!pronto} onClick={imprimir}>
                 <Printer className="mr-2 h-4 w-4" aria-hidden />{t("imprimir")}
               </Button>
-              <Button type="button" variant="outline" className="h-11" disabled={!pronto || gerandoPdf} onClick={baixarPdf}>
+              <Button type="button" variant="outline" className="h-11 px-3 sm:px-4" disabled={!pronto || gerandoPdf} onClick={baixarPdf}>
                 {gerandoPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <FileDown className="mr-2 h-4 w-4" aria-hidden />}{t("baixarPdf")}
               </Button>
               <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label={t("atualizar")} title={t("atualizar")} disabled={isFetching} onClick={() => void refetch()}>
