@@ -150,6 +150,17 @@ async function reabrir() {
         ok(tabelas.pecas[0].quantidade === 4 && vivas(tabelas).length === 1, `${nome}: estoque intacto`, tabelas.pecas[0].quantidade);
         ok(JSON.stringify(av.produtos_utilizados[0].vinculos_servico) === JSON.stringify(os.avarias.produtos_utilizados[0].vinculos_servico) && av.servicos_realizados[0].linha_id === linha && Number(salva.total) === 320, `${nome}: vínculo e total mantidos`, av);
         ok(app.gravacoes.some((g) => g.nome === "ordens_servico" && g.metodo === "PATCH"), `${nome}: a OS foi mesmo regravada`);
+        await pg.goto(`${BASE}/os`); await assentar(pg);
+        await pg.locator("tr").filter({ hasText: "#100" }).getByRole("button").last().click();
+        await pg.getByRole("menuitem", { name: "Imprimir" }).click();
+        await pg.getByTestId("escolha-juntar-peca").waitFor();
+        ok(await pg.getByTestId("aviso-peca-separada").count() === 0, "recibo: oferece \"só o total\", sem o aviso fiscal de peça separada");
+        const via = pg.locator(".print-container, [class*=print-content], .print-only").filter({ hasText: "Troca com peça" }).first();
+        const texto = async () => ((await via.count()) ? await via.textContent() : await pg.locator("body").evaluate((b) => b.textContent)).replace(/\s+/g, " ");
+        const separado = await texto();
+        await pg.locator('input[name="juntar-peca-recibo"][value=total]').check(); await pg.waitForTimeout(600);
+        const junto = await texto(); await pg.screenshot({ path: join(SAIDA, "impressao-junto.png") });
+        ok(separado.includes(TELA) && !junto.includes(TELA) && /320,00/.test(separado) && /320,00/.test(junto), "impressão: \"só o total\" tira a linha da peça e mantém o total", { separado: separado.slice(0, 200), junto: junto.slice(0, 200) });
       }
     } catch (e) { await pg.screenshot({ path: join(SAIDA, `reabrir-${remover}-falhou.png`) }); ok(false, `${nome}: ${e.message.split("\n").slice(0, 4).join(" ")}`); }
     await app.ctx.close();
