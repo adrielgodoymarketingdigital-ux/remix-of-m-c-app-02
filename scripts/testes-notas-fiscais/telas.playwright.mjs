@@ -279,7 +279,7 @@ async function outros(largura) {
     c.e.erroSaida = false; await visivel(c.pg, "notas-erro").getByRole("button").click(); await visivel(c.pg, "nota-saida").first().waitFor(); ok(true, "erro com \"Tentar de novo\", que funciona");
     await c.ctx.close();
 
-    const d = await preparar("dono na filial, com fiscal", { largura });
+    const d = await preparar("admin na filial", { largura });
     await d.pg.goto(`${BASE}/notas-fiscais?aba=saida`); await assentar(d.pg);
     ok(await visivel(d.pg, "notas-saida-filial").count() === 1 && await visivel(d.pg, "nota-saida").count() === 0, "filial: Saída só avisa que a filial não emite");
     await d.pg.getByTestId("aba-entrada").click(); await assentar(d.pg);

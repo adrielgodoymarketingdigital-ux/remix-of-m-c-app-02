@@ -10,8 +10,10 @@ const ROTAS = [["", "empresa", "Empresa e certificado"], ["/ativacao", "ativacao
 
 async function redirecionar(papel, largura) {
   const { ctx, pg, erros } = await abrir(papel, { largura });
+  const veNotas = papel === "admin"; // Notas fiscais: só o admin do MecApp; os demais vão para o Dashboard
   for (const [rota, secao, nome] of ROTAS) {
     await pg.goto(`${BASE}/configuracoes/fiscal${rota}?lang=pt-BR&origem=email#alvo`); await assentar(pg);
+    if (!secao && !veNotas) { ok(curta(pg) === "/dashboard", `${papel} ${largura}px: /configuracoes/fiscal${rota} → Dashboard`, curta(pg)); continue; }
     const destino = secao ? `/configuracoes?lang=pt-BR&origem=email&aba=fiscal&secao=${secao}#alvo` : "/notas-fiscais?lang=pt-BR&origem=email&aba=entrada#alvo";
     ok(curta(pg) === destino, `${papel} ${largura}px: /configuracoes/fiscal${rota} → ${secao ?? "Notas fiscais › Entrada"}, com parâmetros e âncora`, curta(pg));
     ok(await pg.getByRole("tab", { name: nome, exact: true }).getAttribute("data-state") === "active", `${papel} ${largura}px: ${nome} aberta`);
@@ -20,7 +22,8 @@ async function redirecionar(papel, largura) {
   await pg.goto(`${BASE}/suporte`); await assentar(pg);
   await pg.evaluate(() => { history.pushState({ usr: { veioDe: "xml" }, key: "k0", idx: 1 }, "", "/configuracoes?aba=fiscal&secao=xml-compra&origem=email#alvo"); dispatchEvent(new PopStateEvent("popstate", { state: history.state })); });
   await assentar(pg);
-  ok(curta(pg) === "/notas-fiscais?aba=entrada&origem=email#alvo" && await pg.evaluate(() => history.state?.usr?.veioDe) === "xml", `${papel} ${largura}px: ?aba=fiscal&secao=xml-compra → Notas fiscais › Entrada, com parâmetros e estado`, curta(pg));
+  if (!veNotas) ok(curta(pg) === "/dashboard", `${papel} ${largura}px: ?aba=fiscal&secao=xml-compra → Dashboard`, curta(pg));
+  else ok(curta(pg) === "/notas-fiscais?aba=entrada&origem=email#alvo" && await pg.evaluate(() => history.state?.usr?.veioDe) === "xml", `${papel} ${largura}px: ?aba=fiscal&secao=xml-compra → Notas fiscais › Entrada, com parâmetros e estado`, curta(pg));
   await pg.goBack(); await assentar(pg);
   ok(curta(pg) === "/suporte", `${papel} ${largura}px: Voltar não fica preso no link antigo da importação`, curta(pg));
   // Estado de navegação e botão Voltar: a rota antiga não fica no histórico.

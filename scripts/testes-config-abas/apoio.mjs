@@ -30,6 +30,9 @@ export const PAPEIS = {
   "funcionário com todos os módulos": func("configuracoes", "pdv", "vendas", "ordem_servico", "produtos_pecas"),
 };
 
+/** Fora da lista dos papéis comparados (papeis.playwright.mjs percorre PAPEIS). */
+const PAPEIS_EXTRAS = { "admin na filial": { admin: true, filial: true }, "funcionário configurações, loja com fiscal": { ...func("configuracoes"), fiscal: true } };
+
 function tabelas(p, idioma) {
   const criado = "2026-06-10T12:00:00Z";
   const loja = (id, user_id, empresa_id, nome_loja) => ({ id, user_id, empresa_id, nome_loja, razao_social: "Loja Teste Ltda", cnpj: "11222333000181", telefone: "11999990000", email: user.email, cep: "01001000", logradouro: "Rua A", numero: "1", bairro: "Centro", cidade: "São Paulo", estado: "SP", endereco: "Rua A, 1", logo_url: null, created_at: criado });
@@ -58,7 +61,7 @@ const filtrar = (linhas, params) => linhas.filter((l) => [...params].every(([col
 }));
 
 export async function abrir(papel, { largura = 1280, altura = 800, idioma = "pt-BR", tema = "light" } = {}) {
-  const p = PAPEIS[papel], t = tabelas(p, idioma), celular = largura < 600;
+  const p = PAPEIS[papel] ?? PAPEIS_EXTRAS[papel], t = tabelas(p, idioma), celular = largura < 600;
   const ctx = await navegador.newContext({ viewport: { width: largura, height: altura }, isMobile: celular, hasTouch: celular, locale: "pt-BR", timezoneId: "America/Sao_Paulo", serviceWorkers: "block" });
   await ctx.addInitScript(([s, filial, tema]) => {
     localStorage.setItem("sb-qztuzcchknptrvkdmdph-auth-token", JSON.stringify(s));

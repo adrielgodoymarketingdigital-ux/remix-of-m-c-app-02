@@ -21,13 +21,14 @@ if (acao === "comparar") {
     };
     igual(esperado, n.config, `${papel}: seções = o que já via na main`);
     igual(m.personalizar, n.personalizar, `${papel}: "Personalizar recibo de venda" em Configurações`);
-    for (const k of ["fiscal", "ativacao", "xml", "pdv", "vendas", "os", "estoque"]) igual(m[k], n[k], `${papel}: ${k} igual à main`);
-    // Notas fiscais: Saída = quem via o Fiscal; Entrada = quem via a importação. Nenhuma = sem item no menu e sem rota.
-    const notas = [...se(m.fiscal, "Saída"), ...se(m.xml, "Entrada")];
+    for (const k of ["fiscal", "ativacao", "pdv", "vendas", "os", "estoque"]) igual(m[k], n[k], `${papel}: ${k} igual à main`);
+    // Notas fiscais (e o link antigo da importação de XML): só o admin do MecApp. Os demais: sem item no menu e sem rota.
+    const admin = papel.startsWith("admin"), notas = se(admin, "Saída", "Entrada");
+    igual(admin, n.xml, `${papel}: link antigo da importação de XML`);
     igual(notas, n.notas, `${papel}: abas de Notas fiscais`);
     igual(notas.length > 0, n.menuNotas, `${papel}: item Notas fiscais no menu`);
     igual(true, m.menu.includes(papel === "funcionário só PDV" ? "PDV" : m.config ? "Configurações" : "Dashboard"), `${papel}: menu lido na main`);
-    igual(m.menu, n.menu.filter((x) => x !== "Notas fiscais"), `${papel}: os outros itens do menu iguais à main`);
+    igual(m.menu.filter((x) => x !== "Notas fiscais"), n.menu.filter((x) => x !== "Notas fiscais"), `${papel}: os outros itens do menu iguais à main`);
     console.log(`${papel}: ${n.config ? Object.entries(s).map(([k, v]) => `${k} (${v.join(", ")})`).join(" · ") : "sem acesso a Configurações"} | Notas fiscais: ${n.notas.join(", ") || "não vê"}`);
   }
   console.log(`\n${feitos - falhas}/${feitos} ok, ${Object.keys(a).length} papéis`);

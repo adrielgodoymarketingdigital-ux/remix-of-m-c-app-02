@@ -137,7 +137,11 @@ Deno.test("Fiscal (em Configurações) e Importar XML de compra (em Notas fiscai
   }
   // useI18nVisivel só lê o cache de admin que esta chamada preenche: sem ela o idioma do admin some.
   assertEquals((await Deno.readTextFile("src/components/layout/AppSidebar.tsx")).includes("= useNotasFiscaisVisivel();"), true);
-  assertEquals((await Deno.readTextFile("src/hooks/useNotasFiscaisVisivel.ts")).includes("= useFiscalVisivel();"), true);
+  // A regra é só admin do MecApp, num lugar só: nada de fiscal liberado, importação de XML nem permissão.
+  const regra = await Deno.readTextFile("src/hooks/useNotasFiscaisVisivel.ts");
+  assertEquals(regra.includes("= useIsAdminMecApp();") && regra.includes("visivel: isAdmin === true"), true);
+  assertEquals(/useFiscalVisivel|useImportacaoXmlCompraVisivel|useFuncionarioPermissoes/.test(regra), false);
+  assertEquals((await Deno.readTextFile("src/components/layout/MobileMenuDrawer.tsx")).includes("= useNotasFiscaisVisivel();"), true);
   // Produtos não tem mais o botão/diálogo.
   assertEquals(/XmlCompra|Importar XML/.test(await Deno.readTextFile("src/pages/Produtos.tsx")), false);
 });
