@@ -14,7 +14,7 @@ export const ROTA_CONFIGURACOES = "/configuracoes";
 
 export const SECOES_POR_ABA = {
   loja: ["perfil", "logo", "aparencia", "cores", "numeracao"],
-  fiscal: ["ativacao", "empresa", "csc", "perfis"],
+  fiscal: ["acesso", "ativacao", "empresa", "csc", "perfis"],
   vendas: ["recibo", "layout", "taxas", "ao-fechar", "estoque"],
   conta: ["notificacoes", "permissoes", "exportacao"],
 } as const;
@@ -41,6 +41,8 @@ type Acesso = boolean | null;
 export interface AcessosConfiguracoes {
   /** useFiscalVisivelStatus */
   fiscal: Acesso;
+  /** Sem o fiscal, mas com o aviso do plano ou o modo só consulta (useModoFiscal). Ausente = não. */
+  fiscalResumo?: boolean;
   /** Pode abrir a tela de origem (plano do dono ou módulo liberado ao funcionário). */
   pdv: boolean;
   vendas: boolean;
@@ -54,6 +56,8 @@ export interface AcessosConfiguracoes {
 
 function acessoDaSecao(secao: SecaoConfiguracoes, a: AcessosConfiguracoes): Acesso {
   switch (secao) {
+    case "acesso":
+      return a.fiscal === null ? null : !a.fiscal && a.fiscalResumo === true;
     case "ativacao":
     case "empresa":
     case "csc":
@@ -102,7 +106,7 @@ export function localDaUrl(params: URLSearchParams, acessos: AcessosConfiguracoe
   const acesso = acessoDaSecao(alvo, acessos);
   if (acesso === null) return { situacao: "carregando" };
   if (acesso) return { situacao: "ok", aba, secao: alvo };
-  if (aba === "fiscal") return { situacao: "negado" };
+  if (aba === "fiscal" && secoesVisiveis("fiscal", acessos).length === 0) return { situacao: "negado" };
   return { situacao: "ok", aba, secao: secaoInicial(aba, acessos) };
 }
 

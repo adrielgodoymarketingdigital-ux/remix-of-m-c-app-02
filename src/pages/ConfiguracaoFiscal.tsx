@@ -34,6 +34,8 @@ import { AvisoValidadeCertificado } from "@/components/fiscal/AvisoValidadeCerti
 import { CartaoAtivacaoFiscal, ROTA_ATIVACAO_FISCAL } from "@/components/fiscal/ativacao/CartaoAtivacaoFiscal";
 import { useConfigFiscal, type ConfigFiscal, type DadosConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useInfoNfse } from "@/hooks/useNfse";
+import { useModoFiscal } from "@/hooks/useMeuPainelFiscal";
+import { mostraCartaoAtive } from "@/lib/fiscal/painelDono";
 import { useProducaoLoja } from "@/hooks/useProducaoLoja";
 import { comCertificadoReal, envioEmProducao } from "@/lib/fiscal/producaoLoja";
 import { useIdentidade } from "@/hooks/useResolvedUserId";
@@ -132,6 +134,9 @@ export default function ConfiguracaoFiscal({ secao }: { secao?: SecaoTelaFiscal 
   // Dono em produção: o certificado que vale é o da empresa real, e só alíquota e
   // atividade do Simples são editáveis. Para o admin (titular) nada disto se aplica.
   const producaoLoja = useProducaoLoja(visivel);
+  // Configurações já mostra o cartão "Ative suas notas fiscais": não repete a entrada do assistente.
+  const { modo, painel } = useModoFiscal();
+  const cartaoAtive = !!secao && mostraCartaoAtive(modo, painel);
   const config = comCertificadoReal(configSalva, producaoLoja.dados);
   const donoEmProducao = producaoLoja.dono && ambienteConfigFiscal(configSalva?.ambiente) === "producao";
   const [form, setForm] = useState<CamposForm>(FORM_VAZIO);
@@ -284,7 +289,7 @@ export default function ConfiguracaoFiscal({ secao }: { secao?: SecaoTelaFiscal 
             </AvisoValidadeCertificado>
           )}
 
-          {naParte("empresa") && !bloqueadoFilial && !carregando && !erro && <CartaoAtivacaoFiscal config={config} />}
+          {naParte("empresa") && !bloqueadoFilial && !carregando && !erro && !cartaoAtive && <CartaoAtivacaoFiscal config={config} />}
 
           {bloqueadoFilial && (
             <Alert variant="destructive" data-testid="aviso-filial-fiscal">

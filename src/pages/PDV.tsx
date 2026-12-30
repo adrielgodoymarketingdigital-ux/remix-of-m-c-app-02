@@ -57,6 +57,7 @@ import { DialogReciboPDV, DadosReciboPDV } from "@/components/pdv/DialogReciboPD
 import { ConfiguracaoTaxasCartao } from "@/components/configuracoes/ConfiguracaoTaxasCartao";
 import { SeletorBandeiraCartao } from "@/components/pdv/SeletorBandeiraCartao";
 import { useTaxasCartao } from "@/hooks/useTaxasCartao";
+import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
 import { useNotaVendaDisponivel } from "@/hooks/useNotaVendaDisponivel";
 import { useAndamentoNotaVenda } from "@/hooks/useNotaVenda";
 import { DialogFecharPedido, type PedidoParaFechar } from "@/components/pdv/fechamento/DialogFecharPedido";
@@ -1285,6 +1286,9 @@ const PDV = () => {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        {/* Limite de notas do mês perto do fim ou atingido: explica por que o PDV deixa de oferecer a nota. */}
+        {(fiscalVenda.disponivel || fiscalVenda.noLimite) && <AvisoUsoNotas semContagem className="mb-4" />}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Formulário de venda */}

@@ -21,6 +21,7 @@ import { ConfiguracaoPermissoes } from "@/components/configuracoes/ConfiguracaoP
 import { ExportacaoDados } from "@/components/configuracoes/ExportacaoDados";
 import { CardComecarDoZero } from "@/components/configuracoes/comecar-do-zero/CardComecarDoZero";
 
+import { CartaoAtiveNotas } from "@/components/fiscal/CartaoAtiveNotas";
 import { useAcessosConfiguracoes } from "@/hooks/useAcessosConfiguracoes";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import {
@@ -49,6 +50,7 @@ import type { SecaoTelaFiscal } from "./ConfiguracaoFiscal";
 // Só baixa para quem abre a aba Fiscal.
 const ConfiguracaoFiscal = lazy(() => import("./ConfiguracaoFiscal"));
 const AtivacaoFiscal = lazy(() => import("./AtivacaoFiscal"));
+const AcessoFiscal = lazy(() => import("@/components/fiscal/ativacao/AcessoFiscal").then((m) => ({ default: m.AcessoFiscal })));
 
 const BOTAO_CONTORNO =
   "inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -91,7 +93,8 @@ function BotaoVerLoja({ config }: { config: ConfiguracaoLoja | null }) {
 function ConteudoFiscal({ secao }: { secao: SecaoConfiguracoes }) {
   return (
     <Suspense fallback={<Loader2 className="mx-auto my-10 h-8 w-8 animate-spin text-primary" aria-hidden="true" />}>
-      {secao === "ativacao" ? <AtivacaoFiscal embutido />
+      {secao === "acesso" ? <AcessoFiscal />
+        : secao === "ativacao" ? <AtivacaoFiscal embutido />
         : <ConfiguracaoFiscal secao={secao as SecaoTelaFiscal} />}
     </Suspense>
   );
@@ -215,6 +218,9 @@ export default function Configuracoes() {
               </CardContent>
             </Card>
           )}
+
+          {/* Dono com o fiscal pelo plano que ainda não concluiu a ativação; no assistente seria repetido. */}
+          {secao !== "ativacao" && <CartaoAtiveNotas />}
 
           {/* Status do perfil (mesma porcentagem/campos de validarParaRecibos) */}
           {comPerfil && <CardStatusPerfil status={statusRecibos} />}

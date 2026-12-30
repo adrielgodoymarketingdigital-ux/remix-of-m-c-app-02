@@ -20,6 +20,7 @@ import { FormatoMoedaProvider, ValorMonetario } from "@/components/ui/valor-mone
 import { useFormatadores } from "@/hooks/useFormatadores";
 const GraficosDashboard = lazy(() => import("@/components/dashboard/GraficosDashboard").then(m => ({ default: m.GraficosDashboard })));
 import { CardAvisosSistema } from "@/components/dashboard/CardAvisosSistema";
+import { CartaoAtiveNotas } from "@/components/fiscal/CartaoAtiveNotas";
 import { BannerNfeEmBreve } from "@/components/dashboard/BannerNfeEmBreve";
 import { CardFeedback } from "@/components/dashboard/CardFeedback";
 import { CardCotacaoDolar } from "@/components/dashboard/CardCotacaoDolar";
@@ -1172,6 +1173,9 @@ const Dashboard = () => {
               </AlertDescription>
             </Alert>
           )}
+
+          {/* Fiscal pelo plano, ainda sem concluir a ativação: só o dono, na matriz. */}
+          {isDonoLoja && !carregandoPermissoes && !carregandoIdentidade && !isGerenteFilial && !isFilial && <CartaoAtiveNotas adiavel className="mb-6" />}
 
           {/* Divulgação NF-e em breve — só o dono da loja; some sozinho após a data limite */}
           <BannerNfeEmBreve visivel={isDonoLoja && !carregandoPermissoes && !carregandoIdentidade && !isGerenteFilial} />

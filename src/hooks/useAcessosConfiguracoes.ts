@@ -1,12 +1,9 @@
-import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
 import { useAssinatura } from "@/hooks/useAssinatura";
 import { useConfiguracaoEstoque } from "@/hooks/useConfiguracaoEstoque";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
+import { useModoFiscal } from "@/hooks/useMeuPainelFiscal";
 import { useNotaVendaDisponivel } from "@/hooks/useNotaVendaDisponivel";
 import type { AcessosConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
-
-/** { visivel, carregando } → true/false, ou null enquanto carrega. */
-const acesso = ({ visivel, carregando }: { visivel: boolean; carregando: boolean }) => (carregando ? null : visivel);
 
 /**
  * O que a pessoa pode ver em Configurações, juntando as regras das telas de
@@ -16,7 +13,7 @@ const acesso = ({ visivel, carregando }: { visivel: boolean; carregando: boolean
  * ComVerificacaoFuncionario + ComVerificacaoPlano).
  */
 export function useAcessosConfiguracoes(): AcessosConfiguracoes {
-  const fiscal = acesso(useFiscalVisivelStatus());
+  const { modo, carregando: carregandoFiscal } = useModoFiscal();
   const { isFuncionario, temAcessoModulo: permitido } = useFuncionarioPermissoes();
   const { temAcessoModulo: noPlano } = useAssinatura();
   const { disponivel: notaVenda } = useNotaVendaDisponivel();
@@ -24,7 +21,9 @@ export function useAcessosConfiguracoes(): AcessosConfiguracoes {
   const abre = (modulo: "pdv" | "vendas" | "ordem_servico" | "produtos_pecas") => (isFuncionario ? permitido(modulo) : noPlano(modulo));
 
   return {
-    fiscal,
+    // null enquanto carrega: um link direto para o Fiscal espera em vez de ir para o Dashboard.
+    fiscal: carregandoFiscal ? null : modo === "completo",
+    fiscalResumo: modo === "aviso_plano" || modo === "consulta",
     pdv: abre("pdv"),
     vendas: abre("vendas"),
     os: abre("ordem_servico"),

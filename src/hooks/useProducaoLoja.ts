@@ -62,7 +62,7 @@ export function useProducaoLoja(habilitado: boolean) {
       envio.reset();
       // Deu certo ou não, a situação pode ter mudado (empresa salva, vaga incerta, ativa).
       await Promise.all(
-        [["fiscal-minha-producao"], ["fiscal-config-matriz"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        [["fiscal-minha-producao"], ["fiscal-config-matriz"], ["fiscal-meu-painel"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       );
     }
   };

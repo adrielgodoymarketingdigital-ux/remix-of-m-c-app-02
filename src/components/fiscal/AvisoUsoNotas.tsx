@@ -1,8 +1,10 @@
 import { AlertTriangle, ShieldAlert } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useIsAdminMecApp } from "@/hooks/useCompatibilidadePelicula";
 import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
+import { useMeuPainelFiscal } from "@/hooks/useMeuPainelFiscal";
 import { useUsoNotasFiscais } from "@/hooks/useUsoNotasFiscais";
 import { nivelUso, textoAvisoUso } from "@/lib/fiscal/usoNotas";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,8 @@ export function AvisoUsoNotas({ className, semContagem = false }: { className?: 
   const visivel = useFiscalVisivel();
   const { data: isAdmin } = useIsAdminMecApp();
   const { data: uso } = useUsoNotasFiscais(visivel);
+  const { data: painel } = useMeuPainelFiscal(visivel);
+  const podeSubir = painel?.por_plano === true && painel.plano === "profissional";
   if (!visivel) return null;
   if (uso?.semLimite) {
     return semContagem ? null : (
@@ -25,7 +29,7 @@ export function AvisoUsoNotas({ className, semContagem = false }: { className?: 
       </p>
     );
   }
-  const aviso = textoAvisoUso(uso, isAdmin === true);
+  const aviso = textoAvisoUso(uso, isAdmin === true, podeSubir);
   if (!aviso) return null;
   const limite = nivelUso(uso) === "limite";
   return (
@@ -36,7 +40,12 @@ export function AvisoUsoNotas({ className, semContagem = false }: { className?: 
     >
       {limite ? <ShieldAlert className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
       <AlertTitle>{aviso.titulo}</AlertTitle>
-      <AlertDescription>{aviso.texto}</AlertDescription>
+      <AlertDescription>
+        {aviso.texto}
+        {podeSubir && (
+          <Link to="/plano" className="flex min-h-[44px] items-center font-medium underline" data-testid="uso-notas-ver-ultra">{t("usoNotas.verUltra")}</Link>
+        )}
+      </AlertDescription>
     </Alert>
   );
 }

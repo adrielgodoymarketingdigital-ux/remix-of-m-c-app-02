@@ -4,6 +4,7 @@ import { useConexaoEmissor } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
 import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import { useCscNfce } from "@/hooks/useCscNfce";
+import { CHAVE_MEU_PAINEL_FISCAL, useMeuPainelFiscal } from "@/hooks/useMeuPainelFiscal";
 import { useProducaoLoja } from "@/hooks/useProducaoLoja";
 import { useTermosFiscais } from "@/hooks/useTermosFiscais";
 import { useUsoNotasFiscais } from "@/hooks/useUsoNotasFiscais";
@@ -13,7 +14,7 @@ import { pendenciasConexao } from "@/lib/fiscal/consultaCnpj";
 import { ambienteConfigFiscal } from "@/lib/fiscal/nfse";
 import { comCertificadoReal } from "@/lib/fiscal/producaoLoja";
 
-const CHAVES = [["fiscal-config-matriz"], ["fiscal-meu-aceite-termos"], ["fiscal-csc-configurado"], ["fiscal-meu-uso"], ["fiscal-minha-producao"]];
+const CHAVES = [["fiscal-config-matriz"], ["fiscal-meu-aceite-termos"], ["fiscal-csc-configurado"], ["fiscal-meu-uso"], ["fiscal-minha-producao"], CHAVE_MEU_PAINEL_FISCAL];
 
 /**
  * Estado do assistente de ativação (Parte D, D5), todo lido do servidor. Ao
@@ -30,6 +31,7 @@ export function useAtivacaoFiscal() {
   const conexao = useConexaoEmissor();
   // Só para dono: o admin (titular) não faz nenhuma chamada a mais.
   const producaoLoja = useProducaoLoja(true);
+  const painelDono = useMeuPainelFiscal();
   const config = comCertificadoReal(configSalva, producaoLoja.dados);
   const [sincronizado, setSincronizado] = useState(false);
 
@@ -43,6 +45,8 @@ export function useAtivacaoFiscal() {
     });
     return () => {
       montado = false;
+      // O que mudou aqui (termos, conexão, certificado) aparece no cartão das outras telas.
+      void queryClient.invalidateQueries({ queryKey: CHAVE_MEU_PAINEL_FISCAL });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -77,6 +81,8 @@ export function useAtivacaoFiscal() {
     conexao,
     /** Nota REAL na loja do dono (D3). */
     producaoLoja,
+    /** Fiscal simples: pedido de nota real e plano. null = admin, erro ou carregando. */
+    painelDono: painelDono.data ?? null,
   };
 }
 

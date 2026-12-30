@@ -81,6 +81,7 @@ export function DialogNotaVenda({ grupoVenda, fiscal, onFechar }: { grupoVenda: 
           </DialogHeader>
           <PainelNotaProdutosOS
             origem="venda"
+            soConsulta={fiscal.soConsulta}
             situacao={situacao}
             carregando={venda.isLoading || carregando}
             erroCarregar={venda.isError || erro}

@@ -84,6 +84,8 @@ export interface PainelNfseOSProps {
   copias?: CopiaNota[] | null;
   /** "Guardar cópia agora": só consulta a nota (não emite). Ausente = sem o bloco da cópia. */
   onGuardarCopia?: () => void;
+  /** Loja sem acesso ao fiscal: só consulta, baixa e cancela a nota já emitida. */
+  soConsulta?: boolean;
 }
 
 export interface ResumoNotaReal {
@@ -100,7 +102,8 @@ export interface ResumoNotaReal {
  */
 export function PainelNfseOS(p: PainelNfseOSProps) {
   const { t } = useTranslation("configuracoes");
-  const acoes = acoesNfse(p.nota);
+  const acoesDaNota = acoesNfse(p.nota);
+  const acoes = p.soConsulta ? { ...acoesDaNota, emitir: false, tentarDeNovo: false } : acoesDaNota;
   const cancelamento = estadoCancelamentoNfse(p.nota);
   const ocupado = p.emitindo || p.atualizando || p.cancelando === true;
   // Pedido feito: "Atualizar" confere no emissor até ele confirmar, mesmo depois de uma recusa.
@@ -136,6 +139,7 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
         {p.carregando && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
 
+      {p.soConsulta && <p className="text-sm text-muted-foreground" data-testid="nfse-os-so-consulta">{t("fiscalSimples.consulta.soConsulta")}</p>}
       {p.erroCarregar && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
       {p.nota?.motivo_erro && <p className="text-sm text-muted-foreground" data-testid="nfse-os-motivo">{textoDaRecusa(p.nota.motivo_erro, t)}</p>}
       {cancelamento === "aguardando" && (

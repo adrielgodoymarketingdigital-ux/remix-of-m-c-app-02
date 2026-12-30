@@ -20,7 +20,7 @@ const u = (s: string) => new URLSearchParams(s);
 const LOJA = [...SECOES_POR_ABA.loja], CONTA = [...SECOES_POR_ABA.conta];
 
 Deno.test("papéis: cada um vê só o que já via em alguma tela", () => {
-  assertEquals(vis(PAPEIS.admin), Object.fromEntries(ABAS_CONFIGURACOES.map((a) => [a, [...SECOES_POR_ABA[a]]])));
+  assertEquals(vis(PAPEIS.admin), Object.fromEntries(ABAS_CONFIGURACOES.map((a) => [a, SECOES_POR_ABA[a].filter((s) => s !== "acesso")])));
   assertEquals(vis(PAPEIS.dono), { loja: LOJA, vendas: ["recibo", "layout", "taxas", "estoque"], conta: CONTA });
   assertEquals(vis(PAPEIS.donoFree).vendas, ["recibo", "layout", "taxas", "estoque"]);
   assertEquals(vis(PAPEIS.gerente), { loja: LOJA, vendas: ["recibo", "layout", "taxas"], conta: CONTA });
@@ -57,7 +57,7 @@ Deno.test("URL → aba e seção", () => {
   assertEquals(localDaUrl(u("secao=taxas"), a), ok("vendas", "taxas"));
   assertEquals(localDaUrl(u("aba=conta&secao=taxas"), a), ok("conta", "notificacoes"));
   assertEquals(localDaUrl(u("aba=xyz&secao=toString"), a), ok("loja", "perfil"));
-  for (const aba of ABAS_CONFIGURACOES) for (const s of SECOES_POR_ABA[aba]) {
+  for (const aba of ABAS_CONFIGURACOES) for (const s of SECOES_POR_ABA[aba].filter((x) => x !== "acesso")) {
     assertEquals(localDaUrl(new URL(`http://x${linkConfiguracoes(aba, s)}`).searchParams, a), ok(aba, s));
   }
 });
@@ -68,6 +68,19 @@ Deno.test("sem acesso: Fiscal vai ao Dashboard; outra seção cai na primeira da
   }
   assertEquals(localDaUrl(u("aba=vendas&secao=estoque"), PAPEIS.gerente), { situacao: "ok", aba: "vendas", secao: "recibo" });
   assertEquals(localDaUrl(u("aba=vendas&secao=taxas"), nada), { situacao: "ok", aba: "vendas", secao: "recibo" });
+});
+
+Deno.test("Fiscal simples: sem o fiscal, o aviso do plano (ou a consulta) é a única seção da aba", () => {
+  const r = { ...PAPEIS.dono, fiscalResumo: true };
+  assertEquals(vis(r).fiscal, ["acesso"]);
+  for (const s of ["", "&secao=ativacao", "&secao=empresa", "&secao=acesso"]) {
+    assertEquals(localDaUrl(u(`aba=fiscal${s}`), r), { situacao: "ok", aba: "fiscal", secao: "acesso" });
+  }
+  // Quem vê o fiscal nunca vê o aviso, mesmo pedindo pela URL; carregando, espera.
+  assertEquals(vis({ ...PAPEIS.admin, fiscalResumo: true }).fiscal, ["ativacao", "empresa", "csc", "perfis"]);
+  assertEquals(localDaUrl(u("aba=fiscal&secao=acesso"), PAPEIS.admin), { situacao: "ok", aba: "fiscal", secao: "empresa" });
+  assertEquals(localDaUrl(u("aba=fiscal&secao=acesso"), { ...r, fiscal: null }), { situacao: "carregando" });
+  assertEquals(localDaUrl(u("aba=fiscal&secao=acesso"), PAPEIS.dono), { situacao: "negado" });
 });
 
 Deno.test("rotas antigas: seção certa, parâmetros e âncora preservados", () => {

@@ -49,3 +49,14 @@ Deno.test("sem limite: nenhum nível nem aviso, com qualquer uso, para dono e ad
   assertEquals(nivelUso({ usadas: 50, limite: 50, semLimite: false }), "limite");
   assertEquals(nivelFranquia(5000), "limite");
 });
+
+Deno.test("Fiscal simples: volta no dia 1º; no Profissional o caminho é o Ultra", () => {
+  for (const usadas of [80, 100]) {
+    const comum = textoAvisoUso({ usadas, limite: 100 }, false)!, prof = textoAvisoUso({ usadas, limite: 100 }, false, true)!;
+    assert(comum.texto.includes("dia 1º do mês que vem") && !comum.texto.includes("Ultra"), comum.texto);
+    assert(prof.texto.includes("dia 1º do mês que vem") && prof.texto.endsWith("No plano Ultra não há limite de notas."), prof.texto);
+    assertEquals(prof.texto.includes("suporte"), false);
+  }
+  assertEquals(textoAvisoUso({ usadas: 79, limite: 100 }, false, true), null);
+  assertEquals(nivelFranquia(1600, 2000), "atencao");
+});

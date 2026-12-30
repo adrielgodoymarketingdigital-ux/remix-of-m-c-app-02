@@ -57,6 +57,8 @@ export interface PainelNotaProdutosOSProps {
   copias?: CopiaNota[] | null;
   /** "Guardar cópia agora": só consulta a nota (não emite). Ausente = sem o bloco da cópia. */
   onGuardarCopia?: () => void;
+  /** Loja sem acesso ao fiscal: só consulta, baixa e cancela a nota já emitida. */
+  soConsulta?: boolean;
 }
 
 /**
@@ -72,7 +74,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
   const nota = p.nota ?? null;
   const textos = p.origem === "venda" ? "nfse.venda" : "nfse.os.produtos";
   const acoes = acoesNfse(nota);
-  const podeEmitir = acoes.emitir || acoes.tentarDeNovo;
+  const podeEmitir = !p.soConsulta && (acoes.emitir || acoes.tentarDeNovo);
   const teste = p.ambiente === "homologacao";
   const real = p.ambiente === "producao" && p.producaoLiberada === true;
   const notaReal = nota?.ambiente === "producao";
@@ -121,6 +123,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
           {t("nfse.os.produtos.avisoTeste")}
         </p>
       )}
+      {p.soConsulta && <p className="text-sm text-muted-foreground" data-testid="nota-produtos-so-consulta">{t("fiscalSimples.consulta.soConsulta")}</p>}
       {p.erroNota && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
       {nota?.motivo_erro && <p className="break-words text-sm text-muted-foreground" data-testid="nota-produtos-motivo">{textoDaRecusa(nota.motivo_erro, t)}</p>}
 

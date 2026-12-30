@@ -3,6 +3,7 @@ import { CheckCircle2, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AvisoCidadeAtendida } from "@/components/fiscal/AvisoCidadeAtendida";
 import { AvisoUsoNotas } from "@/components/fiscal/AvisoUsoNotas";
+import { CartaoPedirNotaReal } from "@/components/fiscal/ativacao/CartaoPedirNotaReal";
 import { ItemSituacao, ItensConexao } from "@/components/fiscal/ativacao/PassoVerificacao";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,8 @@ export function PassoConclusao({ ativacao: a, onCadastrarCsc, onProducao }: Prop
           </CardContent>
         </Card>
       )}
+
+      {a.painelDono && <CartaoPedirNotaReal ativacao={a} painel={a.painelDono} />}
 
       <AvisoUsoNotas semContagem />
 

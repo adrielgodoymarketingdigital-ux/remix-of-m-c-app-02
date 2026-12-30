@@ -168,6 +168,7 @@ export interface NotaNfseOS {
   xml_url: string | null;
   pdf_url: string | null;
   created_at: string;
+  ambiente?: string | null;
   /** Gravado quando o cancelamento é pedido (fiscal-nfse-cancelar); fica depois de cancelada. */
   motivo_cancelamento?: string | null;
   /** Quando o emissor confirmou o cancelamento. */

@@ -20,7 +20,7 @@ import { AvisoPecaSeparadaOS } from "@/components/ordens/AvisoPecaSeparadaOS";
 import { supabase } from "@/integrations/supabase/client";
 import { ErroFiscal } from "@/hooks/useConexaoEmissor";
 import { useConfigFiscal } from "@/hooks/useConfigFiscal";
-import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
+import { useModoFiscal } from "@/hooks/useMeuPainelFiscal";
 import { useProducaoLoja } from "@/hooks/useProducaoLoja";
 import { useCopiasNota } from "@/hooks/useCopiasNota";
 import { type CopiaDaConsulta, urlAssinadaNota, useNfseOS } from "@/hooks/useNfse";
@@ -64,7 +64,10 @@ import { linkConfiguracoes } from "@/lib/configuracoes/abasConfiguracoes";
  */
 export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: string; onOsAlterada?: () => void; avarias?: unknown }) {
   const { t } = useTranslation("configuracoes");
-  const visivel = useFiscalVisivel();
+  const { modo } = useModoFiscal();
+  // Perdeu o acesso, mas tem nota real: as notas já emitidas continuam aqui, sem emitir.
+  const soConsulta = modo === "consulta";
+  const visivel = modo === "completo" || soConsulta;
   const { config } = useConfigFiscal(visivel);
   const ambiente = ambienteNfseOS(config);
   const habilitado = visivel && ambiente !== null;
@@ -72,7 +75,9 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   const producaoLoja = useProducaoLoja(visivel && ambiente === "producao");
   const donoEmProducao = producaoLoja.dono && ambiente === "producao";
   const certificadoDaLoja = producaoLoja.etapa === "ativa" ? producaoLoja.dados?.certificado_validade : null;
-  const { nota, carregando, erro, emitir, atualizar, cancelar } = useNfseOS(ordemId, habilitado);
+  const { nota: notaDaOs, carregando, erro, emitir, atualizar, cancelar } = useNfseOS(ordemId, habilitado);
+  // Sem acesso ao fiscal o servidor só atende nota real.
+  const nota = soConsulta && notaDaOs?.ambiente !== "producao" ? null : notaDaOs;
   const [confirmando, setConfirmando] = useState(false);
   const [entendeNotaReal, setEntendeNotaReal] = useState(false);
   const [baixando, setBaixando] = useState<TipoArquivoNota | null>(null);
@@ -122,7 +127,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   // Cliente da OS para o tomador da NFS-e (aviso, campo do documento e bloqueio de 2027). Nada disso vai para log.
   const tomador = useQuery({
     queryKey: ["nfse-tomador-os", ordemId],
-    enabled: habilitado,
+    enabled: habilitado && !soConsulta,
     queryFn: async (): Promise<(ClienteTomador & { id: string }) | null> => {
       const { data, error } = await supabase
         .from("ordens_servico")
@@ -137,16 +142,17 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
   // Nota de produtos (fase 5A, só leitura): abas só quando a OS tem peça separada ou produto/peça de estoque.
   const avariasAtuais = avariasOS.isSuccess ? avariasOS.data : avarias;
   const comProdutos = osTemItensNotaProdutos(avariasAtuais);
-  const notaProdutos = useNotaProdutosOS(ordemId, avariasAtuais, habilitado && comProdutos);
+  const notaProdutos = useNotaProdutosOS(ordemId, avariasAtuais, habilitado && !soConsulta && comProdutos);
   const emissaoProdutos = useNotaProdutosEmissao(ordemId, habilitado && comProdutos);
   // Fiscal 8: em produção valem o CSC e as séries de PRODUÇÃO, e só com a loja liberada.
-  const producaoProdutos = useProducaoProdutos(habilitado && comProdutos && ambiente === "producao");
+  const producaoProdutos = useProducaoProdutos(habilitado && !soConsulta && comProdutos && ambiente === "producao");
 
   const copiasNfse = useCopiasNota(nota, habilitado);
   const copiasProdutos = useCopiasNota(emissaoProdutos.nota, habilitado && comProdutos);
   const prazoProdutos = usePrazoCancelamento(emissaoProdutos.nota?.id, cancelandoProdutos);
 
-  if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
+  const notaProdutosReal = emissaoProdutos.nota?.ambiente === "producao";
+  if (!habilitado || !ambiente || (soConsulta && !nota && !notaProdutosReal)) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
   const hoje = dataBrasiliaISO();
   const avisos = avisosReformaNfseOS({
@@ -329,13 +335,14 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
       entendeNotaReal={entendeNotaReal}
       onEntendeNotaReal={setEntendeNotaReal}
       avisos={avisos}
-      tomador={situacaoTomador}
+      tomador={soConsulta ? null : situacaoTomador}
       onSalvarDocumento={salvarDocumentoTomador}
       salvandoDocumento={salvarDocumento.isPending}
       onConfirmarEmissao={() => void confirmarEmissao()}
       onAtualizar={() => nota && atualizar.mutate(nota.id, { onError: mostrarErro })}
       onBaixar={(tipo) => void baixar(tipo, nota, copiasNfse, "NFS-e")}
-      pecaEmbutida={pecaEmbutida}
+      pecaEmbutida={soConsulta ? undefined : pecaEmbutida}
+      soConsulta={soConsulta}
       onSepararPeca={() => setSeparando(true)}
       pecaSeparada={osTemPecaSeparada(avariasOS.isSuccess ? avariasOS.data : avarias)}
       copias={copiasNfse}
@@ -361,7 +368,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
     </AvisoValidadeCertificado>
     {comProdutos
       ? (
-        <Tabs defaultValue="servicos" className="mt-3" data-testid="nota-fiscal-abas">
+        <Tabs defaultValue={soConsulta && !nota ? "produtos" : "servicos"} className="mt-3" data-testid="nota-fiscal-abas">
           <TabsList className="grid h-auto w-full grid-cols-2">
             <TabsTrigger value="servicos" className="whitespace-normal text-xs sm:text-sm" data-testid="aba-nfse">
               {t("nfse.os.abas.servicos")}
@@ -379,6 +386,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
           </TabsContent>
           <TabsContent value="produtos" className="mt-2">
             <PainelNotaProdutosOS
+              soConsulta={soConsulta}
               situacao={situacaoProdutos}
               carregando={notaProdutos.isLoading}
               erroCarregar={notaProdutos.isError}
@@ -394,7 +402,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
               carregandoResumo={resumo.isLoading}
               onCancelar={() => setCancelandoProdutos(true)}
               cancelando={emissaoProdutos.cancelar.isPending}
-              nota={emissaoProdutos.nota}
+              nota={soConsulta && !notaProdutosReal ? null : emissaoProdutos.nota}
               carregandoNota={emissaoProdutos.carregando}
               erroNota={!!emissaoProdutos.erro}
               emitindo={emissaoProdutos.emitir.isPending}
@@ -433,7 +441,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
         onConfirmar={(motivo) => void confirmarCancelamento(motivo)}
       />
     )}
-    {pecaEmbutida.tipo === "separar" && (
+    {!soConsulta && pecaEmbutida.tipo === "separar" && (
       <DialogSepararPecaOS
         open={separando}
         onOpenChange={setSeparando}

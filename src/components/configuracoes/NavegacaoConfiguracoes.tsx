@@ -13,7 +13,7 @@ const ICONE_ABA: Record<AbaConfiguracoes, LucideIcon> = { loja: Store, fiscal: L
 
 const ICONE_SECAO: Record<SecaoConfiguracoes, LucideIcon> = {
   perfil: User, logo: ImageIcon, aparencia: Palette, cores: Droplet, numeracao: Hash,
-  ativacao: Rocket, empresa: Building2, csc: KeyRound, perfis: FileBadge,
+  acesso: ReceiptText, ativacao: Rocket, empresa: Building2, csc: KeyRound, perfis: FileBadge,
   recibo: ReceiptText, layout: Layout, taxas: CreditCard, "ao-fechar": FileText, estoque: PackageSearch,
   notificacoes: Bell, permissoes: ShieldCheck, exportacao: Download,
 };

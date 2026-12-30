@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { Navigate, useLocation } from "react-router-dom";
-import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
+import { useModoFiscal } from "@/hooks/useMeuPainelFiscal";
 import { useNotasFiscaisVisivelStatus } from "@/hooks/useNotasFiscaisVisivel";
 import { destinoRotaAntiga, ROTAS_ANTIGAS } from "@/lib/configuracoes/abasConfiguracoes";
 
@@ -12,7 +12,9 @@ import { destinoRotaAntiga, ROTAS_ANTIGAS } from "@/lib/configuracoes/abasConfig
  */
 export function RedirecionarRotaAntiga({ rota }: { rota: keyof typeof ROTAS_ANTIGAS }) {
   const { search, hash, state } = useLocation();
-  const fiscal = useFiscalVisivelStatus();
+  // Quem só vê o aviso do plano ou a consulta também vai para a aba Fiscal, que mostra isso.
+  const { modo, carregando: carregandoFiscal } = useModoFiscal();
+  const fiscal = { visivel: modo !== "nenhum", carregando: carregandoFiscal };
   const notas = useNotasFiscaisVisivelStatus();
   const secao = ROTAS_ANTIGAS[rota];
   const { visivel, carregando } = secao === "xml-compra" ? notas : fiscal;
