@@ -5,12 +5,12 @@ const BASE = process.argv[2] ?? "http://127.0.0.1:8275";
 let feitos = 0, falhas = 0;
 const ok = (v, m, x) => { feitos++; if (!v) falhas++; console.log(`  ${v ? "✓" : "✗"} ${m} ${v || x === undefined ? "" : JSON.stringify(x).slice(0, 300)}`); };
 const secao = (pg, nome) => pg.getByRole("tab", { name: nome, exact: true }).click();
-const FISCAL = ["Ativar o fiscal", "Empresa e certificado", "CSC", "Perfis fiscais", "Importar XML de compra"];
+const FISCAL = ["Ativar o fiscal", "Empresa e certificado", "CSC", "Perfis fiscais"];
 
 async function digitado() {
   const { ctx, pg, erros, gravacoes } = await abrir("dono com fiscal");
   await pg.goto(`${BASE}/configuracoes?aba=fiscal`); await assentar(pg);
-  ok(JSON.stringify(await abasNaTela(pg, 1)) === JSON.stringify(FISCAL), "dono liberado: as 5 seções do Fiscal", await abasNaTela(pg, 1));
+  ok(JSON.stringify(await abasNaTela(pg, 1)) === JSON.stringify(FISCAL), "dono liberado: as 4 seções do Fiscal", await abasNaTela(pg, 1));
   ok(await pg.getByText("Status do Perfil").count() === 0 && await pg.locator("h1:visible").count() === 1, "sem os cartões do perfil e sem segundo título");
   await pg.locator("#fiscal-serie-nfse").fill("77");
   await secao(pg, "CSC"); await assentar(pg);

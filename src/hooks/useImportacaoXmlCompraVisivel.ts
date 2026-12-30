@@ -8,8 +8,8 @@ export function useImportacaoXmlCompraVisivelStatus(): { visivel: boolean; carre
 }
 
 /**
- * true só para quem pode ver a importação de XML de compra (item do menu e a
- * página /configuracoes/fiscal/xml-compra). Enquanto carrega devolve false
+ * true só para quem pode ver a importação de XML de compra (aba Entrada de
+ * /notas-fiscais). Enquanto carrega devolve false
  * (herda de useFiscalVisivel). Para liberar a lojistas, mude a regra em
  * src/lib/nfe/visibilidade.ts, não aqui.
  */

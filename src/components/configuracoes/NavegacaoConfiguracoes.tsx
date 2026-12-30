@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Bell, Building2, CreditCard, Download, Droplet, FileBadge, FileCode, FileText, Hash, Image as ImageIcon,
+  Bell, Building2, CreditCard, Download, Droplet, FileBadge, FileText, Hash, Image as ImageIcon,
   KeyRound, Landmark, Layout, PackageSearch, Palette, Rocket, ReceiptText, ShieldCheck, ShoppingCart, Store, User,
   UserCog, type LucideIcon,
 } from "lucide-react";
@@ -13,7 +13,7 @@ const ICONE_ABA: Record<AbaConfiguracoes, LucideIcon> = { loja: Store, fiscal: L
 
 const ICONE_SECAO: Record<SecaoConfiguracoes, LucideIcon> = {
   perfil: User, logo: ImageIcon, aparencia: Palette, cores: Droplet, numeracao: Hash,
-  ativacao: Rocket, empresa: Building2, csc: KeyRound, perfis: FileBadge, "xml-compra": FileCode,
+  ativacao: Rocket, empresa: Building2, csc: KeyRound, perfis: FileBadge,
   recibo: ReceiptText, layout: Layout, taxas: CreditCard, "ao-fechar": FileText, estoque: PackageSearch,
   notificacoes: Bell, permissoes: ShieldCheck, exportacao: Download,
 };

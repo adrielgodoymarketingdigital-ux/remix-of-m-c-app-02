@@ -1,5 +1,4 @@
 import { useFiscalVisivelStatus } from "@/hooks/useFiscalVisivel";
-import { useImportacaoXmlCompraVisivelStatus } from "@/hooks/useImportacaoXmlCompraVisivel";
 import { useAssinatura } from "@/hooks/useAssinatura";
 import { useConfiguracaoEstoque } from "@/hooks/useConfiguracaoEstoque";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
@@ -18,7 +17,6 @@ const acesso = ({ visivel, carregando }: { visivel: boolean; carregando: boolean
  */
 export function useAcessosConfiguracoes(): AcessosConfiguracoes {
   const fiscal = acesso(useFiscalVisivelStatus());
-  const importacaoXml = acesso(useImportacaoXmlCompraVisivelStatus());
   const { isFuncionario, temAcessoModulo: permitido } = useFuncionarioPermissoes();
   const { temAcessoModulo: noPlano } = useAssinatura();
   const { disponivel: notaVenda } = useNotaVendaDisponivel();
@@ -27,7 +25,6 @@ export function useAcessosConfiguracoes(): AcessosConfiguracoes {
 
   return {
     fiscal,
-    importacaoXml,
     pdv: abre("pdv"),
     vendas: abre("vendas"),
     os: abre("ordem_servico"),

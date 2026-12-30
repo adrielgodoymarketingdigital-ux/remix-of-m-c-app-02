@@ -29,7 +29,7 @@ import type { RetornoImportacao } from '@/lib/nfe/gravarImportacao';
  * importação" do resumo envia o arquivo original e grava pela RPC; antes disso
  * nada é gravado e nenhum byte do arquivo vai ao servidor. Depois de gravar,
  * mostra o resultado e limpa o estado da tela.
- * Usado pela página Configurações › Fiscal › Importar XML de compra
+ * Usado em Notas fiscais › Entrada › Importar XML
  * (src/pages/ImportarXmlCompra.tsx), visível só via useImportacaoXmlCompraVisivel.
  */
 interface LeitorXmlCompraProps {

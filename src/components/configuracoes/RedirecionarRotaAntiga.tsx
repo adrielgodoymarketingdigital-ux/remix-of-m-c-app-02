@@ -6,7 +6,8 @@ import { destinoRotaAntiga, ROTAS_ANTIGAS } from "@/lib/configuracoes/abasConfig
 
 /**
  * Rotas do Fiscal de antes das abas: levam à seção correspondente de
- * Configurações, com os mesmos parâmetros, âncora e estado de navegação. Quem não
+ * Configurações (a importação de XML, a Notas fiscais › Entrada), com os mesmos
+ * parâmetros, âncora e estado de navegação. Quem não
  * vê o fiscal continua indo para o Dashboard, como as próprias telas faziam.
  */
 export function RedirecionarRotaAntiga({ rota }: { rota: keyof typeof ROTAS_ANTIGAS }) {

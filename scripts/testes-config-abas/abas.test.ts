@@ -2,14 +2,14 @@
 // Quem vê o quê nas abas de Configurações, comparado com a tela de onde cada seção veio.
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  abasVisiveis, ABAS_CONFIGURACOES, type AcessosConfiguracoes, destinoRotaAntiga, linkConfiguracoes,
+  abasVisiveis, ABAS_CONFIGURACOES, type AcessosConfiguracoes, destinoRotaAntiga, destinoSecaoXmlCompra, linkConfiguracoes,
   localDaUrl, paramsDoLocal, ROTAS_ANTIGAS, SECOES_POR_ABA, secoesVisiveis,
 } from "../../src/lib/configuracoes/abasConfiguracoes.ts";
 
-const nada: AcessosConfiguracoes = { fiscal: false, importacaoXml: false, pdv: false, vendas: false, os: false, produtos: false, notaVenda: false, estoqueBaixo: false };
+const nada: AcessosConfiguracoes = { fiscal: false, pdv: false, vendas: false, os: false, produtos: false, notaVenda: false, estoqueBaixo: false };
 const modulos = { pdv: true, vendas: true, os: true, produtos: true };
 const PAPEIS: Record<string, AcessosConfiguracoes> = {
-  admin: { ...modulos, fiscal: true, importacaoXml: true, notaVenda: true, estoqueBaixo: true },
+  admin: { ...modulos, fiscal: true, notaVenda: true, estoqueBaixo: true },
   dono: { ...nada, ...modulos, estoqueBaixo: true },
   donoFree: { ...nada, ...modulos, vendas: false, estoqueBaixo: true },
   gerente: { ...nada, ...modulos },
@@ -29,20 +29,20 @@ Deno.test("papéis: cada um vê só o que já via em alguma tela", () => {
 
 Deno.test("todas as combinações de módulos: seção trazida de outra tela exige o módulo de origem", () => {
   let n = 0;
-  for (let b = 0; b < 256; b++) {
-    const [pdv, vendas, os, produtos, notaVenda, estoqueBaixo, fiscal, importacaoXml] = [1, 2, 4, 8, 16, 32, 64, 128].map((m) => (b & m) > 0);
-    const v = vis({ pdv, vendas, os, produtos, notaVenda, estoqueBaixo, fiscal, importacaoXml });
+  for (let b = 0; b < 128; b++) {
+    const [pdv, vendas, os, produtos, notaVenda, estoqueBaixo, fiscal] = [1, 2, 4, 8, 16, 32, 64].map((m) => (b & m) > 0);
+    const v = vis({ pdv, vendas, os, produtos, notaVenda, estoqueBaixo, fiscal });
     assertEquals(v.loja, LOJA); assertEquals(v.conta, CONTA);
     assertEquals(v.vendas, ["recibo", ...(pdv || vendas ? ["layout"] : []), ...(pdv || os ? ["taxas"] : []), ...(pdv && notaVenda ? ["ao-fechar"] : []), ...(produtos && estoqueBaixo ? ["estoque"] : [])]);
-    const f = [...(fiscal ? ["ativacao", "empresa", "csc", "perfis"] : []), ...(importacaoXml ? ["xml-compra"] : [])];
+    const f = fiscal ? ["ativacao", "empresa", "csc", "perfis"] : [];
     assertEquals(v.fiscal, f.length ? f : undefined);
     n++;
   }
-  assertEquals(n, 256);
+  assertEquals(n, 128);
 });
 
 Deno.test("carregando: a aba Fiscal não aparece e a URL espera em vez de redirecionar", () => {
-  const c = { ...PAPEIS.dono, fiscal: null, importacaoXml: null, estoqueBaixo: null };
+  const c = { ...PAPEIS.dono, fiscal: null, estoqueBaixo: null };
   assertEquals(abasVisiveis(c), ["loja", "vendas", "conta"]);
   assertEquals(localDaUrl(u("aba=fiscal"), c), { situacao: "carregando" });
   assertEquals(localDaUrl(u("aba=vendas&secao=estoque"), c), { situacao: "carregando" });
@@ -64,18 +64,26 @@ Deno.test("URL → aba e seção", () => {
 
 Deno.test("sem acesso: Fiscal vai ao Dashboard; outra seção cai na primeira da aba", () => {
   for (const p of ["dono", "donoFree", "gerente", "soConfiguracoes"]) {
-    for (const s of ["", "&secao=ativacao", "&secao=xml-compra"]) assertEquals(localDaUrl(u(`aba=fiscal${s}`), PAPEIS[p]), { situacao: "negado" });
+    for (const s of ["", "&secao=ativacao"]) assertEquals(localDaUrl(u(`aba=fiscal${s}`), PAPEIS[p]), { situacao: "negado" });
   }
   assertEquals(localDaUrl(u("aba=vendas&secao=estoque"), PAPEIS.gerente), { situacao: "ok", aba: "vendas", secao: "recibo" });
   assertEquals(localDaUrl(u("aba=vendas&secao=taxas"), nada), { situacao: "ok", aba: "vendas", secao: "recibo" });
 });
 
 Deno.test("rotas antigas: seção certa, parâmetros e âncora preservados", () => {
-  assertEquals(Object.entries(ROTAS_ANTIGAS).map(([r, s]) => [r, destinoRotaAntiga(s, "", "").search]), [
-    ["/configuracoes/fiscal", "?aba=fiscal&secao=empresa"],
-    ["/configuracoes/fiscal/ativacao", "?aba=fiscal&secao=ativacao"],
-    ["/configuracoes/fiscal/xml-compra", "?aba=fiscal&secao=xml-compra"],
+  assertEquals(Object.entries(ROTAS_ANTIGAS).map(([r, s]) => { const d = destinoRotaAntiga(s, "", ""); return [r, d.pathname + d.search]; }), [
+    ["/configuracoes/fiscal", "/configuracoes?aba=fiscal&secao=empresa"],
+    ["/configuracoes/fiscal/ativacao", "/configuracoes?aba=fiscal&secao=ativacao"],
+    ["/configuracoes/fiscal/xml-compra", "/notas-fiscais?aba=entrada"],
   ]);
   assertEquals(destinoRotaAntiga("empresa", "?lang=es&x=1", "#conexao-emissor"), { pathname: "/configuracoes", search: "?lang=es&x=1&aba=fiscal&secao=empresa", hash: "#conexao-emissor" });
   assertEquals(paramsDoLocal(u("lang=es&aba=fiscal&secao=csc"), "conta").toString(), "lang=es&aba=conta");
+});
+
+Deno.test("importação de XML: rota e link antigos vão para Notas fiscais › Entrada, com os outros parâmetros", () => {
+  assertEquals(destinoRotaAntiga("xml-compra", "?lang=es&x=1", "#a"), { pathname: "/notas-fiscais", search: "?lang=es&x=1&aba=entrada", hash: "#a" });
+  assertEquals(destinoSecaoXmlCompra("?aba=fiscal&secao=xml-compra&lang=es", "#a"), { pathname: "/notas-fiscais", search: "?aba=entrada&lang=es", hash: "#a" });
+  assertEquals(destinoSecaoXmlCompra("?secao=xml-compra", "")?.search, "?aba=entrada");
+  // Outra aba pedida, outra seção ou nada: fica em Configurações.
+  for (const x of ["", "?aba=fiscal", "?aba=fiscal&secao=csc", "?aba=conta&secao=xml-compra"]) assertEquals(destinoSecaoXmlCompra(x, ""), null, x);
 });

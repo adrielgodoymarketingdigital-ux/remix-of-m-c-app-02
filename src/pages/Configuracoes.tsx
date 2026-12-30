@@ -25,6 +25,7 @@ import { useConfiguracaoLoja } from "@/hooks/useConfiguracaoLoja";
 import {
   type AbaConfiguracoes,
   abasVisiveis,
+  destinoSecaoXmlCompra,
   localDaUrl,
   paramsDoLocal,
   secaoInicial,
@@ -47,7 +48,6 @@ import type { SecaoTelaFiscal } from "./ConfiguracaoFiscal";
 // Só baixa para quem abre a aba Fiscal.
 const ConfiguracaoFiscal = lazy(() => import("./ConfiguracaoFiscal"));
 const AtivacaoFiscal = lazy(() => import("./AtivacaoFiscal"));
-const ImportarXmlCompra = lazy(() => import("./ImportarXmlCompra"));
 
 const BOTAO_CONTORNO =
   "inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -91,7 +91,6 @@ function ConteudoFiscal({ secao }: { secao: SecaoConfiguracoes }) {
   return (
     <Suspense fallback={<Loader2 className="mx-auto my-10 h-8 w-8 animate-spin text-primary" aria-hidden="true" />}>
       {secao === "ativacao" ? <AtivacaoFiscal embutido />
-        : secao === "xml-compra" ? <ImportarXmlCompra embutido />
         : <ConfiguracaoFiscal secao={secao as SecaoTelaFiscal} />}
     </Suspense>
   );
@@ -148,6 +147,9 @@ export default function Configuracoes() {
     }
   };
 
+  // Link antigo da importação de XML: agora é Notas fiscais › Entrada (que confere quem pode ver).
+  const xmlCompra = destinoSecaoXmlCompra(location.search, location.hash);
+  if (xmlCompra) return <Navigate to={xmlCompra} state={location.state} replace />;
   if (local.situacao === "negado") return <Navigate to="/dashboard" replace />;
 
   if (loading || local.situacao === "carregando") {

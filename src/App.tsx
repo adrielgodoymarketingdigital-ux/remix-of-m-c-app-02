@@ -62,6 +62,7 @@ const Extrato = lazy(() => import("./pages/Extrato"));
 const Relatorios = lazy(() => import("./pages/Relatorios"));
 const Vendas = lazy(() => import("./pages/Vendas"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
+const NotasFiscais = lazy(() => import("./pages/NotasFiscais"));
 const Suporte = lazy(() => import("./pages/Suporte"));
 const Ajuda = lazy(() => import("./pages/Ajuda"));
 const AjudaDetalhe = lazy(() => import("./pages/AjudaDetalhe"));
@@ -426,6 +427,16 @@ function AppRoutes() {
               <ComVerificacaoFuncionario modulo="configuracoes">
                 <ComVerificacaoPlano modulo="configuracoes">
                   <Configuracoes />
+                </ComVerificacaoPlano>
+              </ComVerificacaoFuncionario>
+            </ProtectedAppRoute>
+          } />
+          {/* Mesmas travas de Configurações, onde o Fiscal e a importação de XML ficam: ninguém ganha acesso */}
+          <Route path="/notas-fiscais" element={
+            <ProtectedAppRoute>
+              <ComVerificacaoFuncionario modulo="configuracoes">
+                <ComVerificacaoPlano modulo="configuracoes">
+                  <NotasFiscais />
                 </ComVerificacaoPlano>
               </ComVerificacaoFuncionario>
             </ProtectedAppRoute>

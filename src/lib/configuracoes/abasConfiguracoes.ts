@@ -8,11 +8,13 @@
  * origem; sem isso, um funcionário só com "Configurações" passaria a vê-las.
  */
 
+import { ROTA_NOTAS_FISCAIS } from "../fiscal/listaNotas.ts";
+
 export const ROTA_CONFIGURACOES = "/configuracoes";
 
 export const SECOES_POR_ABA = {
   loja: ["perfil", "logo", "aparencia", "cores", "numeracao"],
-  fiscal: ["ativacao", "empresa", "csc", "perfis", "xml-compra"],
+  fiscal: ["ativacao", "empresa", "csc", "perfis"],
   vendas: ["recibo", "layout", "taxas", "ao-fechar", "estoque"],
   conta: ["notificacoes", "permissoes", "exportacao"],
 } as const;
@@ -39,8 +41,6 @@ type Acesso = boolean | null;
 export interface AcessosConfiguracoes {
   /** useFiscalVisivelStatus */
   fiscal: Acesso;
-  /** useImportacaoXmlCompraVisivelStatus */
-  importacaoXml: Acesso;
   /** Pode abrir a tela de origem (plano do dono ou módulo liberado ao funcionário). */
   pdv: boolean;
   vendas: boolean;
@@ -59,8 +59,6 @@ function acessoDaSecao(secao: SecaoConfiguracoes, a: AcessosConfiguracoes): Aces
     case "csc":
     case "perfis":
       return a.fiscal;
-    case "xml-compra":
-      return a.importacaoXml;
     case "layout":
       return a.pdv || a.vendas;
     case "taxas":
@@ -128,14 +126,29 @@ export function linkConfiguracoes(aba: AbaConfiguracoes, secao?: SecaoConfigurac
   return `${ROTA_CONFIGURACOES}?${paramsDoLocal(new URLSearchParams(), aba, secao)}`;
 }
 
+/** A importação de XML de compra saiu daqui para Notas fiscais › Entrada. */
+const XML_COMPRA = "xml-compra";
+
 /** Rotas que existiam antes das abas e a seção que cada uma abre agora. */
 export const ROTAS_ANTIGAS = {
   "/configuracoes/fiscal": "empresa",
   "/configuracoes/fiscal/ativacao": "ativacao",
-  "/configuracoes/fiscal/xml-compra": "xml-compra",
-} as const satisfies Record<string, SecaoConfiguracoes>;
+  "/configuracoes/fiscal/xml-compra": XML_COMPRA,
+} as const satisfies Record<string, SecaoConfiguracoes | typeof XML_COMPRA>;
 
 /** Destino de uma rota antiga: mantém os outros parâmetros e a âncora. */
-export function destinoRotaAntiga(secao: SecaoConfiguracoes, search: string, hash: string) {
-  return { pathname: ROTA_CONFIGURACOES, search: `?${paramsDoLocal(new URLSearchParams(search), "fiscal", secao)}`, hash };
+export function destinoRotaAntiga(secao: SecaoConfiguracoes | typeof XML_COMPRA, search: string, hash: string) {
+  const params = new URLSearchParams(search);
+  if (secao !== XML_COMPRA) return { pathname: ROTA_CONFIGURACOES, search: `?${paramsDoLocal(params, "fiscal", secao)}`, hash };
+  params.delete("secao");
+  params.set("aba", "entrada");
+  return { pathname: ROTA_NOTAS_FISCAIS, search: `?${params}`, hash };
+}
+
+/** /configuracoes?aba=fiscal&secao=xml-compra (link de quando a seção existia): para onde vai agora. null = não é ela. */
+export function destinoSecaoXmlCompra(search: string, hash: string) {
+  const params = new URLSearchParams(search);
+  const aba = params.get("aba");
+  if (params.get("secao") !== XML_COMPRA || (ehAba(aba) && aba !== "fiscal")) return null;
+  return destinoRotaAntiga(XML_COMPRA, search, hash);
 }

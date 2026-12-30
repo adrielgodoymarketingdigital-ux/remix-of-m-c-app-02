@@ -6,15 +6,23 @@ const BASE = process.argv[2] ?? "http://127.0.0.1:8275";
 let feitos = 0, falhas = 0;
 const ok = (v, m, x) => { feitos++; if (!v) falhas++; console.log(`  ${v ? "✓" : "✗"} ${m}${v || x === undefined ? "" : ` ${JSON.stringify(x).slice(0, 300)}`}`); };
 const curta = (pg) => { const u = new URL(pg.url()); return u.pathname + u.search + u.hash; };
-const ROTAS = [["", "empresa", "Empresa e certificado"], ["/ativacao", "ativacao", "Ativar o fiscal"], ["/xml-compra", "xml-compra", "Importar XML de compra"]];
+const ROTAS = [["", "empresa", "Empresa e certificado"], ["/ativacao", "ativacao", "Ativar o fiscal"], ["/xml-compra", null, "Entrada"]];
 
 async function redirecionar(papel, largura) {
   const { ctx, pg, erros } = await abrir(papel, { largura });
   for (const [rota, secao, nome] of ROTAS) {
     await pg.goto(`${BASE}/configuracoes/fiscal${rota}?lang=pt-BR&origem=email#alvo`); await assentar(pg);
-    ok(curta(pg) === `/configuracoes?lang=pt-BR&origem=email&aba=fiscal&secao=${secao}#alvo`, `${papel} ${largura}px: /configuracoes/fiscal${rota} → ${secao}, com parâmetros e âncora`, curta(pg));
+    const destino = secao ? `/configuracoes?lang=pt-BR&origem=email&aba=fiscal&secao=${secao}#alvo` : "/notas-fiscais?lang=pt-BR&origem=email&aba=entrada#alvo";
+    ok(curta(pg) === destino, `${papel} ${largura}px: /configuracoes/fiscal${rota} → ${secao ?? "Notas fiscais › Entrada"}, com parâmetros e âncora`, curta(pg));
     ok(await pg.getByRole("tab", { name: nome, exact: true }).getAttribute("data-state") === "active", `${papel} ${largura}px: ${nome} aberta`);
   }
+  // Link de quando a importação era uma seção de Configurações: parâmetros, âncora, estado e Voltar.
+  await pg.goto(`${BASE}/suporte`); await assentar(pg);
+  await pg.evaluate(() => { history.pushState({ usr: { veioDe: "xml" }, key: "k0", idx: 1 }, "", "/configuracoes?aba=fiscal&secao=xml-compra&origem=email#alvo"); dispatchEvent(new PopStateEvent("popstate", { state: history.state })); });
+  await assentar(pg);
+  ok(curta(pg) === "/notas-fiscais?aba=entrada&origem=email#alvo" && await pg.evaluate(() => history.state?.usr?.veioDe) === "xml", `${papel} ${largura}px: ?aba=fiscal&secao=xml-compra → Notas fiscais › Entrada, com parâmetros e estado`, curta(pg));
+  await pg.goBack(); await assentar(pg);
+  ok(curta(pg) === "/suporte", `${papel} ${largura}px: Voltar não fica preso no link antigo da importação`, curta(pg));
   // Estado de navegação e botão Voltar: a rota antiga não fica no histórico.
   await pg.goto(`${BASE}/suporte`); await assentar(pg);
   await pg.evaluate(() => { history.pushState({ usr: { veioDe: "teste" }, key: "k1", idx: 1 }, "", "/configuracoes/fiscal"); dispatchEvent(new PopStateEvent("popstate", { state: history.state })); });
