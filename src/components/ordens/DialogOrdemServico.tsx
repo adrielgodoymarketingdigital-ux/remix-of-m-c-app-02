@@ -378,6 +378,8 @@ export const DialogOrdemServico = ({
       if (ordem && resultado?.tecnicosAdicionaisGravados === true) {
         setTecnicosAdicionaisOriginais(normalizarAdicionais(tecnicosAdicionais, tecnicoId));
       }
+      // A ficha do fornecedor guarda a lista de contas por 30 s: busca de novo.
+      if (resultado?.osId) void queryClient.invalidateQueries({ queryKey: ["contas-fornecedor"] });
       // Linha expandida da lista (só para quem vê os adicionais) volta a buscar os serviços.
       if (adicionaisVisiveis && resultado?.osId) queryClient.invalidateQueries({ queryKey: chaveLinhasServicoOS(resultado.osId) });
       if (entradaAdicionais && resultado) {

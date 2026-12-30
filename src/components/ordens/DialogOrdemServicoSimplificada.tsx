@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +36,7 @@ import { useTaxasCartao } from "@/hooks/useTaxasCartao";
 import { useEventTracking } from "@/hooks/useEventTracking";
 import { useEventDispatcher } from "@/hooks/useEventDispatcher";
 import { ChecklistDispositivo } from "./ChecklistDispositivo";
-import { SelecionadorServico } from "./SelecionadorServico";
+import { SelecionadorServico, type ServicoComPrecoEditado } from "./SelecionadorServico";
 import { SelecionadorProduto } from "./SelecionadorProduto";
 import { CampoRetiradaPrevista } from "./retirada/CampoRetiradaPrevista";
 import { ESTADO_RETIRADA_VAZIO, camposRetiradaParaGravar, chavePreferenciaAvisos, retiradaIncompleta, type EstadoRetirada } from "@/lib/ordemServico/avisoRetirada";
@@ -53,6 +54,11 @@ import { resolverIdentidadeOS } from "@/lib/ordemServico/resolverIdentidadeOS";
 import { criarOuAtualizarCliente } from "@/lib/ordemServico/criarOuAtualizarCliente";
 import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
 import { criarContaAReceberOS } from "@/lib/ordemServico/criarContaAReceberOS";
+import {
+  AVISO_FALHA_CONTA_FORNECEDOR,
+  criarContasFornecedorNovaOS,
+  idsContasFornecedorNovaOS,
+} from "@/lib/ordemServico/contaFornecedorOS";
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import {
   PAGAMENTO_DUPLO_DESLIGADO,
@@ -164,6 +170,7 @@ export const DialogOrdemServicoSimplificada = ({
   // por vários navegadores/Android para esse tipo de campo)
   const instanceId = useId();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { trackOSCriada } = useEventTracking();
   const { dispatchEvent } = useEventDispatcher();
   const { isFuncionario, lojaUserId, funcionarioId, carregando: carregandoPermissoes } = useFuncionarioPermissoes();
@@ -429,6 +436,9 @@ export const DialogOrdemServicoSimplificada = ({
         null
       );
 
+      // Conta a pagar do fornecedor: o id já vai na linha (igual à OS completa).
+      const contasFornecedor = idsContasFornecedorNovaOS(formData.servicos);
+
       const avariasData: AvariasOS = {
         checklist: { ...formData.checklistEntrada, saida: {} },
         senha_desbloqueio: encryptSenhaDesbloqueio(
@@ -438,7 +448,7 @@ export const DialogOrdemServicoSimplificada = ({
             ? { tipo: "letra", valor: formData.senhaDesbloqueio }
             : undefined
         ),
-        servicos_realizados: formData.servicos.map((s) => {
+        servicos_realizados: formData.servicos.map((s: ServicoComPrecoEditado, indice) => {
           // Mesmo custo usado no total da linha (peca_valor editado na tela, senão o do serviço)
           const custo = custoLinhaServico(s as LinhaServicoOS);
           const preco = Number(s.preco || 0);
@@ -453,6 +463,12 @@ export const DialogOrdemServicoSimplificada = ({
             peca_nome: s.peca_nome || undefined,
             peca_valor: (s as LinhaServicoOS).peca_valor != null ? custo : undefined,
             peca_repassada: pecaRepassada || undefined,
+            // Fornecedor e vencimento, para a edição da OS achar e atualizar a conta.
+            peca_fornecedor_id: s.peca_fornecedor_id || undefined,
+            peca_fornecedor_nome: s.peca_fornecedor_nome || undefined,
+            peca_status_pagamento: s.peca_status_pagamento || undefined,
+            peca_data_pagamento: s.peca_data_pagamento || undefined,
+            peca_conta_id: contasFornecedor[indice],
           };
         }),
         // Mesmo formato da OS completa; OS só com serviço não ganha a chave (igual a antes).
@@ -524,6 +540,12 @@ export const DialogOrdemServicoSimplificada = ({
         });
       }
 
+      const contaFornecedorOk = await criarContasFornecedorNovaOS(formData.servicos, contasFornecedor, {
+        numeroOS,
+        userId: effectiveUserId,
+        empresaId,
+      });
+
       if (segundaFormaDoEstadoOS(formData.pagamentoDuplo) && total > 0) {
         // Duas formas: uma conta "Taxa de Cartão" por parte de cartão (base = parte).
         const contasTaxa = montarContasTaxaCartaoOS(
@@ -566,10 +588,12 @@ export const DialogOrdemServicoSimplificada = ({
 
       toast({
         title: "Ordem criada",
-        description: `Ordem de serviço simplificada ${numeroOS} criada com sucesso.`,
+        description: `Ordem de serviço simplificada ${numeroOS} criada com sucesso.${contaFornecedorOk ? "" : ` ${AVISO_FALHA_CONTA_FORNECEDOR}`}`,
+        ...(contaFornecedorOk ? {} : { variant: "destructive" as const }),
       });
 
       window.dispatchEvent(new Event("os-salva"));
+      void queryClient.invalidateQueries({ queryKey: ["contas-fornecedor"] });
       dispatchEvent("SERVICE_ORDER_CREATED", {
         numero_os: numeroOS,
         clienteNome: formData.clienteNome,

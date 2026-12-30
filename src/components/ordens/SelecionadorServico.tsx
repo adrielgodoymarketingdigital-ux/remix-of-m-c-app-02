@@ -34,6 +34,8 @@ export interface ServicoComPrecoEditado extends Servico {
   peca_status_pagamento?: 'pago' | 'a_pagar';
   peca_data_pagamento?: string;
   peca_valor?: number;
+  /** Conta a pagar do fornecedor desta linha (preenchida ao salvar a OS). */
+  peca_conta_id?: string;
 }
 
 interface SelecionadorServicoProps {
@@ -200,6 +202,12 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
           fornecedor_nome: dados.fornecedor_nome,
           status_pagamento: dados.status_pagamento,
           data_pagamento: dados.data_pagamento,
+          // O que a OS guarda na linha: a conta a pagar nasce ao salvar a OS e a
+          // data pode ser editada depois. Sem peca_valor (travaria a NFS-e).
+          peca_fornecedor_id: dados.fornecedor_id,
+          peca_fornecedor_nome: dados.fornecedor_nome,
+          peca_status_pagamento: dados.status_pagamento,
+          peca_data_pagamento: dados.data_pagamento,
         })
       ]);
     }
@@ -380,7 +388,7 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
                     </div>
                     
                     {/* Fornecedor e Status de Pagamento do Serviço */}
-                    {(servico.fornecedor_nome || servico.status_pagamento) && (
+                    {!servico.peca_status_pagamento && (servico.fornecedor_nome || servico.status_pagamento) && (
                       <div className="flex flex-wrap items-center gap-2">
                         {servico.fornecedor_nome && (
                           <Badge variant="outline" className="text-xs flex items-center gap-1">
@@ -701,7 +709,7 @@ export const SelecionadorServico = ({ value, onChange, comissaoLucroAtiva = fals
                         <p className="text-xs text-orange-700 dark:text-orange-400 flex items-start gap-1">
                           <AlertCircle className="h-3 w-3 mt-0.5 flex-shrink-0" />
                           <span>
-                            Uma conta a pagar será criada no valor de{' '}
+                            {servico.peca_conta_id ? "Conta a pagar no valor de" : "Uma conta a pagar será criada ao salvar a OS, no valor de"}{' '}
                             <strong><ValorMonetario valor={servico.peca_valor ?? servico.custo ?? 0} /></strong>
                           </span>
                         </p>

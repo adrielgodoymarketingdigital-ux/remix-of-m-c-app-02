@@ -14,8 +14,6 @@ import { Calendar, Package, User, CreditCard, AlertCircle, CheckCircle2, Plus } 
 import { toast } from "sonner";
 import { DialogCadastroFornecedor } from "@/components/fornecedores/DialogCadastroFornecedor";
 import { FormularioFornecedor } from "@/types/fornecedor";
-import { useEmpresa } from "@/contexts/EmpresaContext";
-import { resolverEmpresaGravacaoSegura } from "@/lib/multiempresas/identidadeGravacao";
 
 export interface ServicoComFornecedor {
   nome: string;
@@ -45,41 +43,6 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
   const [dialogFornecedorOpen, setDialogFornecedorOpen] = useState(false);
 
   const { fornecedores, loading: loadingFornecedores, criarFornecedor, refetch: refetchFornecedores } = useFornecedores();
-  const { isProprietario, empresaAtiva } = useEmpresa();
-
-  // Função para criar conta diretamente sem usar o hook
-  const criarContaAPagar = async (dados: {
-    nome: string;
-    tipo: 'pagar' | 'receber';
-    valor: number;
-    data: string;
-    status: 'pendente' | 'pago' | 'recebido';
-    recorrente: boolean;
-    categoria?: string;
-    descricao?: string;
-    fornecedor_id?: string;
-  }) => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Usuário não autenticado");
-
-      // Loja da conta (regra única de resolverLojaGravacao). Só o empresa_id é
-      // novo; o user_id continua o de antes. Falha na identificação = sem loja.
-      const empresaId = await resolverEmpresaGravacaoSegura(user.id, isProprietario, empresaAtiva, null);
-
-        const { error } = await supabase.from("contas").insert({
-        ...dados,
-        user_id: user.id,
-        empresa_id: empresaId,
-      } as any);
-
-      if (error) throw error;
-      return true;
-    } catch (error) {
-      console.error("Erro ao cadastrar conta:", error);
-      return false;
-    }
-  };
 
   useEffect(() => {
     const custoNum = parseFloat(custo) || 0;
@@ -111,25 +74,8 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
       const custoNum = parseFloat(custo);
       const fornecedorSelecionado = fornecedores.find(f => f.id === fornecedorId);
 
-      // Se status é "a_pagar" e tem fornecedor, criar conta a pagar
-      if (statusPagamento === 'a_pagar' && custoNum > 0) {
-        const sucesso = await criarContaAPagar({
-          nome: `Peça: ${nome}${fornecedorSelecionado ? ` - ${fornecedorSelecionado.nome}` : ''}`,
-          tipo: 'pagar',
-          valor: custoNum,
-          data: dataPagamento,
-          status: 'pendente',
-          recorrente: false,
-          categoria: 'Fornecedores',
-          descricao: `Compra de peça para serviço: ${nome}`,
-          fornecedor_id: fornecedorId || undefined,
-        });
-
-        if (sucesso) {
-          toast.success("Conta a pagar criada automaticamente!");
-        }
-      }
-
+      // A conta a pagar não nasce aqui: vai junto com a OS, ao salvar
+      // (lib/ordemServico/contaFornecedorOS). Desistir da OS não deixa conta solta.
       onCriar({
         nome,
         custo: custoNum,
@@ -336,7 +282,7 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar }: DialogNovoSer
               <p className="text-sm text-orange-700 dark:text-orange-400 flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <span>
-                  Uma conta a pagar será criada automaticamente no valor de{' '}
+                  Ao salvar a OS, uma conta a pagar será criada no valor de{' '}
                   <strong>{formatCurrency(parseFloat(custo) || 0)}</strong> com vencimento em{' '}
                   <strong>{format(new Date(dataPagamento + 'T12:00:00'), 'dd/MM/yyyy')}</strong>
                 </span>

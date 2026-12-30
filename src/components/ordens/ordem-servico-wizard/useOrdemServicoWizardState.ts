@@ -309,6 +309,7 @@ export function useOrdemServicoWizardState({
         peca_fornecedor_nome: s.peca_fornecedor_nome || undefined,
         peca_status_pagamento: s.peca_status_pagamento || undefined,
         peca_data_pagamento: s.peca_data_pagamento || undefined,
+        peca_conta_id: s.peca_conta_id || undefined,
         peca_valor: s.peca_valor !== undefined ? s.peca_valor : undefined,
         // Preserva a regra com que a linha foi lançada: OS antigas (sem a flag)
         // continuam com o preço cheio; reabrir não soma a peça ao valor.

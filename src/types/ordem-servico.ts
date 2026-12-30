@@ -50,6 +50,8 @@ export interface ServicoRealizado {
   peca_status_pagamento?: 'pago' | 'a_pagar';
   peca_data_pagamento?: string;
   peca_valor?: number;
+  /** Conta a pagar do fornecedor desta linha (contas.id). Ausente nas OS antigas. Ver lib/ordemServico/contaFornecedorOS.core. */
+  peca_conta_id?: string;
   /**
    * true: `preco` é só a mão de obra e a peça vinculada é cobrada pelo custo
    * (valor da linha = preco + peça; lucro = preco). Ausente nas OS antigas,

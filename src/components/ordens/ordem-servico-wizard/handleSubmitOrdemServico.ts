@@ -11,6 +11,13 @@ import { criarOuAtualizarCliente } from "@/lib/ordemServico/criarOuAtualizarClie
 import { ConfirmacaoClienteNecessaria, DecisaoAlteracaoCliente } from "@/lib/ordemServico/confirmacaoAlteracaoCliente";
 import { gerarNumeroOSComRetry } from "@/lib/ordemServico/gerarNumeroOSComRetry";
 import { criarContaAReceberOS } from "@/lib/ordemServico/criarContaAReceberOS";
+import {
+  AVISO_FALHA_CONTA_FORNECEDOR,
+  criarContasFornecedorNovaOS,
+  gravarContasFornecedorOS,
+  idsContasFornecedorNovaOS,
+  planejarContasFornecedorEdicao,
+} from "@/lib/ordemServico/contaFornecedorOS";
 import { lerContaDaOS, registrarParteAPrazoContaOS } from "@/lib/ordemServico/quitarContaReceberDaOS";
 import {
   colunasSegundaFormaParaGravar,
@@ -696,6 +703,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
   let resultadoAdicionais: ResultadoGravacaoAdicionais | null = null;
   let osIdSalva: string | null = null;
   let numeroOSSalva: string | null = null;
+  let falhaContaFornecedor = false;
 
   try {
     // Obter usuário autenticado
@@ -731,11 +739,14 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
 
     // Preparar dados de avarias com senha criptografada, serviços realizados, produtos e assinatura
     const ordemAvarias = (ordem?.avarias as AvariasOS) || {};
+    // OS nova: o id da conta do fornecedor já vai na linha do serviço (na edição,
+    // quem decide é planejarContasFornecedorEdicao, mais abaixo).
+    const contasFornecedorNovas = ordem ? [] : idsContasFornecedorNovaOS(servicosParaGravar);
     const avariasData: AvariasOS = {
       senha_desbloqueio: encryptSenhaDesbloqueio(formData.senhaDesbloqueio),
       checklist: formData.checklist,
       avarias_visuais: formData.avarias,
-      servicos_realizados: servicosParaGravar.map(s => {
+      servicos_realizados: servicosParaGravar.map((s, indice) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const pecaValor = (s as any).peca_valor;
         const custo = pecaValor !== undefined ? Number(pecaValor) : Number(s.custo || 0);
@@ -766,6 +777,7 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           peca_data_pagamento: (s as any).peca_data_pagamento || undefined,
           peca_valor: pecaValor !== undefined ? pecaValor : undefined,
+          peca_conta_id: contasFornecedorNovas[indice] ?? (s as { peca_conta_id?: string }).peca_conta_id ?? undefined,
           // Só o que veio da OS salva (linha_id, quantidade, ...); OS antiga não tem nada aqui.
           ...s.linha_os,
         };
@@ -1065,6 +1077,23 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
       // Contas geradas nesta edição herdam a loja da OS (do banco; se a leitura
       // falhar, a do objeto da tela). Nunca a loja de quem está editando.
       const empresaIdDaOS = empresaIdHerdado(osAntes ?? (ordem as { empresa_id?: string | null }));
+      // Conta a pagar do fornecedor de cada serviço: decide agora (só leitura), para
+      // o id ir na linha; grava depois que a OS for salva.
+      const planoContasFornecedor = ordem.numero_os
+        ? await planejarContasFornecedorEdicao({
+            osId: ordem.id,
+            osCriadaEm: ordem.created_at ?? null,
+            numeroOS: ordem.numero_os,
+            userId: effectiveUserId,
+            empresaId: empresaIdDaOS,
+            linhas: servicosParaGravar,
+            linhasAntes: ((osAntes?.avarias ?? ordem.avarias) as AvariasOS | null)?.servicos_realizados ?? [],
+          })
+        : null;
+      planoContasFornecedor?.contaIdPorLinha.forEach((contaId, i) => {
+        const linha = avariasData.servicos_realizados?.[i];
+        if (linha && contaId) linha.peca_conta_id = contaId;
+      });
       const itensAntes = ((osAntes?.avarias as { produtos_utilizados?: ItemOSEstoque[] } | null)?.produtos_utilizados ?? []);
       // "Incluir fotos neste link" é escolhida fora deste formulário: mantém o valor do
       // banco (se a leitura falhar, o do objeto da tela) — perder um "desmarcado"
@@ -1268,61 +1297,13 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
         }
       }
 
-      // === CRIAR/ATUALIZAR CONTAS A PAGAR PARA PEÇAS NA EDIÇÃO ===
-      if (ordem.numero_os) {
-        // Contas já casadas com uma linha nesta edição: com o mesmo serviço/peça
-        // repetido, cada linha fica com uma conta (em vez de a busca achar
-        // várias e criar outra a cada salvamento).
-        const contasPecaJaUsadas = new Set<string>();
-        for (const servico of formData.servicos) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const s = servico as any;
-          const pecaValor = s.peca_valor ?? s.custo ?? 0;
-          if (s.peca_status_pagamento === 'a_pagar' && pecaValor > 0) {
-            const pecaNome = s.peca_nome || s.nome;
-            const fornecedorNome = s.peca_fornecedor_nome ? ` - ${s.peca_fornecedor_nome}` : '';
-            const nomeConta = `Peça: ${pecaNome}${fornecedorNome} (OS ${ordem.numero_os})`;
-
-            // Verificar se já existe conta para esta peça nesta OS (prefere a de
-            // nome idêntico; ainda não usada por outra linha desta edição)
-            const { data: contasPecaMesmoNome } = await supabase
-              .from("contas")
-              .select("id, nome")
-              .eq("user_id", effectiveUserId)
-              .eq("os_numero", ordem.numero_os)
-              .eq("tipo", "pagar")
-              .ilike("nome", `%Peça:%${pecaNome}%`)
-              .order("created_at", { ascending: true });
-            const livres = (contasPecaMesmoNome || []).filter(c => !contasPecaJaUsadas.has(c.id));
-            const contaPecaExistente = livres.find(c => c.nome === nomeConta) ?? livres[0];
-            if (contaPecaExistente) contasPecaJaUsadas.add(contaPecaExistente.id);
-
-            if (contaPecaExistente) {
-              await supabase.from("contas").update({
-                nome: nomeConta,
-                valor: Number(pecaValor),
-                data: s.peca_data_pagamento || dataHoje(),
-                fornecedor_id: s.peca_fornecedor_id || null,
-                descricao: `Peça "${pecaNome}" utilizada no serviço "${s.nome}" - OS ${ordem.numero_os}`,
-              }).eq("id", contaPecaExistente.id);
-            } else {
-              await supabase.from("contas").insert({
-                nome: nomeConta,
-                tipo: "pagar",
-                valor: Number(pecaValor),
-                data: s.peca_data_pagamento || dataHoje(),
-                status: "pendente",
-                recorrente: false,
-                categoria: "Fornecedores",
-                descricao: `Peça "${pecaNome}" utilizada no serviço "${s.nome}" - OS ${ordem.numero_os}`,
-                fornecedor_id: s.peca_fornecedor_id || null,
-                os_numero: ordem.numero_os,
-                user_id: effectiveUserId,
-                empresa_id: empresaIdDaOS,
-              });
-            }
-          }
-        }
+      // === CONTAS A PAGAR DO FORNECEDOR NA EDIÇÃO ===
+      if (planoContasFornecedor && ordem.numero_os) {
+        falhaContaFornecedor = !(await gravarContasFornecedorOS(planoContasFornecedor, {
+          numeroOS: ordem.numero_os,
+          userId: effectiveUserId,
+          empresaId: empresaIdDaOS,
+        }));
       }
 
       // === AJUSTE RETROATIVO DE CAIXA(S) FECHADO(S) ===
@@ -1367,10 +1348,10 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           : falhaTecnicosOS ? "Ordem atualizada — técnicos por serviço não gravados"
           : tecnicosAdicionaisRes.aviso ? "Ordem atualizada — técnicos adicionais não gravados"
           : avisoComissaoTexto ? "Ordem atualizada — comissão precisa de revisão" : "Ordem atualizada",
-        description: ["A ordem de serviço foi atualizada com sucesso.", falhaTecnicosOS ? AVISO_FALHA_TECNICOS_OS : null, tecnicosAdicionaisRes.aviso, avisoAdicionaisToast(resultadoAdicionais, dispositivosAdicionais), avisoComissaoTexto, avisoComissaoBrando]
+        description: ["A ordem de serviço foi atualizada com sucesso.", falhaTecnicosOS ? AVISO_FALHA_TECNICOS_OS : null, tecnicosAdicionaisRes.aviso, falhaContaFornecedor ? AVISO_FALHA_CONTA_FORNECEDOR : null, avisoAdicionaisToast(resultadoAdicionais, dispositivosAdicionais), avisoComissaoTexto, avisoComissaoBrando]
           .filter(Boolean)
           .join(" "),
-        ...(resultadoAdicionais?.status === "falhou" || falhaTecnicosOS || tecnicosAdicionaisRes.aviso ? { variant: "destructive" as const } : {}),
+        ...(resultadoAdicionais?.status === "falhou" || falhaTecnicosOS || tecnicosAdicionaisRes.aviso || falhaContaFornecedor ? { variant: "destructive" as const } : {}),
       });
       window.dispatchEvent(new Event("os-salva"));
     } else {
@@ -1481,30 +1462,12 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
         });
       }
 
-      // === CRIAR CONTAS A PAGAR PARA PEÇAS COM STATUS "A PAGAR" ===
-      for (const servico of formData.servicos) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const s = servico as any;
-        const pecaValor = s.peca_valor ?? s.custo ?? 0;
-        if (s.peca_status_pagamento === 'a_pagar' && pecaValor > 0) {
-          const pecaNome = s.peca_nome || s.nome;
-          const fornecedorNome = s.peca_fornecedor_nome ? ` - ${s.peca_fornecedor_nome}` : '';
-          await supabase.from("contas").insert({
-            nome: `Peça: ${pecaNome}${fornecedorNome} (OS ${numeroOS})`,
-            tipo: "pagar",
-            valor: Number(pecaValor),
-            data: s.peca_data_pagamento || dataHoje(),
-            status: "pendente",
-            recorrente: false,
-            categoria: "Fornecedores",
-            descricao: `Peça "${pecaNome}" utilizada no serviço "${s.nome}" - OS ${numeroOS}`,
-            fornecedor_id: s.peca_fornecedor_id || null,
-            os_numero: numeroOS,
-            user_id: effectiveUserId,
-            empresa_id: empresaId,
-          });
-        }
-      }
+      // === CRIAR CONTAS A PAGAR DO FORNECEDOR (serviços "A Pagar") ===
+      falhaContaFornecedor = !(await criarContasFornecedorNovaOS(servicosParaGravar, contasFornecedorNovas, {
+        numeroOS,
+        userId: effectiveUserId,
+        empresaId,
+      }));
 
       // === REGISTRAR TAXA DE CARTÃO NO FINANCEIRO ===
       // Saldo em duas formas: uma conta "Taxa de Cartão" por parte de cartão,
@@ -1583,10 +1546,10 @@ export async function salvarOrdemServico(params: SalvarOrdemServicoParams): Prom
           : falhaTecnicosOS ? "Ordem criada — técnicos por serviço não gravados"
           : tecnicosAdicionaisRes.aviso ? "Ordem criada — técnicos adicionais não gravados"
           : avisoComissaoTexto ? "Ordem criada — comissão precisa de revisão" : "Ordem criada",
-        description: [`Ordem de serviço ${numeroOS} criada com sucesso.`, falhaTecnicosOS ? AVISO_FALHA_TECNICOS_OS : null, tecnicosAdicionaisRes.aviso, avisoAdicionaisToast(resultadoAdicionais, dispositivosAdicionais), avisoComissaoTexto, avisoComissaoBrando]
+        description: [`Ordem de serviço ${numeroOS} criada com sucesso.`, falhaTecnicosOS ? AVISO_FALHA_TECNICOS_OS : null, tecnicosAdicionaisRes.aviso, falhaContaFornecedor ? AVISO_FALHA_CONTA_FORNECEDOR : null, avisoAdicionaisToast(resultadoAdicionais, dispositivosAdicionais), avisoComissaoTexto, avisoComissaoBrando]
           .filter(Boolean)
           .join(" "),
-        ...(resultadoAdicionais?.status === "falhou" || falhaTecnicosOS || tecnicosAdicionaisRes.aviso ? { variant: "destructive" as const } : {}),
+        ...(resultadoAdicionais?.status === "falhou" || falhaTecnicosOS || tecnicosAdicionaisRes.aviso || falhaContaFornecedor ? { variant: "destructive" as const } : {}),
       });
 
       window.dispatchEvent(new Event("os-salva"));
