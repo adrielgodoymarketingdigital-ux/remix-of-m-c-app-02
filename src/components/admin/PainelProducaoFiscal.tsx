@@ -17,7 +17,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
 import { ProdutosProducaoLoja } from "@/components/admin/ProdutosProducaoLoja";
 import type { useAdminFiscalLiberacao } from "@/hooks/useAdminFiscalLiberacao";
 import {
@@ -26,9 +25,7 @@ import {
   estadoDaEmpresa,
   formatarCnpj,
   PALAVRA_DEVOLVER,
-  PALAVRA_LIGAR,
   podeDevolver,
-  podeLigar,
   ROTULO_DECISAO,
   vagaDevolvivel,
   validarLimite,
@@ -58,10 +55,9 @@ export function PainelProducaoFiscal({ painel }: { painel: Painel }) {
 }
 
 function CardProducaoGeral({ painel }: { painel: Painel }) {
-  const { producao, definirProducaoAutomatica, definirVagas } = painel;
+  const { producao, desligarProducaoAutomatica, definirVagas } = painel;
   const e = producao.data;
-  const [dialogo, setDialogo] = useState<"ligar" | "desligar" | null>(null);
-  const [palavra, setPalavra] = useState("");
+  const [desligando, setDesligando] = useState(false);
   const [teto, setTeto] = useState("");
   const [externas, setExternas] = useState("");
 
@@ -71,15 +67,11 @@ function CardProducaoGeral({ painel }: { painel: Painel }) {
     setExternas(String(e.externas));
   }, [e]);
 
-  const fechar = () => {
-    setDialogo(null);
-    setPalavra("");
-  };
-  const confirmar = (ligada: boolean) =>
-    definirProducaoAutomatica.mutate({ ligada, confirmacao: ligada ? palavra : null }, {
-      onSuccess: () => toast.success(ligada ? "Produção automática ligada." : "Produção automática desligada."),
+  const desligar = () =>
+    desligarProducaoAutomatica.mutate(undefined, {
+      onSuccess: () => toast.success("Produção automática desligada."),
       onError: erroToast,
-      onSettled: fechar,
+      onSettled: () => setDesligando(false),
     });
   const salvarVagas = () => {
     const t = validarLimite(teto, false);
@@ -132,49 +124,22 @@ function CardProducaoGeral({ painel }: { painel: Painel }) {
               </p>
             </div>
 
-            <div className="space-y-3 border-t pt-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <Switch
-                  checked={e.automatica}
-                  disabled={definirProducaoAutomatica.isPending}
-                  onCheckedChange={(v) => setDialogo(v ? "ligar" : "desligar")}
-                  aria-label="Produção automática"
-                  data-testid="producao-automatica"
-                />
-                <span className="text-sm font-medium">Produção automática</span>
-                <Badge variant={e.automatica ? "destructive" : "secondary"}>{e.automatica ? "LIGADA" : "Desligada"}</Badge>
-              </div>
-              <Alert className="border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            {/* Aposentada: só aparece se ainda estiver ligada, para desligar. */}
+            {e.automatica && (
+              <Alert variant="destructive" data-testid="automatica-ligada">
                 <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>Recomendado: manter desligada</AlertTitle>
-                <AlertDescription>
-                  Ligada, qualquer loja com 1 nota de teste autorizada ativa a nota real sozinha, sem ninguém conferir o CNPJ. Um certificado
-                  forjado só seria recusado pela Spedy depois de gastar uma vaga.
+                <AlertTitle>A produção automática está ligada</AlertTitle>
+                <AlertDescription className="space-y-2">
+                  <p>Ela não existe mais: agora toda loja passa pela sua aprovação. Desligue para continuar.</p>
+                  <Button type="button" variant="outline" className="h-10" disabled={desligarProducaoAutomatica.isPending} onClick={() => setDesligando(true)}>Desligar</Button>
                 </AlertDescription>
               </Alert>
-            </div>
+            )}
           </>
         )}
       </CardContent>
 
-      <AlertDialog open={dialogo === "ligar"} onOpenChange={(o) => { if (!o) fechar(); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Ligar a produção automática?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Não recomendado: toda loja com 1 nota de teste autorizada, que você não bloqueou, passa a poder emitir nota REAL e gastar vaga na
-              Spedy sem a sua conferência. Para confirmar, digite {PALAVRA_LIGAR}.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <Input value={palavra} onChange={(ev) => setPalavra(ev.target.value)} placeholder={PALAVRA_LIGAR} autoComplete="off" data-testid="confirmar-ligar-producao" />
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <Button type="button" variant="destructive" disabled={!podeLigar(palavra) || definirProducaoAutomatica.isPending} onClick={() => confirmar(true)}>Ligar</Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={dialogo === "desligar"} onOpenChange={(o) => { if (!o) fechar(); }}>
+      <AlertDialog open={desligando} onOpenChange={setDesligando}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Desligar a produção automática?</AlertDialogTitle>
@@ -186,7 +151,7 @@ function CardProducaoGeral({ painel }: { painel: Painel }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <Button type="button" disabled={definirProducaoAutomatica.isPending} onClick={() => confirmar(false)}>Desligar</Button>
+            <Button type="button" disabled={desligarProducaoAutomatica.isPending} onClick={desligar}>Desligar</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -223,7 +188,7 @@ function CardProducaoLojas({ painel }: { painel: Painel }) {
         ) : producaoLojas.isError ? (
           <p className="text-sm text-destructive">Não foi possível ler as lojas.</p>
         ) : lojas.length === 0 && soProdutos.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma loja. Primeiro libere a loja em "Liberar uma loja", acima.</p>
+          <p className="text-sm text-muted-foreground">Nenhuma loja. As lojas aparecem aqui depois do primeiro pedido ou de uma liberação à mão.</p>
         ) : (
           <ul className="divide-y">
             {lojas.map((l) => (

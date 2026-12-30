@@ -35,8 +35,8 @@ export function nivelUso(uso: UsoNotasMes | null | undefined): NivelUso {
 }
 
 /** Nível da franquia total da Spedy (só no painel do admin). */
-export function nivelFranquia(totalUsadas: number): NivelUso {
-  return nivelUso({ usadas: totalUsadas, limite: FRANQUIA_SPEDY_MES });
+export function nivelFranquia(totalUsadas: number, franquia = FRANQUIA_SPEDY_MES): NivelUso {
+  return nivelUso({ usadas: totalUsadas, limite: franquia });
 }
 
 export interface TextoAvisoUso {
@@ -44,23 +44,27 @@ export interface TextoAvisoUso {
   texto: string;
 }
 
-/** Texto em palavras simples; null quando não há aviso. O admin é avisado, nunca bloqueado. */
-export function textoAvisoUso(uso: UsoNotasMes | null | undefined, isAdmin: boolean): TextoAvisoUso | null {
+/**
+ * Texto em palavras simples; null quando não há aviso. O admin é avisado, nunca bloqueado.
+ * `podeSubir`: loja no limite do plano Profissional, que o Ultra resolve.
+ */
+export function textoAvisoUso(uso: UsoNotasMes | null | undefined, isAdmin: boolean, podeSubir = false): TextoAvisoUso | null {
   const nivel = nivelUso(uso);
   if (nivel === "normal" || !uso) return null;
+  const saida = podeSubir ? "No plano Ultra não há limite de notas." : nivel === "limite" ? "Fale com o suporte." : "";
   const conta = `${uso.usadas} de ${uso.limite} notas`;
   if (nivel === "limite") {
     return isAdmin
       ? { titulo: "Limite de notas do mês atingido", texto: `Você já emitiu ${conta} este mês. Como administrador, você não é bloqueado.` }
       : {
         titulo: "Limite de notas do mês atingido",
-        texto: `Sua loja já emitiu ${conta} este mês. Novas notas ficam bloqueadas até o mês que vem. Fale com o suporte.`,
+        texto: `Sua loja já emitiu ${conta} este mês. Novas notas ficam bloqueadas até o dia 1º do mês que vem. ${saida}`,
       };
   }
   return isAdmin
     ? { titulo: "Perto do limite de notas do mês", texto: `Você já emitiu ${conta} este mês. Como administrador, você não é bloqueado.` }
     : {
       titulo: "Perto do limite de notas do mês",
-      texto: `Sua loja já emitiu ${conta} este mês. Ao chegar a ${uso.limite}, novas notas ficam bloqueadas até o mês que vem.`,
+      texto: `Sua loja já emitiu ${conta} este mês. Ao chegar a ${uso.limite}, novas notas ficam bloqueadas até o dia 1º do mês que vem. ${saida}`.trim(),
     };
 }

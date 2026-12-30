@@ -1,6 +1,9 @@
 // deno test --no-check scripts/testes-fiscal/painelAdminFiscal.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { avisoLimiteProprio, descreverEvento, emiteProducao, estadoDaEmpresa, faltaProdutosProducao, formatarCnpj, lojasComLimiteProprio, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite } from "../../src/lib/fiscal/painelAdminFiscal.ts";
+import {
+  avisosDoPedido, impedeAprovar, marcadosNoPedido, nomesDosTipos,
+  avisoLimiteProprio, descreverEvento, emiteProducao, estadoDaEmpresa, faltaProdutosProducao, formatarCnpj, lojasComLimiteProprio, podeDevolver, podeLigar, resumoFranquia, vagaDevolvivel, validarLimite
+} from "../../src/lib/fiscal/painelAdminFiscal.ts";
 
 Deno.test("podeLigar: só com LIGAR digitado (maiúsculas; espaços nas pontas tudo bem)", () => {
   assertEquals(podeLigar("LIGAR"), true);
@@ -78,4 +81,33 @@ Deno.test("Fiscal 8: o que falta para a nota de produtos e o texto do histórico
   assertEquals(faltaProdutosProducao({ ...l, empresa_ativa: false, csc_enviado: false, nfce_numerada: false, nfe_numerada: false }).length, 4);
   const t = descreverEvento({ tipo: "loja", ligada: true, limite: null, nome_loja: "Maria", assunto: "producao_loja", detalhe: "produtos: liberada" });
   assert(t.startsWith("Maria") && /produtos/.test(t), t);
+});
+
+Deno.test("Fiscal simples: histórico do plano, bloqueio, capacidade e pedido recusado", () => {
+  const e = (x: object) => descreverEvento({ tipo: "loja", ligada: true, limite: null, nome_loja: "Maria", assunto: "homologacao", detalhe: null, ...x });
+  const g = { nome_loja: null };
+  assertEquals(e({ ...g, tipo: "global", detalhe: "acesso por plano" }), "Acesso pelo plano LIGADO");
+  assertEquals(e({ ...g, tipo: "global", ligada: false, detalhe: "acesso por plano" }), "Acesso pelo plano desligado");
+  assertEquals(e({ ...g, tipo: "limite_padrao", limite: 100, detalhe: "plano profissional" }), "Plano Profissional: 100 notas/mês");
+  assertEquals(e({ ...g, tipo: "limite_padrao", detalhe: "plano ultra: sem limite" }), "Plano Ultra: sem limite de notas");
+  assertEquals(e({ ligada: false, detalhe: "fiscal bloqueado" }), "Maria: fiscal bloqueado");
+  assertEquals(e({ detalhe: "fiscal desbloqueado" }), "Maria: fiscal desbloqueado");
+  assertEquals(e({ assunto: "producao_loja", ligada: false, detalhe: "pedido recusado" }), "Maria: pedido de nota real recusado");
+  assertEquals(e({ ...g, tipo: "global", assunto: "producao_vagas", limite: 60, detalhe: "teste, externas: 1, franquia: 1000 notas" }),
+    "Vagas de teste: 60 (externas: 1, franquia: 1000 notas)");
+  assertEquals([resumoFranquia([{ usadas: 1600 }], 2000).nivel, resumoFranquia([{ usadas: 1600 }], 2000).percentual], ["atencao", 80]);
+});
+
+Deno.test("Fiscal simples: o que vem marcado, o que impede e os avisos do pedido", () => {
+  const p = { tipos: ["nfse", "nfce"], servico_liberado: false, produtos_liberados: false, cnpj_mudou: false, com_acesso: true, testes: ["nfse"], certificado_validade: "2027-05-01" };
+  assertEquals(marcadosNoPedido(p), { servico: true, produtos: true });
+  assertEquals(marcadosNoPedido({ ...p, tipos: ["nfse"] }), { servico: true, produtos: false });
+  assertEquals(marcadosNoPedido({ ...p, tipos: ["nfe"] }), { servico: true, produtos: true }); // a loja começa pelo serviço
+  assertEquals(marcadosNoPedido({ ...p, tipos: ["nfe"], servico_liberado: true }), { servico: false, produtos: true });
+  assertEquals(impedeAprovar(p), null);
+  assert(impedeAprovar({ ...p, cnpj_mudou: true })?.includes("CNPJ"));
+  assert(impedeAprovar({ ...p, com_acesso: false })?.includes("acesso"));
+  assertEquals(avisosDoPedido(p, "2027-05-01"), ["Sem nota de teste autorizada: NFC-e (produtos)."]);
+  assertEquals(avisosDoPedido({ ...p, testes: null, certificado_validade: null }, "2027-05-01").length, 2);
+  assertEquals(nomesDosTipos([]), "nenhum");
 });

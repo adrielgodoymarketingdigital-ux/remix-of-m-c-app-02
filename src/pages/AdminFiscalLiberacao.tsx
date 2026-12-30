@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Search, ShieldAlert } from "lucide-react";
+import { BotaoBloquearFiscal, CardAcessoPorPlano, CardCapacidade, CardPedidosProducao, SeloBloqueado } from "@/components/admin/PainelFiscalSimples";
 import { PainelProducaoFiscal } from "@/components/admin/PainelProducaoFiscal";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -94,8 +95,11 @@ export default function AdminFiscalLiberacao() {
               Quem usa o fiscal em teste (homologação) e quem pode emitir nota REAL (produção). São liberações separadas.
             </p>
           </div>
-          <CardChaveGeral painel={painel} />
+          <CardPedidosProducao painel={painel} />
+          <CardAcessoPorPlano painel={painel} />
           <CardUso painel={painel} />
+          <CardCapacidade painel={painel} />
+          <CardChaveGeral painel={painel} />
           <CardLojas painel={painel} />
           <CardBusca painel={painel} />
           <PainelProducaoFiscal painel={painel} />
@@ -149,7 +153,7 @@ function CardChaveGeral({ painel }: { painel: Painel }) {
     <Card className="rounded-2xl">
       <CardHeader>
         <CardTitle className="text-lg">Chave geral</CardTitle>
-        <CardDescription>Ligada: todo dono de loja vê e usa o fiscal em homologação.</CardDescription>
+        <CardDescription>Exceção: ligada, todo dono de loja vê e usa o fiscal em teste, em qualquer plano. O normal é usar o acesso pelo plano.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {estado.isLoading ? (
@@ -247,7 +251,7 @@ function CardChaveGeral({ painel }: { painel: Painel }) {
 
 function CardUso({ painel }: { painel: Painel }) {
   const usos = painel.uso.data ?? [];
-  const r = resumoFranquia(usos);
+  const r = resumoFranquia(usos, painel.capacidade.data?.franquia);
   return (
     <Card className="rounded-2xl">
       <CardHeader>
@@ -320,6 +324,7 @@ function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel[
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{nomeLoja(loja.nome_loja)}</span>
         <Badge variant={loja.liberada ? "default" : "secondary"}>{loja.liberada ? "Liberada" : "Não liberada"}</Badge>
+        <SeloBloqueado painel={painel} userId={loja.user_id} />
         <span className={cn("text-sm text-muted-foreground", nivelUso({ usadas: loja.usadas_mes, limite: loja.limite_efetivo, semLimite: loja.sem_limite_efetivo }) === "limite" && "font-semibold text-destructive")}>
           {loja.sem_limite_efetivo ? `${loja.usadas_mes} notas este mês, sem limite` : `${loja.usadas_mes} / ${loja.limite_efetivo} notas este mês`}
           {loja.limite_notas_mes === null && !loja.sem_limite ? " (padrão)" : ""}
@@ -341,6 +346,7 @@ function LinhaLoja({ painel, loja }: { painel: Painel; loja: NonNullable<Painel[
         ) : (
           <Button type="button" className="h-10" disabled={ocupado} onClick={() => liberar(true)}>Liberar</Button>
         )}
+        <BotaoBloquearFiscal painel={painel} loja={loja} />
       </div>
       <ConfirmarSemLimite
         aberto={confirmando}
@@ -407,7 +413,7 @@ function CardBusca({ painel }: { painel: Painel }) {
   return (
     <Card className="rounded-2xl">
       <CardHeader>
-        <CardTitle className="text-lg">Liberar uma loja</CardTitle>
+        <CardTitle className="text-lg">Liberar ou bloquear uma loja</CardTitle>
         <CardDescription>Busque pelo e-mail do dono ou pelo nome da loja (mínimo 3 letras, até 10 resultados).</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -426,7 +432,10 @@ function CardBusca({ painel }: { painel: Painel }) {
                 {naLista.has(r.user_id) ? (
                   <span className="text-muted-foreground">já na lista</span>
                 ) : (
-                  <Button type="button" size="sm" className="h-9" onClick={() => setEscolhida(r)}>Liberar</Button>
+                  <span className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" className="h-10" onClick={() => setEscolhida(r)}>Liberar</Button>
+                    <BotaoBloquearFiscal painel={painel} loja={r} />
+                  </span>
                 )}
               </li>
             ))}

@@ -85,6 +85,87 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     },
   });
 
+  // Fiscal simples: fila de pedidos, plano e capacidade. Leituras próprias, como acima.
+  const pedidos = useQuery({
+    queryKey: [CHAVE, "pedidos"],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fiscal_admin_pedidos");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const planos = useQuery({
+    queryKey: [CHAVE, "planos"],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fiscal_admin_planos");
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+
+  const capacidade = useQuery({
+    queryKey: [CHAVE, "capacidade"],
+    enabled: habilitado,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fiscal_admin_capacidade");
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+
+  const decidirPedido = useMutation({
+    mutationFn: async (v: { pedidoId: string; servico: boolean; produtos: boolean; motivo: string | null }) => {
+      const { error } = await supabase.rpc("fiscal_admin_decidir_pedido", {
+        p_pedido_id: v.pedidoId,
+        p_servico: v.servico,
+        p_produtos: v.produtos,
+        p_motivo: v.motivo,
+      });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  const definirAcessoPorPlano = useMutation({
+    mutationFn: async (ligada: boolean) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_acesso_por_plano", { p_ligada: ligada });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  /** limite null = sem limite. */
+  const definirLimitePlano = useMutation({
+    mutationFn: async (v: { plano: "profissional" | "ultra"; limite: number | null }) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_limite_plano", { p_plano: v.plano, p_limite: v.limite });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  const bloquearLoja = useMutation({
+    mutationFn: async (v: { userId: string; bloqueada: boolean }) => {
+      const { error } = await supabase.rpc("fiscal_admin_bloquear_loja", { p_user_id: v.userId, p_bloqueada: v.bloqueada });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
+  const definirCapacidade = useMutation({
+    mutationFn: async (v: { teto: number; externas: number; franquia: number }) => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_capacidade", {
+        p_teto_homologacao: v.teto,
+        p_externas_homologacao: v.externas,
+        p_franquia: v.franquia,
+      });
+      if (error) throw error;
+    },
+    onSettled: recarregar,
+  });
+
   const definirGlobal = useMutation({
     mutationFn: async (ligada: boolean) => {
       const { error } = await supabase.rpc("fiscal_admin_definir_global", { p_ligada: ligada });
@@ -132,10 +213,10 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
     onSettled: recarregar,
   });
 
-  /** `confirmacao` vai para o banco, que confere a palavra de novo. */
-  const definirProducaoAutomatica = useMutation({
-    mutationFn: async (v: { ligada: boolean; confirmacao: string | null }) => {
-      const { error } = await supabase.rpc("fiscal_admin_definir_producao_automatica", { p_ligada: v.ligada, p_confirmacao: v.confirmacao });
+  /** Só desliga: a automática foi aposentada e o banco recusa ligar. */
+  const desligarProducaoAutomatica = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc("fiscal_admin_definir_producao_automatica", { p_ligada: false });
       if (error) throw error;
     },
     onSettled: recarregar,
@@ -176,8 +257,9 @@ export function useAdminFiscalLiberacao(habilitado: boolean) {
 
   return {
     estado, lojas, uso, historico, definirGlobal, liberarLoja, definirLimite, definirLimitePadrao, definirSemLimite,
-    producao, producaoLojas, definirProducaoAutomatica, definirProducaoLoja, definirVagas, devolverVaga,
+    producao, producaoLojas, desligarProducaoAutomatica, definirProducaoLoja, definirVagas, devolverVaga,
     produtosProducao, definirProdutosProducao,
+    pedidos, planos, capacidade, decidirPedido, definirAcessoPorPlano, definirLimitePlano, bloquearLoja, definirCapacidade,
   };
 }
 

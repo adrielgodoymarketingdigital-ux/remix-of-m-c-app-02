@@ -6929,6 +6929,89 @@ export type Database = {
         }[]
       }
       fiscal_meu_acesso: { Args: never; Returns: boolean }
+      fiscal_meu_painel: {
+        Args: never
+        Returns: {
+          acesso: string
+          ambiente: string | null
+          bloqueado: boolean
+          certificado_status: string | null
+          certificado_validade: string | null
+          conectada: boolean
+          csc: boolean
+          empresa_real: string | null
+          pedido_decidido_em: string | null
+          pedido_em: string | null
+          pedido_motivo: string | null
+          pedido_produtos: boolean | null
+          pedido_servico: boolean | null
+          pedido_status: string | null
+          pedido_tipos: string[] | null
+          plano: string | null
+          plano_motivo: string | null
+          por_plano: boolean
+          producao_situacao: string
+          tem_nota_real: boolean
+          termos_hash: string | null
+          termos_versao: string | null
+          testes: string[] | null
+        }[]
+      }
+      fiscal_admin_bloquear_loja: { Args: { p_bloqueada: boolean; p_user_id: string }; Returns: boolean }
+      fiscal_admin_capacidade: {
+        Args: never
+        Returns: {
+          externas_homologacao: number
+          franquia: number
+          notas_mes: number
+          teto_homologacao: number
+          usadas_homologacao: number
+        }[]
+      }
+      fiscal_admin_decidir_pedido: {
+        Args: { p_motivo?: string | null; p_pedido_id: string; p_produtos: boolean; p_servico: boolean }
+        Returns: string
+      }
+      fiscal_admin_definir_acesso_por_plano: { Args: { p_ligada: boolean }; Returns: boolean }
+      fiscal_admin_definir_capacidade: {
+        Args: { p_externas_homologacao: number; p_franquia: number; p_teto_homologacao: number }
+        Returns: number
+      }
+      fiscal_admin_definir_limite_plano: { Args: { p_limite: number | null; p_plano: string }; Returns: number | null }
+      fiscal_admin_pedidos: {
+        Args: never
+        Returns: {
+          aprovado_produtos: boolean | null
+          aprovado_servico: boolean | null
+          certificado_validade: string | null
+          cnpj: string
+          cnpj_mudou: boolean
+          com_acesso: boolean
+          decidido_em: string | null
+          id: string
+          motivo: string | null
+          nome_loja: string | null
+          plano: string | null
+          produtos_liberados: boolean
+          servico_liberado: boolean
+          solicitado_em: string
+          status: string
+          testes: string[] | null
+          tipos: string[]
+          user_id: string
+        }[]
+      }
+      fiscal_admin_planos: {
+        Args: never
+        Returns: {
+          acesso_por_plano: boolean
+          bloqueadas: string[] | null
+          limite_profissional: number | null
+          limite_ultra: number | null
+          lojas_profissional: number
+          lojas_ultra: number
+        }[]
+      }
       fn_aplicacoes_resumo: {
         Args: {
           p_data_fim?: string
