@@ -3083,6 +3083,7 @@ export type Database = {
         Row: {
           ambiente: string
           ambiente_emissor: string | null
+          autorizada_em: string | null
           cancelada_em: string | null
           chave: string | null
           created_at: string
@@ -3115,6 +3116,7 @@ export type Database = {
         Insert: {
           ambiente: string
           ambiente_emissor?: string | null
+          autorizada_em?: string | null
           cancelada_em?: string | null
           chave?: string | null
           created_at?: string
@@ -3147,6 +3149,7 @@ export type Database = {
         Update: {
           ambiente?: string
           ambiente_emissor?: string | null
+          autorizada_em?: string | null
           cancelada_em?: string | null
           chave?: string | null
           created_at?: string
@@ -6881,6 +6884,10 @@ export type Database = {
           hash_sha256: string
           versao: string
         }[]
+      }
+      fiscal_prazo_cancelamento: {
+        Args: { p_nota_id: string }
+        Returns: { agora: string; autorizada_em: string | null; minutos: number | null; tipo: string }[]
       }
       fiscal_minha_producao_produtos: {
         Args: never

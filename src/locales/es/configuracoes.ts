@@ -1132,6 +1132,28 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
         motivoNota: "Motivo: {{motivo}}",
         solicitado: "Cancelación solicitada. Haz clic en Actualizar estado en unos instantes.",
         concluido: "NFS-e cancelada.",
+        recusado: "El municipio no aceptó la cancelación. La factura sigue vigente.",
+        // Solo informa: quien decide es la Sefaz o el municipio.
+        prazo: {
+          minutos_zero: "Queda menos de 1 minuto para cancelar.",
+          minutos_one: "Queda {{count}} minuto para cancelar.",
+          minutos_other: "Quedan {{count}} minutos para cancelar.",
+          horas_zero: "Queda menos de 1 hora para cancelar.",
+          horas_one: "Queda {{count}} hora para cancelar.",
+          horas_other: "Quedan {{count}} horas para cancelar.",
+          encerrado: "El plazo normal ya pasó. Todavía puede intentarlo; quien decide es la Sefaz.",
+          municipio: "El plazo lo define su municipio.",
+          recusaSefaz: "Plazo de cancelación vencido. El plazo de la Sefaz para cancelar esta factura ya pasó. Hable con su contador.",
+          recusaMunicipio:
+            "Plazo de cancelación vencido. El plazo definido por el municipio para cancelar esta factura ya pasó. Hable con su contador.",
+        },
+        mercadoria: {
+          pergunta: "¿El cliente ya se llevó la mercadería?",
+          sim: "Sí",
+          nao: "No",
+          devolucao:
+            "Si la mercadería salió, el camino es la devolución. La devolución por factura todavía no está disponible en MecApp; hable con su contador.",
+        },
       },
       separar: {
         explicacao: "Esta OS tiene una pieza incluida en el precio del servicio. La NFS-e solo puede contener la mano de obra. Separe la pieza para emitir.",

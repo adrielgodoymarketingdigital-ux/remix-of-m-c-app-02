@@ -39,6 +39,8 @@ import { ErroDocumentoTomador, useSalvarDocumentoTomador } from "@/hooks/useSalv
 import { dataBrasiliaISO } from "@/lib/dataBrasilia";
 import { useNotaProdutosOS } from "@/hooks/useNotaProdutosOS";
 import { useNotaProdutosEmissao } from "@/hooks/useNotaProdutosEmissao";
+import { usePrazoCancelamento } from "@/hooks/usePrazoCancelamento";
+import { textoDaRecusa } from "@/lib/fiscal/prazoCancelamento";
 import { useProducaoProdutos } from "@/hooks/useProducaoProdutos";
 import {
   modeloNotaProdutos,
@@ -142,6 +144,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
 
   const copiasNfse = useCopiasNota(nota, habilitado);
   const copiasProdutos = useCopiasNota(emissaoProdutos.nota, habilitado && comProdutos);
+  const prazoProdutos = usePrazoCancelamento(emissaoProdutos.nota?.id, cancelandoProdutos);
 
   if (!habilitado || !ambiente) return <AvisoPecaSeparadaOS avarias={avarias} className="mt-3" />;
 
@@ -198,7 +201,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
 
   const mostrarErro = (err: unknown) => {
     const e = err instanceof ErroFiscal ? err : null;
-    const msg = err instanceof Error ? err.message : t("nfse.os.erroCarregar");
+    const msg = err instanceof Error ? textoDaRecusa(err.message, t) : t("nfse.os.erroCarregar");
     toast.error(e?.faltando?.length ? `${msg} ${e.faltando.join(", ")}` : msg);
   };
 
@@ -412,6 +415,7 @@ export function NfseOrdemServico({ ordemId, onOsAlterada, avarias }: { ordemId: 
                 cancelando={emissaoProdutos.cancelar.isPending}
                 onConfirmar={(motivo) => void confirmarCancelamentoProdutos(motivo)}
                 produtos={emissaoProdutos.nota.tipo === "nfe" ? "NF-e" : "NFC-e"}
+                prazo={prazoProdutos}
               />
             )}
             <DialogDadosFiscaisItemAvulso ordemId={ordemId} item={itemDadosFiscais} onFechar={() => setItemDadosFiscais(null)} />

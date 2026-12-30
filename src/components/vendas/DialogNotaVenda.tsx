@@ -9,9 +9,11 @@ import { useCopiasNota } from "@/hooks/useCopiasNota";
 import type { CopiaDaConsulta } from "@/hooks/useNfse";
 import { useNotaProdutosEmissao } from "@/hooks/useNotaProdutosEmissao";
 import { motivoDaFalha, useSituacaoNotaVenda, useVendaGravada } from "@/hooks/useNotaVenda";
+import { usePrazoCancelamento } from "@/hooks/usePrazoCancelamento";
 import type { NotaVendaDisponivel } from "@/hooks/useNotaVendaDisponivel";
 import { corpoCancelamentoNfse, mascararDocumento, podeConfirmarEmissao } from "@/lib/fiscal/nfse";
 import { corpoEmissaoVenda } from "@/lib/fiscal/pdvNota";
+import { textoDaRecusa } from "@/lib/fiscal/prazoCancelamento";
 
 /** Vendas › nota fiscal da venda do PDV: emitir, consultar, cancelar e baixar, no mesmo painel da nota de produtos da OS. */
 export function DialogNotaVenda({ grupoVenda, fiscal, onFechar }: { grupoVenda: string; fiscal: NotaVendaDisponivel; onFechar: () => void }) {
@@ -26,8 +28,9 @@ export function DialogNotaVenda({ grupoVenda, fiscal, onFechar }: { grupoVenda: 
   const [confirmando, setConfirmando] = useState(false);
   const [entende, setEntende] = useState(false);
   const [cancelandoAberto, setCancelandoAberto] = useState(false);
+  const prazo = usePrazoCancelamento(nota?.id, cancelandoAberto);
 
-  const mostrarErro = (err: unknown) => toast.error(motivoDaFalha(err, tFiscal("nfse.os.erroCarregar")));
+  const mostrarErro = (err: unknown) => toast.error(textoDaRecusa(motivoDaFalha(err, tFiscal("nfse.os.erroCarregar")), tFiscal));
 
   const emitirNota = async () => {
     if (!ambiente || !podeConfirmarEmissao(ambiente, entende)) return;
@@ -121,6 +124,7 @@ export function DialogNotaVenda({ grupoVenda, fiscal, onFechar }: { grupoVenda: 
           cancelando={cancelar.isPending}
           onConfirmar={(motivo) => void confirmarCancelamento(motivo)}
           produtos={nota.tipo === "nfe" ? "NF-e" : "NFC-e"}
+          prazo={prazo}
         />
       )}
     </>

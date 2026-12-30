@@ -23,6 +23,7 @@ import {
   podeConfirmarEmissao,
   type StatusNfse,
 } from "@/lib/fiscal/nfse";
+import { textoDaRecusa } from "@/lib/fiscal/prazoCancelamento";
 import type { AvisoReformaNfse, SituacaoTomadorNfse } from "@/lib/fiscal/reformaTributaria";
 import { arquivosParaBaixar, copiaPendente, type CopiaNota, type TipoArquivoNota } from "@/lib/fiscal/copiaNota";
 import { CopiaNotaFiscal } from "@/components/fiscal/CopiaNotaFiscal";
@@ -102,8 +103,8 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
   const acoes = acoesNfse(p.nota);
   const cancelamento = estadoCancelamentoNfse(p.nota);
   const ocupado = p.emitindo || p.atualizando || p.cancelando === true;
-  // Pedido feito: "Atualizar" confere no emissor até ele confirmar.
-  const atualizar = acoes.atualizar || cancelamento === "aguardando";
+  // Pedido feito: "Atualizar" confere no emissor até ele confirmar, mesmo depois de uma recusa.
+  const atualizar = acoes.atualizar || cancelamento === "aguardando" || cancelamento === "recusado";
   const dataCancelada = dataCancelamentoNfse(p.nota?.cancelada_em);
   const ambiente = p.ambiente ?? "homologacao";
   const real = ambiente === "producao";
@@ -136,7 +137,7 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
       </div>
 
       {p.erroCarregar && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
-      {p.nota?.motivo_erro && <p className="text-sm text-muted-foreground" data-testid="nfse-os-motivo">{p.nota.motivo_erro}</p>}
+      {p.nota?.motivo_erro && <p className="text-sm text-muted-foreground" data-testid="nfse-os-motivo">{textoDaRecusa(p.nota.motivo_erro, t)}</p>}
       {cancelamento === "aguardando" && (
         <p
           className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
@@ -151,6 +152,15 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
               </span>
             )}
           </span>
+        </p>
+      )}
+      {cancelamento === "recusado" && (
+        <p
+          className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+          data-testid="nfse-os-cancelamento-recusado"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t("nfse.os.cancelamento.recusado")}</span>
         </p>
       )}
       {cancelamento === "cancelada" && (
@@ -220,7 +230,7 @@ export function PainelNfseOS(p: PainelNfseOSProps) {
             {t(tipo === "pdf" ? "nfse.os.baixarPdf" : tipo === "xml" ? "nfse.os.baixarXml" : "nfse.os.copia.baixarXmlCancelamento")}
           </Button>
         ))}
-        {cancelamento === "pode_cancelar" && p.onCancelar && (
+        {(cancelamento === "pode_cancelar" || cancelamento === "recusado") && p.onCancelar && (
           <Button type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
             disabled={ocupado} onClick={p.onCancelar} data-testid="nfse-os-cancelar">
             {p.cancelando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Ban className="mr-2 h-4 w-4" />}

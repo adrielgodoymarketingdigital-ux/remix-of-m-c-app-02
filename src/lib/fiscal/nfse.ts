@@ -174,6 +174,8 @@ export interface NotaNfseOS {
   cancelada_em?: string | null;
   /** Hora do pedido de cancelamento (retorno->>cancelamento_solicitado_em). */
   cancelamento_solicitado_em?: string | null;
+  /** NFS-e: quando o município recusou o pedido (retorno->>cancelamento_recusado_em). O motivo está em motivo_erro. */
+  cancelamento_recusado_em?: string | null;
 }
 
 /**
@@ -226,16 +228,18 @@ export function corpoCancelamentoNfse(notaId: string, motivo: string): Record<st
  * Situação do cancelamento da nota mais recente:
  *   "pode_cancelar": autorizada e nada pedido ainda (mostra o botão);
  *   "aguardando": pedido feito, o emissor ainda não confirmou;
+ *   "recusado": o município não aceitou; a nota continua valendo e dá para pedir de novo;
  *   "cancelada": confirmada pelo emissor;
  *   null: sem nota, processando, rejeitada ou erro (nada a mostrar).
  */
-export type EstadoCancelamentoNfse = "pode_cancelar" | "aguardando" | "cancelada";
+export type EstadoCancelamentoNfse = "pode_cancelar" | "aguardando" | "recusado" | "cancelada";
 
 export function estadoCancelamentoNfse(nota: NotaNfseOS | null): EstadoCancelamentoNfse | null {
   if (!nota) return null;
   if (nota.status === "cancelada") return "cancelada";
   if (nota.status !== "autorizada") return null;
-  return nota.motivo_cancelamento ? "aguardando" : "pode_cancelar";
+  if (!nota.motivo_cancelamento) return "pode_cancelar";
+  return nota.cancelamento_recusado_em ? "recusado" : "aguardando";
 }
 
 /** Depois disso sem confirmação do emissor, a caixa sugere falar com o suporte ou o contador. */

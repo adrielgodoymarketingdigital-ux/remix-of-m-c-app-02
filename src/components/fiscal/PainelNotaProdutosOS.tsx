@@ -10,6 +10,7 @@ import { acoesNfse, type AmbienteNfse, dataCancelamentoNfse, podePedirCancelamen
 import type { NotaProdutosOS } from "@/hooks/useNotaProdutosEmissao";
 import type { ItemNotaProdutosOS, SituacaoNotaProdutos } from "@/lib/fiscal/notaProdutosOS";
 import { arquivosParaBaixar, copiaPendente, type CopiaNota, type TipoArquivoNota } from "@/lib/fiscal/copiaNota";
+import { textoDaRecusa } from "@/lib/fiscal/prazoCancelamento";
 import { textoAliquota } from "@/lib/fiscal/perfilFiscalLoja";
 import { formatCurrency } from "@/lib/formatters";
 
@@ -121,7 +122,7 @@ export function PainelNotaProdutosOS(p: PainelNotaProdutosOSProps) {
         </p>
       )}
       {p.erroNota && <p className="text-xs text-destructive">{t("nfse.os.erroCarregar")}</p>}
-      {nota?.motivo_erro && <p className="break-words text-sm text-muted-foreground" data-testid="nota-produtos-motivo">{nota.motivo_erro}</p>}
+      {nota?.motivo_erro && <p className="break-words text-sm text-muted-foreground" data-testid="nota-produtos-motivo">{textoDaRecusa(nota.motivo_erro, t)}</p>}
 
       {(aguardando || recusado) && (
         <p

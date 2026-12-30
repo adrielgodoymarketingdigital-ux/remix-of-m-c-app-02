@@ -1144,6 +1144,28 @@ const configuracoes = {
         motivoNota: "Motivo: {{motivo}}",
         solicitado: "Cancelamento solicitado. Clique em Atualizar status em alguns instantes.",
         concluido: "NFS-e cancelada.",
+        recusado: "O município não aceitou o cancelamento. A nota continua valendo.",
+        // Só informa: quem decide é a Sefaz ou o município.
+        prazo: {
+          minutos_zero: "Resta menos de 1 minuto para cancelar.",
+          minutos_one: "Resta {{count}} minuto para cancelar.",
+          minutos_other: "Restam {{count}} minutos para cancelar.",
+          horas_zero: "Resta menos de 1 hora para cancelar.",
+          horas_one: "Resta {{count}} hora para cancelar.",
+          horas_other: "Restam {{count}} horas para cancelar.",
+          encerrado: "O prazo normal já passou. Você ainda pode tentar; quem decide é a Sefaz.",
+          municipio: "O prazo é definido pelo seu município.",
+          recusaSefaz: "Prazo de cancelamento encerrado. O prazo da Sefaz para cancelar esta nota já passou. Fale com seu contador.",
+          recusaMunicipio:
+            "Prazo de cancelamento encerrado. O prazo definido pelo município para cancelar esta nota já passou. Fale com seu contador.",
+        },
+        mercadoria: {
+          pergunta: "O cliente já levou a mercadoria?",
+          sim: "Sim",
+          nao: "Não",
+          devolucao:
+            "Se a mercadoria saiu, o caminho é a devolução. A devolução por nota ainda não está disponível no MecApp; fale com o seu contador.",
+        },
       },
       separar: {
         explicacao: "Esta OS tem uma peça embutida no preço do serviço. A NFS-e só pode conter a mão de obra. Separe a peça para emitir.",
