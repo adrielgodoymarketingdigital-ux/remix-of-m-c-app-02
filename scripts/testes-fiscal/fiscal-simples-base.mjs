@@ -41,6 +41,7 @@ CREATE TABLE public.assinaturas (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), 
   plano_tipo public.plano_tipo NOT NULL, status public.status_assinatura NOT NULL, data_fim timestamptz, updated_at timestamptz DEFAULT now(),
   bloqueado_admin boolean DEFAULT false, bloqueado_tipo text);
 ALTER TABLE public.assinaturas ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.profiles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid UNIQUE, mercado text NOT NULL DEFAULT 'BR');
 CREATE TABLE public.notifications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, title text NOT NULL,
   body text NOT NULL, url text, type text, sent_at timestamptz DEFAULT now());
 `;

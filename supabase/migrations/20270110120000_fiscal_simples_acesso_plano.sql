@@ -82,7 +82,7 @@ CREATE POLICY "admin ve limites por plano"
 -- 2) O plano da loja (único lugar da regra)
 -- ---------------------------------------------------------------------
 -- plano: profissional | ultra | NULL. motivo (quando NULL):
---   sem_assinatura | bloqueado | teste | gratuito | plano_menor | vencido
+--   fora_do_brasil | sem_assinatura | bloqueado | teste | gratuito | plano_menor | vencido
 CREATE OR REPLACE FUNCTION public.fiscal_plano_da_loja(p_user_id uuid)
 RETURNS TABLE (plano text, motivo text)
 LANGUAGE plpgsql
@@ -95,6 +95,14 @@ DECLARE
   v_plano  text;
   v_status text;
 BEGIN
+  -- Nota fiscal brasileira: loja de outro país não entra pelo plano, e a tela não mostra nem o aviso.
+  IF EXISTS (SELECT 1 FROM public.profiles pr
+              WHERE pr.user_id = p_user_id
+                AND coalesce(nullif(to_jsonb(pr) ->> 'mercado', ''), 'BR') <> 'BR') THEN
+    RETURN QUERY SELECT NULL::text, 'fora_do_brasil'::text;
+    RETURN;
+  END IF;
+
   SELECT s.plano_tipo::text AS tipo, s.status::text AS status, s.data_fim, s.updated_at,
          s.bloqueado_admin, s.bloqueado_tipo
     INTO a FROM public.assinaturas s WHERE s.user_id = p_user_id LIMIT 1;

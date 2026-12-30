@@ -85,6 +85,15 @@ await teste("chave ligada: Profissional e Ultra entram; teste, gratuito e vencid
   await chave(true);
 });
 
+await teste("loja de fora do Brasil: não entra pelo plano, nem com o plano em dia; liberação manual continua", async () => {
+  await db.query("INSERT INTO public.profiles (user_id, mercado) VALUES ($1, 'ES_LATAM'), ($2, 'IT'), ($3, 'BR')", [C, A, B]);
+  assert.deepEqual([await plano(C), await acesso(C)], [[null, "fora_do_brasil"], "nao_liberado"]);
+  assert.deepEqual(await plano(B), [null, "sem_assinatura"]);
+  assert.equal(await acesso(A), "liberado");
+  await db.query("DELETE FROM public.profiles");
+  assert.equal(await acesso(C), "liberado", "sem perfil = Brasil, como o padrão da coluna");
+});
+
 await teste("bloqueio do admin vence plano, liberação manual e chave geral; desbloquear devolve", async () => {
   await adm("SELECT public.fiscal_admin_definir_global(true)");
   for (const u of [A, C]) {
