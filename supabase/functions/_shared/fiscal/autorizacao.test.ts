@@ -1,7 +1,7 @@
 // deno test supabase/functions/_shared/fiscal/autorizacao.test.ts
 // Hora real da autorização e recusa do cancelamento por prazo. Nenhuma chamada de rede.
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { campoAutorizadaEm, dataComFuso } from "./autorizacao.ts";
+import { campoAutorizadaEm, dataComFuso, dataDaSefaz } from "./autorizacao.ts";
 import { MSG_PRAZO_ENCERRADO_SEFAZ, recusaDeCancelamento, traduzirRecusaCancelamento } from "./produtos.ts";
 import {
   criarSpedyNfse,
@@ -28,6 +28,44 @@ Deno.test("dataComFuso: só aceita fuso explícito e devolve UTC", () => {
   }
 });
 
+Deno.test("dataDaSefaz (NFC-e/NF-e): sem fuso é Brasília; com fuso vale o que veio", () => {
+  for (const [v, esperado] of [
+    ["2027-01-04T12:00:00", "2027-01-04T15:00:00.000Z"],
+    ["2027-01-04 12:00:00", "2027-01-04T15:00:00.000Z"],
+    ["2027-01-04T12:00", "2027-01-04T15:00:00.000Z"],
+    [" 2027-01-04T12:00:00.1234567 ", "2027-01-04T15:00:00.123Z"],
+    // Virada do dia, do mês, do ano e de fevereiro (bissexto e não).
+    ["2027-01-04T20:59:59", "2027-01-04T23:59:59.000Z"],
+    ["2027-01-04T21:00:00", "2027-01-05T00:00:00.000Z"],
+    ["2027-01-04T00:00:00", "2027-01-04T03:00:00.000Z"],
+    ["2026-12-31T23:59:59", "2027-01-01T02:59:59.000Z"],
+    ["2027-02-28T23:30:00", "2027-03-01T02:30:00.000Z"],
+    ["2028-02-29T23:30:00", "2028-03-01T02:30:00.000Z"],
+    // Datas em que o horário de verão começava e acabava: sempre -03:00.
+    ["2027-10-17T00:00:00", "2027-10-17T03:00:00.000Z"],
+    ["2027-11-07T00:30:00", "2027-11-07T03:30:00.000Z"],
+    ["2027-02-20T23:30:00", "2027-02-21T02:30:00.000Z"],
+    // Fuso explícito: respeitado (Acre -05:00, UTC).
+    ["2027-01-04T10:00:00-05:00", "2027-01-04T15:00:00.000Z"],
+    ["2027-01-04T15:00:00Z", "2027-01-04T15:00:00.000Z"],
+  ]) assertEquals(dataDaSefaz(v), esperado, v);
+  for (const v of ["2027-01-04", "2027-01-04T12", "04/01/2027 12:00", "2027-02-29T12:00:00", "2027-02-31T12:00:00", "2027-13-01T12:00:00", "2027-01-04T25:00:00", "2027-01-04T12:60:00", "", "x", null, undefined, 1767538800000, {}]) {
+    assertEquals(dataDaSefaz(v), null, String(v));
+  }
+});
+
+Deno.test("adaptador: a mesma data sem fuso vale na NFC-e e na NF-e, e continua sem valer na NFS-e", async () => {
+  const ler = async (date: unknown) => {
+    const fetch = (() => Promise.resolve(new Response(JSON.stringify({ id: "1", status: "authorized", authorization: { date } }), { status: 200 }))) as typeof globalThis.fetch;
+    const produtos = criarSpedyProdutos({ fetch });
+    return [await produtos.consultar("nfce", "k", "1"), await produtos.consultar("nfe", "k", "1"), await criarSpedyNfse({ fetch }).consultar("k", "1")].map((n) => n.autorizadaEm);
+  };
+  const quinze = "2027-01-04T15:00:00.000Z";
+  assertEquals(await ler("2027-01-04T12:00:00"), [quinze, quinze, undefined]);
+  assertEquals(await ler("2027-01-04T11:00:00-04:00"), [quinze, quinze, quinze]);
+  for (const v of ["2027-02-31T12:00:00", "x", null, undefined]) assertEquals(await ler(v), [undefined, undefined, undefined], String(v));
+});
+
 Deno.test("nota do emissor: autorizadaEm só com fuso; sem ele o campo nem aparece", () => {
   const nota = (date?: string) => notaDoEmissor({ id: "1", status: "authorized", authorization: { protocol: "p", date } });
   assertEquals(nota("2027-01-04T12:00:00-03:00").autorizadaEm, "2027-01-04T15:00:00.000Z");
@@ -40,6 +78,9 @@ Deno.test("campoAutorizadaEm: sem a coluna, sem hora ou já gravada não grava n
   assertEquals(campoAutorizadaEm({}, { autorizadaEm }), {});
   assertEquals(campoAutorizadaEm({ autorizada_em: null }, {}), {});
   assertEquals(campoAutorizadaEm({ autorizada_em: "2027-01-01T00:00:00Z" }, { autorizadaEm }), {});
+  // No futuro não grava; no mesmo instante e depois, grava.
+  assertEquals(campoAutorizadaEm({ autorizada_em: null }, { autorizadaEm }, "2027-01-04T14:59:59.999Z"), {});
+  assertEquals(campoAutorizadaEm({ autorizada_em: null }, { autorizadaEm }, autorizadaEm), { autorizada_em: autorizadaEm });
 });
 
 Deno.test("recusa por prazo: pelo código 501/220, mesmo sem a palavra prazo; outros números não enganam", () => {

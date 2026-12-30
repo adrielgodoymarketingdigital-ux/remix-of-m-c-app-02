@@ -9,6 +9,7 @@
 // "production" no bloco emite nota REAL até dentro do sandbox: configurar() nunca
 // grava esse valor e não mexe num bloco que já esteja assim. Só configurarProducao()
 // grava, e só no adaptador criado com ambiente "producao".
+import { dataDaSefaz } from "./autorizacao.ts";
 import { AMBIENTE_HOMOLOGACAO, AMBIENTE_PRODUCAO } from "./nfse.ts";
 import type { ModeloNotaProdutos } from "./notaProdutosOS.ts";
 import {
@@ -35,8 +36,10 @@ function notaDeProdutos(corpo: unknown): NotaProdutosEmissor {
   const base = notaDoEmissor(corpo);
   const n = semEnvelope(corpo) as Bloco;
   const serie = n.series;
+  const autorizadaEm = dataDaSefaz((n.authorization as Bloco | null | undefined)?.date);
   return {
     ...base,
+    ...(autorizadaEm && { autorizadaEm }),
     serie: typeof serie === "number" || typeof serie === "string" ? String(serie) : null,
     chave: texto(n.accessKey),
     protocoloCancelamento: texto((n.cancellation as Bloco | null | undefined)?.protocol),
