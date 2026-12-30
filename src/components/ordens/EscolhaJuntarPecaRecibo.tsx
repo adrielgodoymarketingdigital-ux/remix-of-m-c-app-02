@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
  * Escolha feita NA HORA de imprimir/gerar PDF/enviar: peça separada do serviço
  * aparece somada ao serviço ("só o total") ou em linha própria ("separado").
  * Vale só para aquele documento; a configuração da loja não muda. Quem decide
- * se aparece é quem chama (osTemPecaSeparada). Estilos inline: também é usada
+ * se aparece é quem chama (osTemPecaParaJuntar). Estilos inline: também é usada
  * no modal de impressão (.print-trigger-container), que não usa os componentes da UI.
  */
 export function EscolhaJuntarPecaRecibo({ juntar, onChange }: { juntar: boolean; onChange: (juntar: boolean) => void }) {

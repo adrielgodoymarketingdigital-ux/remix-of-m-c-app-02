@@ -24,7 +24,7 @@ import {
   DUAS_OS_MARGEM_MM,
 } from "@/lib/paper-size-utils";
 import { gerarOrdemServicoPDF, gerarOrdemServicoCupom80mmPDF } from "@/lib/gerarOrdemServicoPDF";
-import { decidirJuntarPecaSeparada, osTemPecaSeparada } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, osTemPecaParaJuntar } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { EscolhaJuntarPecaRecibo } from "./EscolhaJuntarPecaRecibo";
 import { toast } from "sonner";
 import {
@@ -302,7 +302,7 @@ export const ImpressaoOrdemServico = ({
 
   // Peça separada do serviço: escolha SÓ desta impressão (não grava nada). Começa
   // no padrão da loja; sem peça separada não aparece e os documentos seguem o padrão.
-  const temPecaSeparada = osTemPecaSeparada(avariasData);
+  const temPecaSeparada = osTemPecaParaJuntar(avariasData);
   const [escolhaJuntar, setEscolhaJuntar] = useState<boolean | null>(null);
   const juntarPecaSeparada = temPecaSeparada ? decidirJuntarPecaSeparada(escolhaJuntar, configuracaoLoja) : undefined;
 

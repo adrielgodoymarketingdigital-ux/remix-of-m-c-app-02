@@ -9,12 +9,14 @@
  * linha da peça. É só apresentação: o total do documento não muda, e nada
  * disso vale para a NFS-e, valores gravados, lucro, relatórios ou estoque.
  *
- * Só entram peças com `separado_da_linha`; peça do cadastro fica como hoje.
+ * Só entram peças com `separado_da_linha` e peças do estoque vinculadas a um serviço
+ * (`vinculos_servico`), estas só nas unidades do serviço; as outras ficam como hoje.
  * A linha de origem é achada pelo linha_id; sem linha_id, pela posição — e aí
  * só se a linha ainda tem a marca da separação (peca_valor = 0). Se a linha não
  * for achada (OS editada depois), a peça continua aparecendo separada: nunca
  * some valor do documento.
  */
+import { vinculosDoItem } from "./pecaVinculadaServico.ts";
 import { valorLinhaProduto } from "./totaisPecasOS.ts";
 
 export interface ConfigJuntarPeca {
@@ -39,8 +41,8 @@ export function decidirJuntarPecaSeparada(
 }
 
 /**
- * A OS tem peça separada do serviço ("Separar a peça")? Só nela aparecem a
- * escolha na impressão e o aviso; nas outras OS nada muda.
+ * A OS tem peça separada do serviço ("Separar a peça")? É o critério dos avisos
+ * fiscais. Para a escolha na impressão, ver osTemPecaParaJuntar.
  */
 export function osTemPecaSeparada(avarias: unknown): boolean {
   const produtos = (avarias as { produtos_utilizados?: unknown } | null | undefined)?.produtos_utilizados;
@@ -48,6 +50,15 @@ export function osTemPecaSeparada(avarias: unknown): boolean {
     const chave = (p as { separado_da_linha?: unknown } | null)?.separado_da_linha;
     return typeof chave === "string" && chave !== "";
   });
+}
+
+/** A escolha "só o total" aparece na impressão: peça separada ou peça do estoque de um serviço da OS. */
+export function osTemPecaParaJuntar(avarias: unknown): boolean {
+  if (osTemPecaSeparada(avarias)) return true;
+  const a = avarias as { produtos_utilizados?: unknown; servicos_realizados?: unknown } | null | undefined;
+  if (!Array.isArray(a?.produtos_utilizados) || !Array.isArray(a.servicos_realizados)) return false;
+  const servicos = a.servicos_realizados as LinhaServicoDoc[];
+  return a.produtos_utilizados.some((p) => unidadesPorLinha(p, servicos).length > 0);
 }
 
 export interface LinhaServicoDoc {
@@ -85,6 +96,18 @@ export function indiceDaLinha(servicos: LinhaServicoDoc[], chave: string): numbe
   return i;
 }
 
+/** Unidades da peça do estoque usadas por linha de serviço que ainda está na OS (nunca mais que a peça tem). */
+function unidadesPorLinha(p: unknown, servicos: LinhaServicoDoc[]): { indice: number; unidades: number }[] {
+  let livres = Number((p as ItemProdutoDoc | null)?.quantidade) || 1;
+  return vinculosDoItem(p as object | null).flatMap((v) => {
+    const indice = servicos.findIndex((s) => s?.linha_id === v.linha_id);
+    const unidades = Math.min(v.quantidade, livres);
+    if (indice < 0 || unidades <= 0) return [];
+    livres -= unidades;
+    return [{ indice, unidades }];
+  });
+}
+
 /**
  * Serviços e peças/produtos como o documento do cliente deve mostrar.
  * Desligada (padrão): devolve os MESMOS arrays, sem cópia.
@@ -94,14 +117,27 @@ export function itensDocumentoCliente<S extends LinhaServicoDoc, P extends ItemP
   produtos: P[],
   juntar: boolean,
 ): { servicos: S[]; produtos: P[] } {
-  if (!juntar || !produtos.some((p) => p && typeof p.separado_da_linha === "string" && p.separado_da_linha !== "")) {
-    return { servicos, produtos };
-  }
+  if (!juntar) return { servicos, produtos };
   const somar = new Map<number, number>();
   const restantes: P[] = [];
   for (const p of produtos) {
     const chave = p && typeof p.separado_da_linha === "string" ? p.separado_da_linha : "";
     const i = chave ? indiceDaLinha(servicos, chave) : -1;
+    const doServico = chave ? [] : unidadesPorLinha(p, servicos);
+    if (doServico.length > 0) {
+      // A última parte leva a sobra dos centavos: o total do documento não muda.
+      const quantidade = Number(p.quantidade) || 1;
+      let valor = valorLinhaProduto(p);
+      let resta = quantidade;
+      for (const { indice, unidades } of doServico) {
+        const parte = unidades === resta ? valor : centavos((valor * unidades) / resta);
+        somar.set(indice, (somar.get(indice) ?? 0) + parte);
+        valor = centavos(valor - parte);
+        resta -= unidades;
+      }
+      if (resta > 0) restantes.push({ ...p, quantidade: resta, preco_total: valor });
+      continue;
+    }
     if (i < 0) {
       restantes.push(p);
       continue;

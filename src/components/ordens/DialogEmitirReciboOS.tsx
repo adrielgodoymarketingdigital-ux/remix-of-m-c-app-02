@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { camposDocumentoLoja } from "@/lib/documentoLoja";
-import { decidirJuntarPecaSeparada, osTemPecaSeparada } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
+import { decidirJuntarPecaSeparada, osTemPecaParaJuntar } from "@/lib/ordemServico/juntarPecaSeparadaRecibo";
 import { EscolhaJuntarPecaRecibo } from "./EscolhaJuntarPecaRecibo";
 import {
   Dialog,
@@ -266,7 +266,7 @@ export function DialogEmitirReciboOS({ open, onOpenChange, ordem }: DialogEmitir
 
         {renderConteudo()}
 
-        {osTemPecaSeparada(ordem.avarias) && !bloqueado && (
+        {osTemPecaParaJuntar(ordem.avarias) && !bloqueado && (
           <EscolhaJuntarPecaRecibo
             juntar={decidirJuntarPecaSeparada(escolhaJuntar, configLoja)}
             onChange={setEscolhaJuntar}

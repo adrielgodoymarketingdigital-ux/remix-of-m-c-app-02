@@ -2,7 +2,7 @@
 // "Mostrar só o total no recibo": regra única dos documentos do cliente.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decidirJuntarPecaSeparada, itensDocumentoCliente, juntarPecaSeparadaAtiva, osTemPecaSeparada } from "./juntarPecaSeparadaRecibo.ts";
+import { decidirJuntarPecaSeparada, itensDocumentoCliente, juntarPecaSeparadaAtiva, osTemPecaParaJuntar, osTemPecaSeparada } from "./juntarPecaSeparadaRecibo.ts";
 import { valorLinhaProduto, valorLinhaServico } from "./totaisPecasOS.ts";
 import { maoDeObraDaOS } from "../../../supabase/functions/_shared/fiscal/nfseRegras.ts";
 
@@ -125,4 +125,45 @@ test("osTemPecaSeparada: só OS com peça de separado_da_linha mostra a escolha 
   assert.equal(osTemPecaSeparada({ produtos_utilizados: "x" }), false);
   assert.equal(osTemPecaSeparada(null), false);
   assert.equal(osTemPecaSeparada(undefined), false);
+});
+
+// ---------- Peça do estoque vinculada ao serviço ----------
+const servicoA = { id: "s1", nome: "Troca de tela", preco: 100, linha_id: "la" };
+const servicoB = { id: "s2", nome: "Troca de conector", preco: 50, linha_id: "lb" };
+const vinculada = (quantidade: number, preco_total: number, vinculos_servico: { linha_id: string; quantidade: number }[]) =>
+  ({ id: "p1", nome: "Tela", tipo: "peca" as const, quantidade, preco_unitario: 33.33, preco_total, vinculos_servico });
+const somaDoc = (d: { servicos: { preco?: unknown }[]; produtos: { preco_total?: unknown }[] }) =>
+  Math.round([...d.servicos.map((s) => Number(s.preco)), ...d.produtos.map((p) => Number(p.preco_total))].reduce((a, b) => a + b, 0) * 100) / 100;
+
+test("peça do estoque: junta no serviço dela; desligada, tudo igual", () => {
+  const produtos = [vinculada(1, 200, [{ linha_id: "la", quantidade: 1 }])];
+  const r = itensDocumentoCliente([servicoA, servicoB], produtos, true);
+  assert.deepEqual(r.servicos.map((s) => s.preco), [300, 50]);
+  assert.equal(r.produtos.length, 0);
+  assert.equal(itensDocumentoCliente([servicoA], produtos, false).produtos, produtos);
+});
+
+test("peça do estoque: só as unidades do serviço somam e o total não muda", () => {
+  const r = itensDocumentoCliente([servicoA, servicoB], [vinculada(3, 100, [{ linha_id: "la", quantidade: 1 }, { linha_id: "lb", quantidade: 1 }])], true);
+  assert.deepEqual(r.produtos.map((p) => p.quantidade), [1]);
+  assert.equal(somaDoc(r), 250);
+  const todas = itensDocumentoCliente([servicoA, servicoB], [vinculada(2, 100.01, [{ linha_id: "la", quantidade: 1 }, { linha_id: "lb", quantidade: 1 }])], true);
+  assert.equal(todas.produtos.length, 0);
+  assert.equal(somaDoc(todas), 250.01);
+});
+
+test("peça do estoque: unidade compartilhada soma uma vez; serviço fora da OS deixa a peça separada", () => {
+  const dividida = itensDocumentoCliente([servicoA, servicoB], [vinculada(1, 200, [{ linha_id: "la", quantidade: 1 }, { linha_id: "lb", quantidade: 0 }])], true);
+  assert.deepEqual(dividida.servicos.map((s) => s.preco), [300, 50]);
+  const orfa = [vinculada(1, 200, [{ linha_id: "sumiu", quantidade: 1 }])];
+  assert.equal(itensDocumentoCliente([servicoA], orfa, true).produtos, orfa);
+});
+
+test("osTemPecaParaJuntar: vale para a peça do estoque, sem virar aviso fiscal", () => {
+  const os = { servicos_realizados: [servicoA], produtos_utilizados: [vinculada(1, 200, [{ linha_id: "la", quantidade: 1 }])] };
+  assert.equal(osTemPecaParaJuntar(os), true);
+  assert.equal(osTemPecaSeparada(os), false);
+  assert.equal(osTemPecaParaJuntar({ ...os, servicos_realizados: [servicoB] }), false);
+  assert.equal(osTemPecaParaJuntar({ servicos_realizados: [], produtos_utilizados: [pecaAvulsa] }), true);
+  assert.equal(osTemPecaParaJuntar(null), false);
 });
