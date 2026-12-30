@@ -578,14 +578,20 @@ Deno.test("nenhuma função fiscal ainda usa autenticarAdmin, e todas chamam aut
     "fiscal-csc-salvar/salvarCsc.ts",
     "fiscal-termos-aceitar/aceitarTermos.ts",
     "fiscal-producao-ativar/ativar.ts",
+    "fiscal-producao-pedir/pedir.ts",
     "fiscal-produtos-emitir/emitirProdutos.ts",
     "fiscal-produtos-consultar/consultarProdutos.ts",
     "fiscal-produtos-numeracao/gravarNumeracao.ts",
     "fiscal-produtos-cancelar/cancelarProdutos.ts",
   ];
+  // Só a renovação do certificado entra pelo envoltório, que começa pela mesma checagem.
+  const nfseAcesso = await Deno.readTextFile(new URL("_shared/fiscal/nfseAcesso.ts", raiz));
+  const envoltorio = nfseAcesso.split("export async function autenticarOuEmpresaAtiva(")[1] ?? "";
+  assert(/^[^\n]*\n\s*try \{\s*return await autenticarDonoLiberado\(req, deps\);/.test(envoltorio), "o envoltório tem de começar por autenticarDonoLiberado");
   for (const a of arquivos) {
     const fonte = await Deno.readTextFile(new URL(a, raiz));
-    assert(fonte.includes("autenticarDonoLiberado("), `${a} sem autenticarDonoLiberado`);
+    const porta = a === "fiscal-producao-ativar/ativar.ts" ? "autenticarOuEmpresaAtiva(" : "autenticarDonoLiberado(";
+    assert(fonte.includes(porta), `${a} sem ${porta}`);
     assert(!fonte.includes("autenticarAdmin"), `${a} ainda cita autenticarAdmin`);
   }
   // Toda pasta fiscal-* tem de estar na lista acima (função nova não escapa da trava).

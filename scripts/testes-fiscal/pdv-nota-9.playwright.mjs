@@ -386,7 +386,7 @@ for (const c of [{ largura: 360 }, { largura: 1280, tema: "escuro", idioma: "es"
 /** Uma camada faltando: PDV e Vendas sem nada novo. */
 ROTEIROS.indisponivel = async (r) => {
   await Promise.all([
-    ["termos não aceitos", { aceite: false }], ["limite do mês", { limite: true }], ["certificado vencido", { certificado: "vencido" }], ["produção não liberada", { ambiente: "producao", producao: { ...producaoPronta, decisao: "negada" } }],
+    ["termos não aceitos", { aceite: false }], ["limite do mês (só conta nota real)", { limite: true, ambiente: "producao", producao: producaoPronta }], ["certificado vencido", { certificado: "vencido" }], ["produção não liberada", { ambiente: "producao", producao: { ...producaoPronta, decisao: "negada" } }],
   ].map(async ([m, ini]) => {
     const a = await abrir({}, "pdv", ini), { pg, e, id } = a;
     await montarVenda(pg); await finalizar(pg).click();
@@ -400,6 +400,8 @@ ROTEIROS.indisponivel = async (r) => {
 ROTEIROS.regressao = async (r) => {
   const limpo = (h) => h.replace(/radix-:[\w]+:/g, "radix").replace(/:r[\w]+:/g, "id").replace(/127\.0\.0\.1:\d+/g, "host").replace(/\?t=\d+/g, "").replace(/\s+/g, " ");
   const chamadas = (e, desde = 0) => e.chamadas.slice(desde).map((c) => JSON.stringify([c.tipo, c.nome, c.corpo, c.busca]).replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, (u) => (u === DONO || u.startsWith("10000000") ? u : "uuid"))).sort();
+  // Fiscal simples: a única chamada nova permitida é a leitura da situação do fiscal da loja.
+  const unicas = (e) => [...new Set(chamadas(e))].filter((c) => c !== '["rpc","fiscal_meu_painel",{},""]').join("\n");
   const passar = async (porta, largura) => {
     const passos = {};
     const a = await abrir({ porta, largura }, "pdv", { fiscal: false }), { pg, e } = a;
@@ -412,12 +414,12 @@ ROTEIROS.regressao = async (r) => {
     await finalizar(pg).click(); await esperar(() => e.vendas.length === 2); await pg.getByRole("dialog").first().waitFor();
     passos["recibo após fechar"] = await html();
     passos["chamadas ao fechar"] = chamadas(e, antes).join("\n");
-    passos["todas as chamadas do PDV"] = [...new Set(chamadas(e))].join("\n");
+    passos["todas as chamadas do PDV"] = unicas(e);
     await a.ctx.close();
     const b = await abrir({ porta, largura }, "vendas", { ...LISTA(), fiscal: false });
     await b.pg.getByText("Capinha").first().waitFor({ timeout: 60000 }); await b.pg.waitForLoadState("networkidle").catch(() => {}); await b.pg.waitForTimeout(500);
     passos["Vendas"] = limpo(await b.pg.locator("#root").evaluate((x) => x.innerHTML));
-    passos["todas as chamadas de Vendas"] = [...new Set(chamadas(b.e))].join("\n");
+    passos["todas as chamadas de Vendas"] = unicas(b.e);
     await b.ctx.close();
     return passos;
   };
