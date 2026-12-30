@@ -40,3 +40,20 @@ Deno.test("conferirLimiteNotas: admin não faz nenhuma leitura", async () => {
   assertEquals(await conferirLimiteNotas("admin", "u", { usoNotasMes: contar, lojaSemLimite: contar }), { ok: true });
   assertEquals(leituras, 0);
 });
+
+Deno.test("nota de teste: não lê o uso nem é barrada; nota real no limite: 429", async () => {
+  const cheio = { usoNotasMes: () => Promise.resolve({ usadas: 9, limite: 9 }), lojaSemLimite: () => Promise.resolve(false) };
+  const proibido = () => Promise.reject(new Error("não era para ler"));
+  assertEquals(await conferirLimiteNotas("dono", "u", { usoNotasMes: proibido, lojaSemLimite: proibido }, "homologacao"), { ok: true });
+  assertEquals((await conferirLimiteNotas("dono", "u", cheio, "producao")).ok, false);
+});
+
+Deno.test("mensagem do limite: Profissional fala do dia 1º e do Ultra; outra origem ou falha = geral", async () => {
+  const msg = async (origemLimite?: () => Promise<string>) => {
+    const d = await conferirLimiteNotas("dono", "u", { usoNotasMes: () => Promise.resolve({ usadas: 100, limite: 100 }), lojaSemLimite: () => Promise.resolve(false), origemLimite });
+    return d.ok ? "" : d.error;
+  };
+  assertEquals(await msg(() => Promise.resolve("profissional")),
+    "Sua loja atingiu o limite de 100 notas do plano Profissional neste mês. O limite renova no dia 1º. No plano Ultra não há limite.");
+  for (const o of [undefined, () => Promise.resolve("loja"), () => Promise.resolve("ultra"), () => Promise.reject(new Error("x"))]) assertEquals(await msg(o), MSG_LIMITE.atingido(100));
+});

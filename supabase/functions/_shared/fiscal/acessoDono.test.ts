@@ -436,63 +436,14 @@ Deno.test("dono liberado salva o CSC da NFC-e (homologação): só na linha DELE
 // Limite de notas do mês (D6)
 // ---------------------------------------------------------------------------
 
-Deno.test("LIMITE: dono liberado a 100% (50 de 50 e acima) -> 429 em português, nada chamado no emissor, nenhuma nota gravada", async () => {
-  for (const uso of [{ usadas: 50, limite: 50 }, { usadas: 73, limite: 50 }, { usadas: 0, limite: 0 }]) {
+// Os casos de 429/503/sem limite do dono ficam na produção: producaoLoja.test.ts.
+Deno.test("LIMITE: nota de TESTE do dono sai mesmo no limite ou com o uso fora do ar, sem consultar nada", async () => {
+  for (const uso of [{ usadas: 50, limite: 50 }, { usadas: 0, limite: 0 }, new Error("rpc fora")]) {
     const l = await lojas({ uso });
-    const notasAntes = l.tabelas.notas_fiscais.length;
-    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
-    const corpo = await r.json();
-    assertEquals(r.status, 429, JSON.stringify(uso));
-    assertEquals(corpo, { error: `Sua loja atingiu o limite de ${uso.limite} notas deste mês. Fale com o suporte.`, motivo: "limite_notas" });
-    assertEquals(l.chamadasEmissor(), 0);
-    assertEquals(l.tabelas.notas_fiscais.length, notasAntes);
-    assertEquals(l.consultasUso, [DONO_LIBERADO]);
-    assert(l.tabelas.notas_fiscais_eventos.some((e) => (e.payload as Linha).motivo === "limite_notas"));
-  }
-});
-
-Deno.test("LIMITE: dono liberado a 99% (49 de 50) emite normalmente", async () => {
-  const l = await lojas({ uso: { usadas: 49, limite: 50 } });
-  const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
-  assertEquals(r.status, 200, await r.clone().text());
-  assertEquals(l.sandbox.quantas("emitir"), 1);
-});
-
-Deno.test("LIMITE: uso ilegível (RPC fora ou valor estranho) -> 503 para o dono, nada chamado (falha fechada)", async () => {
-  for (const uso of [new Error("rpc fora"), { usadas: Number.NaN, limite: 50 }, { usadas: 1, limite: -1 }, { usadas: 1.5, limite: 50 }]) {
-    const l = await lojas({ uso });
-    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
-    assertEquals([r.status, (await r.json()).motivo], [503, "limite_indisponivel"]);
-    assertEquals(l.chamadasEmissor(), 0);
-  }
-});
-
-Deno.test("SEM LIMITE: dono emite com qualquer uso, sem 429 e sem a consulta leve", async () => {
-  for (const usadas of [0, 50, 5000]) {
-    const l = await lojas({ uso: { usadas, limite: null, semLimite: true } });
     const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
     assertEquals(r.status, 200, await r.clone().text());
-    assertEquals([l.consultasUso, l.consultasSemLimite], [[DONO_LIBERADO], []]);
+    assertEquals([l.sandbox.quantas("emitir"), l.consultasUso, l.consultasSemLimite], [1, [], []]);
   }
-});
-
-Deno.test("SEM LIMITE com o uso ilegível: emite SÓ se a consulta leve confirmar; senão 503 e nada chamado", async () => {
-  const uso = new Error("rpc fora");
-  const ok = await lojas({ uso, semLimite: true });
-  assertEquals((await FUNCOES["fiscal-nfse-emitir"](ok, "token-dono", "dono")).status, 200);
-  assertEquals(ok.consultasSemLimite, [DONO_LIBERADO]);
-  assert(ok.tabelas.notas_fiscais.some((n) => n.origem_id === OS_DONO), "a nota fica gravada e entra na contagem");
-  for (const semLimite of [false, new Error("fora"), "true" as unknown as boolean, null as unknown as boolean]) {
-    const l = await lojas({ uso, semLimite });
-    const r = await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono");
-    assertEquals([r.status, (await r.json()).motivo, l.chamadasEmissor()], [503, "limite_indisponivel", 0]);
-  }
-});
-
-Deno.test("LIMITE atingido: a consulta leve não é usada para furar o 429", async () => {
-  const l = await lojas({ uso: { usadas: 50, limite: 50, semLimite: false }, semLimite: true });
-  assertEquals((await FUNCOES["fiscal-nfse-emitir"](l, "token-dono", "dono")).status, 429);
-  assertEquals(l.consultasSemLimite, []);
 });
 
 Deno.test("LIMITE (regressão da loja titular): admin ACIMA do limite emite como antes e nem consulta o uso — homologação e produção", async () => {

@@ -120,6 +120,25 @@ Deno.test("sem limite em PRODUÇÃO: emite com uso alto; com o uso fora do ar, s
   assertEquals([(await (await emitir(l)).json()).motivo, l.chamadas()], ["producao_desligada", 0]);
 });
 
+Deno.test("LIMITE em PRODUÇÃO: 99% emite; 100%, acima e zero -> 429; a consulta leve não fura; uso estranho -> 503; nada chamado nem gravado", async () => {
+  assertEquals((await emitir(await lojaEmProducao({ uso: { usadas: 49, limite: 50 } }))).status, 200);
+  for (const uso of [{ usadas: 50, limite: 50 }, { usadas: 73, limite: 50 }, { usadas: 0, limite: 0 }]) {
+    const l = await lojaEmProducao({ uso, semLimite: true });
+    const notas = l.tabelas.notas_fiscais.length;
+    const r = await emitir(l);
+    assertEquals([r.status, await r.json()], [429, { error: `Sua loja atingiu o limite de ${uso.limite} notas deste mês. Fale com o suporte.`, motivo: "limite_notas" }]);
+    assertEquals([l.chamadas(), l.tabelas.notas_fiscais.length], [0, notas]);
+  }
+  const p = await lojaEmProducao({ uso: { usadas: 100, limite: 100 } });
+  p.deps.origemLimite = () => Promise.resolve("profissional");
+  assert((await (await emitir(p)).json()).error.includes("No plano Ultra não há limite"));
+  for (const uso of [{ usadas: Number.NaN, limite: 50 }, { usadas: 1, limite: -1 }, { usadas: 1.5, limite: 50 }]) {
+    const l = await lojaEmProducao({ uso });
+    const r = await emitir(l);
+    assertEquals([r.status, (await r.json()).motivo, l.chamadas()], [503, "limite_indisponivel", 0]);
+  }
+});
+
 Deno.test("certificado: vencido hoje-1, sem validade ou status diferente recusam; vence hoje ainda vale", async () => {
   for (const [validade, status, ok] of [["2026-12-15", "valido", false], [null, "valido", false], ["2027-01-01", "inativo", false], ["2026-12-16", "valido", true]] as const) {
     const l = await lojaEmProducao();

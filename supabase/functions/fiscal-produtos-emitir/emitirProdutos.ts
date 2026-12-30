@@ -6,7 +6,7 @@
 //   2. fiscal_config da matriz. Produção: autorizarProdutosProducao (as travas da NFS-e
 //      real + a liberação própria da nota de produtos) e confirmarNotaReal === true.
 //      Daí em diante a empresa, a chave e a URL são as de produção.
-//   3. dono: limite de notas do mês e termos aceitos (admin isento, como na NFS-e)
+//   3. dono: limite de notas do mês (só nota real) e termos aceitos (admin isento, como na NFS-e)
 //   4. loja conectada e certificado válido
 //   5. OS ou venda do próprio usuário, não apagada, da matriz (fonteProdutos.ts)
 //   6. "O que falta" (notaProdutosOS.ts, o mesmo arquivo da tela): qualquer pendência
@@ -111,7 +111,7 @@ export function criarHandler(deps: Dependencias) {
 
     // 3
     if (acesso.papel !== "admin") {
-      const limite = await conferirLimiteNotas(acesso.papel, userId, deps);
+      const limite = await conferirLimiteNotas(acesso.papel, userId, deps, ambiente);
       if (!limite.ok) return await bloqueio(limite.motivo, limite.error, limite.status);
       let aceitos: boolean;
       try {

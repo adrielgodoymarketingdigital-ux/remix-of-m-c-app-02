@@ -74,6 +74,8 @@ export type DependenciasNfse = DependenciasFiscais & {
   usoNotasMes: (userId: string) => Promise<UsoNotas>;
   /** Consulta leve (RPC fiscal_loja_sem_limite), só quando usoNotasMes falhou. */
   lojaSemLimite: (userId: string) => Promise<boolean>;
+  /** De onde vem o limite (RPC fiscal_limite_origem), só para a mensagem do 429. */
+  origemLimite?: (userId: string) => Promise<string>;
   /** ISO do instante atual (injetável nos testes). */
   agora?: () => string;
   /** Descrição padrão da NFS-e (só os testes trocam; o normal é DESCRICAO_PADRAO_SERVICO). */

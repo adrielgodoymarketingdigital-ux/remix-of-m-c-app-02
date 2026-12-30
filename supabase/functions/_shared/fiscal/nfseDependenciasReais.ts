@@ -63,6 +63,11 @@ export function dependenciasNfseReais(nome: string, opcoes: { producao?: boolean
       if (error) throw new Error("fiscal_loja_sem_limite indisponível");
       return data === true;
     },
+    origemLimite: async (userId) => {
+      const { data, error } = await supabase.rpc("fiscal_limite_origem", { p_user_id: userId });
+      if (error) throw new Error("fiscal_limite_origem indisponível");
+      return String(data);
+    },
     copias: copiasReais(supabase),
     armazenamento: {
       gravar: async (caminho, bytes, tipo) => {

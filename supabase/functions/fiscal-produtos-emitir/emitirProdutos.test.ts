@@ -132,11 +132,11 @@ Deno.test("acesso: sem token, dono não liberado, funcionário e gerente não em
   assertEquals(l.spedy.pedidos.length, 0);
 });
 
-Deno.test("limite do mês: 429 no limite, 503 se não der para ler; termos não aceitos 409; nada vai ao emissor", async () => {
-  const cheio = await emitir({ deps: { usoNotasMes: () => Promise.resolve({ usadas: 50, limite: 50 }) } });
-  assertEquals([cheio.status, cheio.corpo.motivo, cheio.spedy.pedidos.length], [429, "limite_notas", 0]);
-  const fora = await emitir({ deps: { usoNotasMes: () => Promise.reject(new Error("x")) } });
-  assertEquals([fora.status, fora.corpo.motivo, fora.spedy.pedidos.length], [503, "limite_indisponivel", 0]);
+Deno.test("nota de teste: o limite do mês não vale; termos não aceitos 409; nada vai ao emissor", async () => {
+  for (const usoNotasMes of [() => Promise.resolve({ usadas: 50, limite: 50 }), () => Promise.reject(new Error("x"))]) {
+    const r = await emitir({ deps: { usoNotasMes } });
+    assertEquals([r.status, r.tabelas.notas_fiscais.length], [200, 1]);
+  }
   const l = await loja5c();
   l.tabelas.fiscal_aceites = [];
   const r = await pedir(l);

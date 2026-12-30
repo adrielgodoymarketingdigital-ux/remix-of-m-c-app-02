@@ -8,7 +8,7 @@
 //      Dono de loja (D3): no lugar da lista, as travas de producaoLoja.ts, nesta ordem: freio,
 //      liberação, termos, empresa real ativa, certificado, CNPJ; depois a confirmação e o
 //      limite (2b). A chave é a da empresa REAL da loja, nunca a da titular.
-//   2b. Parte D (D6): dono liberado com o limite de notas do mês atingido -> 429
+//   2b. Parte D (D6), só em produção: dono liberado com o limite de notas do mês atingido -> 429
 //      limite_notas (uso ilegível -> 503), sem chamar o emissor. Admin e loja "sem
 //      limite" nunca são bloqueados.
 //   3. pré-requisitos da seção "NFS-e (serviço)" da tela Fiscal; ME/EPP sem atividade do
@@ -140,9 +140,9 @@ export function criarHandler(deps: Dependencias) {
     }
     const config = loja ? configComEmpresaProducao(configDaMatriz, loja) : configDaMatriz;
     // Parte D (D6): limite de notas do mês. Dono liberado a 100%: 429 antes de
-    // qualquer chamada ao emissor. Admin do MecApp: nem consulta (emite como antes).
+    // qualquer chamada ao emissor. Admin do MecApp e nota de teste: nem consulta.
     if (acesso.papel !== "admin") {
-      const limite = await conferirLimiteNotas(acesso.papel, userId, deps);
+      const limite = await conferirLimiteNotas(acesso.papel, userId, deps, ambiente);
       if (!limite.ok) {
         await registrarEvento(deps, null, "nfse.bloqueio", { motivo: limite.motivo, ordem_servico_id: osId });
         return json({ error: limite.error, motivo: limite.motivo }, limite.status);

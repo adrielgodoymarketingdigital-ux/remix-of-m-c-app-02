@@ -2,6 +2,7 @@
 // em fiscal-nfse-emitir. A CONTAGEM (o que entra) fica num único lugar, no
 // banco: fiscal_nota_conta_franquia (migration 20261229130000). Aqui só se
 // decide o que fazer com o número.
+//   - nota de TESTE (homologação): nunca conta nem é barrada, então nada é lido;
 //   - admin do MecApp: nunca bloqueado (nem consulta o uso: emite como antes);
 //   - dono liberado: a 100% (usadas >= limite) recusa com 429, antes de
 //     qualquer chamada ao emissor; uso ilegível = falha fechada (503);
@@ -17,6 +18,9 @@ export interface UsoNotas {
 
 export const MSG_LIMITE = {
   atingido: (limite: number) => `Sua loja atingiu o limite de ${limite} notas deste mês. Fale com o suporte.`,
+  /** O limite é o do plano Profissional (fiscal_limite_origem). */
+  atingidoProfissional: (limite: number) =>
+    `Sua loja atingiu o limite de ${limite} notas do plano Profissional neste mês. O limite renova no dia 1º. No plano Ultra não há limite.`,
   indisponivel: "Não foi possível conferir o limite de notas da sua loja agora. Tente de novo em instantes.",
 } as const;
 
@@ -40,6 +44,8 @@ export function decidirLimiteNotas(papel: "admin" | "dono", uso: UsoNotas | null
 export interface LeiturasLimite {
   usoNotasMes: (userId: string) => Promise<UsoNotas>;
   lojaSemLimite: (userId: string) => Promise<boolean>;
+  /** De onde vem o limite (loja, profissional, ultra, padrao). Só escolhe a mensagem; falha = mensagem geral. */
+  origemLimite?: (userId: string) => Promise<string>;
 }
 
 /** null = a leitura falhou. */
@@ -56,9 +62,19 @@ async function tentar<T>(ler: () => Promise<T>): Promise<T | null> {
  * não pôde ser lido: "sem limite" confirmado libera; qualquer outra resposta, ou
  * falha, mantém o 503. A nota é gravada antes do envio, então entra na contagem.
  */
-export async function conferirLimiteNotas(papel: "admin" | "dono", userId: string, ler: LeiturasLimite): Promise<DecisaoLimite> {
-  if (papel === "admin") return { ok: true };
-  const decisao = decidirLimiteNotas(papel, await tentar(() => ler.usoNotasMes(userId)));
+export async function conferirLimiteNotas(
+  papel: "admin" | "dono",
+  userId: string,
+  ler: LeiturasLimite,
+  ambiente: "homologacao" | "producao" = "producao",
+): Promise<DecisaoLimite> {
+  if (papel === "admin" || ambiente === "homologacao") return { ok: true };
+  const uso = await tentar(() => ler.usoNotasMes(userId));
+  const decisao = decidirLimiteNotas(papel, uso);
+  if (!decisao.ok && decisao.motivo === "limite_notas") {
+    const origem = ler.origemLimite ? await tentar(() => ler.origemLimite!(userId)) : null;
+    return origem === "profissional" ? { ...decisao, error: MSG_LIMITE.atingidoProfissional(uso!.limite!) } : decisao;
+  }
   if (decisao.ok || decisao.motivo !== "limite_indisponivel") return decisao;
   return (await tentar(() => ler.lojaSemLimite(userId))) === true ? { ok: true } : decisao;
 }
