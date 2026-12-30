@@ -60,6 +60,7 @@ const PERMISSOES_DONO: Permissoes = {
     precificador: true,
     remessas_corporativas: true,
     marketing: true,
+    relatorio_do_dia: true,
   },
   recursos: {
     ver_custos: true,
@@ -110,6 +111,7 @@ const ROTA_MODULO_MAP: Record<string, keyof PermissoesModulos> = {
   "/suporte": "suporte",
   "/novidades": "novidades",
   "/marketing": "marketing",
+  "/relatorio-do-dia": "relatorio_do_dia",
 };
 
 export function useFuncionarioPermissoes(): FuncionarioPermissoesResult {

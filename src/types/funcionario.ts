@@ -68,6 +68,8 @@ export interface PermissoesModulos {
   remessas_corporativas: boolean;
   /** Página Marketing (/marketing). Padrão: sem acesso até o dono liberar. */
   marketing: boolean;
+  /** Relatório do dia (/relatorio-do-dia). Separado de "relatorios": não dá acesso aos outros. Padrão: desligado. */
+  relatorio_do_dia: boolean;
 }
 
 export interface PermissoesRecursos {
@@ -170,6 +172,7 @@ export const PERMISSOES_DEFAULT: Permissoes = {
     pedidos: false,
     remessas_corporativas: false,
     marketing: false,
+    relatorio_do_dia: false,
   },
   recursos: {
     ver_custos: false,
@@ -221,6 +224,7 @@ export const MODULOS_LABELS: Record<keyof PermissoesModulos, string> = {
   pedidos: "Pedidos/Encomendas",
   remessas_corporativas: "Remessas Corporativas",
   marketing: "Marketing",
+  relatorio_do_dia: "Relatório do dia",
 };
 
 export const RECURSOS_LABELS: Record<keyof PermissoesRecursos, string> = {
@@ -274,4 +278,5 @@ export const ROTA_PARA_MODULO: Record<string, keyof PermissoesModulos> = {
   "/pedidos": "pedidos",
   "/remessas": "remessas_corporativas",
   "/marketing": "marketing",
+  "/relatorio-do-dia": "relatorio_do_dia",
 };

@@ -25,6 +25,8 @@ const GRUPOS_MODULOS: Array<{
   pai?: keyof PermissoesModulos;
   paiLabel?: string;
   filhos?: Array<{ modulo: keyof PermissoesModulos; label: string }>;
+  /** Explicação curta abaixo do item. */
+  descricao?: string;
 }> = [
   { tipo: "item", modulo: "dashboard", label: "Dashboard" },
   { tipo: "item", modulo: "pdv", label: "PDV" },
@@ -56,6 +58,13 @@ const GRUPOS_MODULOS: Array<{
       { modulo: "financeiro", label: "Financeiro" },
       { modulo: "relatorios", label: "Relatórios" },
     ],
+  },
+  // Fora do grupo Financeiro: marcar o grupo não pode liberar este junto.
+  {
+    tipo: "item",
+    modulo: "relatorio_do_dia",
+    label: "Relatório do dia",
+    descricao: "Vendas, recebimentos e caixa de um dia, para conferir e imprimir. Mostra o total vendido, sem custo nem lucro. Não libera os outros relatórios.",
   },
   { tipo: "item", modulo: "configuracoes", label: "Configurações" },
   { tipo: "item", modulo: "precificador", label: "Precificador" },
@@ -92,6 +101,8 @@ const RECURSOS_OUTROS: Array<{ recurso: keyof PermissoesRecursos; label: string 
 export function SeletorPermissoes({ permissoes, onChange }: SeletorPermissoesProps) {
   const permissoesCompletas: Permissoes = {
     ...permissoes,
+    // Funcionário salvo antes de um módulo existir: vale o padrão, como em useFuncionarioPermissoes.
+    modulos: { ...PERMISSOES_DEFAULT.modulos, ...permissoes.modulos },
     dados: permissoes.dados ?? PERMISSOES_DEFAULT.dados,
     recursos: {
       ...PERMISSOES_DEFAULT.recursos,
@@ -171,15 +182,18 @@ export function SeletorPermissoes({ permissoes, onChange }: SeletorPermissoesPro
           {GRUPOS_MODULOS.map((entry, idx) => {
             if (entry.tipo === "item" && entry.modulo) {
               return (
-                <div key={entry.modulo} className="flex items-center space-x-2">
-                  <Checkbox
-                    id={`modulo-${entry.modulo}`}
-                    checked={permissoesCompletas.modulos[entry.modulo]}
-                    onCheckedChange={(checked) => handleModuloChange(entry.modulo!, !!checked)}
-                  />
-                  <Label htmlFor={`modulo-${entry.modulo}`} className="text-sm cursor-pointer">
-                    {entry.label}
-                  </Label>
+                <div key={entry.modulo}>
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`modulo-${entry.modulo}`}
+                      checked={permissoesCompletas.modulos[entry.modulo]}
+                      onCheckedChange={(checked) => handleModuloChange(entry.modulo!, !!checked)}
+                    />
+                    <Label htmlFor={`modulo-${entry.modulo}`} className="text-sm cursor-pointer">
+                      {entry.label}
+                    </Label>
+                  </div>
+                  {entry.descricao && <p className="ml-6 mt-0.5 text-xs text-muted-foreground">{entry.descricao}</p>}
                 </div>
               );
             }
