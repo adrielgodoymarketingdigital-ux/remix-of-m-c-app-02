@@ -10,6 +10,15 @@ export interface Servico {
   quantidade: number;
   peca_id?: string;
   peca_nome?: string;
+  /**
+   * Peça ou produto do ESTOQUE que o serviço usa (no máximo um): entra na OS como item, com
+   * preço e custo do dia e baixa de estoque; `preco` é a mão de obra. Diferente de `peca_id`,
+   * o vínculo antigo que repassa pelo custo. Ver lib/ordemServico/pecaVinculadaServico.
+   */
+  peca_estoque_id?: string | null;
+  produto_estoque_id?: string | null;
+  /** Nome do item vinculado (useServicos). Separado de `peca_nome`, que identifica o vínculo antigo. */
+  peca_estoque_nome?: string | null;
   tempo_medio_estimado_horas?: number | null;
   created_at: string;
   /** custo do item já confirmado (respondido no banner ou custo > 0 na OS) */

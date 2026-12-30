@@ -7,6 +7,8 @@ export interface Produto {
   nome: string;
   sku?: string | null;
   codigo_barras?: string | null;
+  /** Qualidade ou classificação ("Original", "Premium"). Nulo/ausente = não informada. */
+  qualidade?: string | null;
   quantidade: number;
   custo: number;
   preco: number;
@@ -43,6 +45,8 @@ export interface Peca {
   created_at: string;
   tipo: 'peca';
   codigo_barras?: string;
+  /** Qualidade ou classificação ("Original", "Premium"). Nulo/ausente = não informada. */
+  qualidade?: string | null;
   fotos?: string[];
   fornecedor_id?: string | null;
   fornecedor_nome?: string | null;
@@ -85,6 +89,8 @@ export interface FormularioProduto {
   fiscal?: ColunasFiscaisItem;
   /** Só vem quando a coluna existe e o valor mudou; ausente = payload igual ao de antes. */
   estoque_minimo?: number | null;
+  /** Só vem quando mudou; ausente = payload igual ao de antes. */
+  qualidade?: string | null;
 }
 
 // Uma linha de variação na tela de cadastro em lote (ex: "iPhone 11")

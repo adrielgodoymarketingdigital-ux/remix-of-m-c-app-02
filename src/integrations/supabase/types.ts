@@ -4299,6 +4299,7 @@ export type Database = {
           perfil_tributario_id: string | null
           preco: number | null
           preco_atacado: number | null
+          qualidade: string | null
           quantidade: number | null
           unidade: string | null
           user_id: string
@@ -4323,6 +4324,7 @@ export type Database = {
           perfil_tributario_id?: string | null
           preco?: number | null
           preco_atacado?: number | null
+          qualidade?: string | null
           quantidade?: number | null
           unidade?: string | null
           user_id: string
@@ -4347,6 +4349,7 @@ export type Database = {
           perfil_tributario_id?: string | null
           preco?: number | null
           preco_atacado?: number | null
+          qualidade?: string | null
           quantidade?: number | null
           unidade?: string | null
           user_id?: string
@@ -4455,6 +4458,7 @@ export type Database = {
           perfil_tributario_id: string | null
           preco: number | null
           preco_atacado: number | null
+          qualidade: string | null
           produto_pai_id: string | null
           quantidade: number | null
           sku: string | null
@@ -4481,6 +4485,7 @@ export type Database = {
           perfil_tributario_id?: string | null
           preco?: number | null
           preco_atacado?: number | null
+          qualidade?: string | null
           produto_pai_id?: string | null
           quantidade?: number | null
           sku?: string | null
@@ -4507,6 +4512,7 @@ export type Database = {
           perfil_tributario_id?: string | null
           preco?: number | null
           preco_atacado?: number | null
+          qualidade?: string | null
           produto_pai_id?: string | null
           quantidade?: number | null
           sku?: string | null
@@ -4868,9 +4874,11 @@ export type Database = {
           iss_retido: boolean | null
           lucro: number | null
           nome: string
+          peca_estoque_id: string | null
           peca_id: string | null
           perfil_tributario_id: string | null
           preco: number | null
+          produto_estoque_id: string | null
           quantidade: number
           tempo_medio_estimado_horas: number | null
           tipo_servico_id: string | null
@@ -4888,9 +4896,11 @@ export type Database = {
           iss_retido?: boolean | null
           lucro?: number | null
           nome: string
+          peca_estoque_id?: string | null
           peca_id?: string | null
           perfil_tributario_id?: string | null
           preco?: number | null
+          produto_estoque_id?: string | null
           quantidade?: number
           tempo_medio_estimado_horas?: number | null
           tipo_servico_id?: string | null
@@ -4908,9 +4918,11 @@ export type Database = {
           iss_retido?: boolean | null
           lucro?: number | null
           nome?: string
+          peca_estoque_id?: string | null
           peca_id?: string | null
           perfil_tributario_id?: string | null
           preco?: number | null
+          produto_estoque_id?: string | null
           quantidade?: number
           tempo_medio_estimado_horas?: number | null
           tipo_servico_id?: string | null
@@ -4925,6 +4937,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "servicos_peca_estoque_id_fkey"
+            columns: ["peca_estoque_id"]
+            isOneToOne: false
+            referencedRelation: "pecas"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "servicos_peca_id_fkey"
             columns: ["peca_id"]
             isOneToOne: false
@@ -4936,6 +4955,13 @@ export type Database = {
             columns: ["peca_id"]
             isOneToOne: false
             referencedRelation: "pecas_catalogo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "servicos_produto_estoque_id_fkey"
+            columns: ["produto_estoque_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
             referencedColumns: ["id"]
           },
           {
