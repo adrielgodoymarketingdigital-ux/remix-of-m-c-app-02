@@ -48,6 +48,8 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
   { title: "Pedidos/Encomendas", url: "/pedidos", modulo: "pedidos" },
   { title: "Contas", url: "/contas", modulo: "contas" },
   { title: "Vendas", url: "/vendas", modulo: "vendas" },
+  // Só com ctx.veNotasFiscais. Módulo "configuracoes": é onde o Fiscal e a importação de XML ficam.
+  { title: "Notas fiscais", url: "/notas-fiscais", modulo: "configuracoes" },
   { title: "Financeiro", url: "/financeiro", modulo: "financeiro", items: [
     { title: "💰 Contas a Pagar/Receber", url: "/financeiro", modulo: "financeiro" },
     { title: "📒 Extrato", url: "/extrato", modulo: "financeiro" },
@@ -60,7 +62,7 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
   // e types/funcionario), o ícone em iconesMenu.ts e o texto itens.marketing_<id>
   // nos locales pt-BR/es.
   { title: "Avaliações do Google", url: "/marketing", modulo: "marketing", novoAte: "2027-01-15" },
-  // Fiscal e Importar XML de compra ficam dentro de Configurações (aba Fiscal).
+  // O Fiscal fica dentro de Configurações (aba Fiscal); Importar XML de compra, em Notas fiscais.
   { title: "Configurações", url: "/configuracoes", modulo: "configuracoes" },
   { title: "Suporte", url: "/suporte", modulo: "suporte" },
   { title: "Plano", url: "/plano", modulo: "plano" },
@@ -82,7 +84,7 @@ export const GRUPOS_MENU: { key: string; urls: string[] }[] = [
   { key: "estoque", urls: ["/produtos", "/compatibilidade-pelicula", "/servicos", "/dispositivos", "/catalogo", "/origem-dispositivos", "/remessas"] },
   { key: "pessoas", urls: ["/clientes", "/fornecedores", "/equipe"] },
   { key: "marketing", urls: ["/marketing"] },
-  { key: "administrativo", urls: ["/contas", "/vendas", "/financeiro", "/multi-empresas"] },
+  { key: "administrativo", urls: ["/contas", "/vendas", "/notas-fiscais", "/financeiro", "/multi-empresas"] },
   { key: "conta-suporte", urls: ["/plano", "/indique-e-ganhe", "/suporte", "/tutoriais", "/baixar-app"] },
 ];
 
@@ -110,6 +112,8 @@ export interface ContextoMenu {
   temAssinatura: boolean;
   isUltra: boolean;
   isAdmin: boolean;
+  /** Vê a Saída (useFiscalVisivel) ou a Entrada (useImportacaoXmlCompraVisivel) de Notas fiscais. Ausente = não. */
+  veNotasFiscais?: boolean;
   /** Plano do dono libera o módulo (useAssinatura().temAcessoModulo). */
   temAcessoPlano: (modulo: string) => boolean;
   /** Dono liberou o módulo para o funcionário (useFuncionarioPermissoes().temAcessoModulo). */
@@ -135,8 +139,9 @@ const URLS_SO_DONO = ["/plano", "/indique-e-ganhe", "/equipe", "/multi-empresas"
  * - Funcionário: pelo que o dono liberou, item e submenu; item com todos os
  *   submenus bloqueados some.
  */
-export function filtrarMenuVisivel<T extends ItemMenu>(todos: T[], ctx: ContextoMenu): T[] {
+export function filtrarMenuVisivel<T extends ItemMenu>(itens: T[], ctx: ContextoMenu): T[] {
   if (ctx.carregandoPermissoes) return [];
+  const todos = ctx.veNotasFiscais === true ? itens : itens.filter((item) => item.url !== "/notas-fiscais");
 
   if (!ctx.isFuncionario) {
     if (ctx.carregandoAssinatura && !ctx.temAssinatura) return todos;

@@ -27,6 +27,7 @@ import { useAdminBadges } from "@/hooks/useAdminBadges";
 import { useMenuAdminOculto } from "@/hooks/useMenuAdminOculto";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import { useAssinatura } from "@/hooks/useAssinatura";
+import { useNotasFiscaisVisivel } from "@/hooks/useNotasFiscaisVisivel";
 import { useCorMenuAplicada } from "@/hooks/useCorMenu";
 import { useEtiquetaNovoMenu } from "@/hooks/useEtiquetaNovoMenu";
 import { EtiquetaNovo } from "@/components/layout/EtiquetaNovo";
@@ -109,6 +110,7 @@ export function MobileMenuDrawer({ open, onOpenChange, onPersonalizarMenu }: Mob
     checkAdmin();
   }, [open]);
 
+  const veNotasFiscais = useNotasFiscaisVisivel();
   const isUltra = ['profissional_ultra_mensal', 'profissional_ultra_anual'].includes(assinatura?.plano_tipo ?? '');
   // Mesma regra da barra lateral do desktop (menuPrincipal.ts).
   const menusVisiveis = useMemo(() => filtrarMenuVisivel(menuItems, {
@@ -118,9 +120,10 @@ export function MobileMenuDrawer({ open, onOpenChange, onPersonalizarMenu }: Mob
     temAssinatura: !!assinatura,
     isUltra,
     isAdmin,
+    veNotasFiscais,
     temAcessoPlano: (modulo) => temAcessoModuloPlano(modulo as Parameters<typeof temAcessoModuloPlano>[0]),
     temAcessoFuncionario: (modulo) => temAcessoModuloFuncionario(modulo as keyof PermissoesModulos),
-  }), [isFuncionario, temAcessoModuloFuncionario, temAcessoModuloPlano, carregandoPermissoes, carregandoAssinatura, assinatura, isUltra, isAdmin]);
+  }), [isFuncionario, temAcessoModuloFuncionario, temAcessoModuloPlano, carregandoPermissoes, carregandoAssinatura, assinatura, isUltra, isAdmin, veNotasFiscais]);
 
   const sair = useLogout();
   const handleLogout = () => sair(() => onOpenChange(false));

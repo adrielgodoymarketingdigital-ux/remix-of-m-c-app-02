@@ -43,7 +43,7 @@ import { useCorMenuAplicada } from "@/hooks/useCorMenu";
 import { useEtiquetaNovoMenu } from "@/hooks/useEtiquetaNovoMenu";
 import { EtiquetaNovo, PontoNovo } from "@/components/layout/EtiquetaNovo";
 import { useMenuAdminOculto } from "@/hooks/useMenuAdminOculto";
-import { useFiscalVisivel } from "@/hooks/useFiscalVisivel";
+import { useNotasFiscaisVisivel } from "@/hooks/useNotasFiscaisVisivel";
 import { useFuncionarioPermissoes } from "@/hooks/useFuncionarioPermissoes";
 import type { PermissoesModulos } from "@/types/funcionario";
 import { SeletorFilial } from "@/components/layout/SeletorFilial";
@@ -108,8 +108,8 @@ export function AppSidebar() {
   const { temAcessoModulo: temAcessoModuloFuncionario, isFuncionario, carregando: carregandoPermissoes } = useFuncionarioPermissoes();
   const { assinatura, carregando: carregandoAssinatura, temAcessoModulo: temAcessoModuloPlano } = useAssinatura();
   const isUltra = ['profissional_ultra_mensal', 'profissional_ultra_anual'].includes(assinatura?.plano_tipo ?? '');
-  // Sem item próprio no menu, mas a consulta fica: useI18nVisivel lê o cache que ela preenche.
-  useFiscalVisivel();
+  // A consulta também preenche o cache que useI18nVisivel lê: não remover.
+  const veNotasFiscais = useNotasFiscaisVisivel();
   const { mostrarNovo } = useEtiquetaNovoMenu();
 
   useEffect(() => {
@@ -135,9 +135,10 @@ export function AppSidebar() {
     temAssinatura: !!assinatura,
     isUltra,
     isAdmin,
+    veNotasFiscais,
     temAcessoPlano: (modulo) => temAcessoModuloPlano(modulo as Parameters<typeof temAcessoModuloPlano>[0]),
     temAcessoFuncionario: (modulo) => temAcessoModuloFuncionario(modulo as keyof PermissoesModulos),
-  }), [isFuncionario, temAcessoModuloFuncionario, temAcessoModuloPlano, carregandoPermissoes, carregandoAssinatura, assinatura, isUltra, isAdmin]);
+  }), [isFuncionario, temAcessoModuloFuncionario, temAcessoModuloPlano, carregandoPermissoes, carregandoAssinatura, assinatura, isUltra, isAdmin, veNotasFiscais]);
 
   const sair = useLogout();
 

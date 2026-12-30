@@ -103,6 +103,7 @@ const ROTA_MODULO_MAP: Record<string, keyof PermissoesModulos> = {
   "/relatorios": "relatorios",
   "/financeiro": "financeiro",
   "/configuracoes": "configuracoes",
+  "/notas-fiscais": "configuracoes",
   "/equipe": "equipe",
   "/plano": "plano",
   "/indique-e-ganhe": "plano",

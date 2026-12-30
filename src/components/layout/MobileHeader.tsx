@@ -19,7 +19,7 @@ const ROTAS_COM_TITULO = new Set([
   "/dashboard", "/pdv", "/os", "/produtos", "/servicos", "/dispositivos", "/catalogo",
   "/origem-dispositivos", "/fornecedores", "/clientes", "/orcamentos", "/contas", "/vendas",
   "/relatorios", "/financeiro", "/equipe", "/configuracoes", "/configuracoes/fiscal",
-  "/configuracoes/fiscal/xml-compra", "/suporte", "/plano", "/novidades",
+  "/notas-fiscais", "/suporte", "/plano", "/novidades",
   // Admin routes
   "/admin/usuarios", "/admin/financeiro", "/admin/novidades", "/admin/onboarding", "/admin/push",
   "/admin/feedbacks", "/admin/chat", "/admin/avisos", "/admin/notificacoes",

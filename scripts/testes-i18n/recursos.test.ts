@@ -39,7 +39,7 @@ function folhas(o: Arvore, prefixo = ""): Map<string, string> {
 
 Deno.test("chaveDaRota", () => {
   assertEquals(chaveDaRota("/os"), "os");
-  assertEquals(chaveDaRota("/configuracoes/fiscal/xml-compra"), "configuracoes_fiscal_xml-compra");
+  assertEquals(chaveDaRota("/configuracoes/fiscal/ativacao"), "configuracoes_fiscal_ativacao");
   assertEquals(chaveDaRota("/admin/compatibilidade-pelicula"), "admin_compatibilidade-pelicula");
   for (const item of [...MENU_PRINCIPAL, ...ADMIN_MENU]) assert(!chaveDaRota(item.url).includes("."), item.url);
 });
@@ -141,7 +141,7 @@ Deno.test("pt-BR da barra inferior e do cabeçalho do celular = textos de antes 
     "/dispositivos": "Dispositivos", "/catalogo": "Catálogo", "/origem-dispositivos": "Origem", "/fornecedores": "Fornecedores",
     "/clientes": "Clientes", "/orcamentos": "Orçamentos", "/contas": "Contas", "/vendas": "Vendas", "/relatorios": "Relatórios",
     "/financeiro": "Financeiro", "/equipe": "Equipe", "/configuracoes": "Configurações", "/configuracoes/fiscal": "Fiscal",
-    "/configuracoes/fiscal/xml-compra": "Importar XML", "/suporte": "Suporte", "/plano": "Meu Plano", "/novidades": "Novidades",
+    "/notas-fiscais": "Notas fiscais", "/suporte": "Suporte", "/plano": "Meu Plano", "/novidades": "Novidades",
     "/admin/usuarios": "Usuários", "/admin/financeiro": "Financeiro", "/admin/novidades": "Novidades", "/admin/onboarding": "Onboarding",
     "/admin/push": "Push", "/admin/feedbacks": "Feedbacks", "/admin/chat": "Chat", "/admin/avisos": "Avisos",
     "/admin/notificacoes": "Notificações", "/admin/compatibilidade-pelicula": "Compatibilidade de Película",

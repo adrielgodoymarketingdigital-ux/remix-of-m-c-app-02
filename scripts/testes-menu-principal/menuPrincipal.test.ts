@@ -88,7 +88,21 @@ Deno.test("gerente de filial / funcionário da filial: mesma regra por permissã
 
 Deno.test("carregando permissões: nenhum item; assinatura carregando: todos (sem piscar)", () => {
   assertEquals(filtrarMenuVisivel(MENU_PRINCIPAL, { ...dono("free"), carregandoPermissoes: true }), []);
-  assertEquals(filtrarMenuVisivel(MENU_PRINCIPAL, { ...dono("free"), carregandoAssinatura: true, temAssinatura: false }), MENU_PRINCIPAL);
+  assertEquals(filtrarMenuVisivel(MENU_PRINCIPAL, { ...dono("free"), carregandoAssinatura: true, temAssinatura: false, veNotasFiscais: true }), MENU_PRINCIPAL);
+});
+
+Deno.test("Notas fiscais: só com veNotasFiscais, em qualquer situação (assinatura carregando, admin, Ultra)", () => {
+  const nf = "/notas-fiscais";
+  assertEquals(MENU_PRINCIPAL.filter((i) => i.url === nf).map((i) => [i.title, i.modulo, i.items]), [["Notas fiscais", "configuracoes", undefined]]);
+  for (const extra of [{}, { isAdmin: true }, { isUltra: true }, { carregandoAssinatura: true, temAssinatura: false }]) {
+    for (const v of [undefined, false]) assertEquals(ver({ ...dono("profissional"), ...extra, veNotasFiscais: v }).includes(nf), false);
+    const [com, sem] = [true, false].map((v) => ver({ ...dono("profissional"), ...extra, veNotasFiscais: v }));
+    assertEquals(com.filter((x) => x !== nf), sem);
+    assertEquals(com.includes(nf), true);
+  }
+  // Funcionário: exige também o módulo Configurações, onde o Fiscal e a importação ficam.
+  assertEquals(ver({ ...funcionario(["pdv", "vendas"]), veNotasFiscais: true }), ["/pdv", "/vendas"]);
+  assertEquals(ver({ ...funcionario(["configuracoes"]), veNotasFiscais: true }).includes(nf), true);
 });
 
 Deno.test("desktop × celular × PWA instalado: a regra não depende de tela nem de display-mode", () => {
@@ -116,13 +130,14 @@ Deno.test("seções cobrem os itens certos e o menu admin tem Cupons e Alteraç�
   assertEquals(ADMIN_MENU.some((a) => a.url === "/admin/cupons") && ADMIN_MENU.some((a) => a.url === "/admin/alteracoes-correcoes"), true);
 });
 
-Deno.test("Fiscal e Importar XML de compra saíram do menu (ficam em Configurações, aba Fiscal)", async () => {
+Deno.test("Fiscal (em Configurações) e Importar XML de compra (em Notas fiscais) não têm item próprio no menu", async () => {
   assertEquals(MENU_PRINCIPAL.filter((i) => i.url.startsWith("/configuracoes")).map((i) => i.url), ["/configuracoes"]);
   for (const arq of ["AppSidebar.tsx", "MobileMenuDrawer.tsx", "iconesMenu.ts"]) {
     assertEquals((await Deno.readTextFile(`src/components/layout/${arq}`)).includes("/configuracoes/fiscal"), false, arq);
   }
   // useI18nVisivel só lê o cache de admin que esta chamada preenche: sem ela o idioma do admin some.
-  assertEquals((await Deno.readTextFile("src/components/layout/AppSidebar.tsx")).includes("  useFiscalVisivel();"), true);
+  assertEquals((await Deno.readTextFile("src/components/layout/AppSidebar.tsx")).includes("= useNotasFiscaisVisivel();"), true);
+  assertEquals((await Deno.readTextFile("src/hooks/useNotasFiscaisVisivel.ts")).includes("= useFiscalVisivel();"), true);
   // Produtos não tem mais o botão/diálogo.
   assertEquals(/XmlCompra|Importar XML/.test(await Deno.readTextFile("src/pages/Produtos.tsx")), false);
 });
@@ -150,7 +165,7 @@ Deno.test("Seções: ordem (marketing logo após pessoas, antes de administrativ
     atendimento: ["/dashboard", "/pdv", "/os", "/orcamentos", "/pedidos", "/precificador"],
     estoque: ["/produtos", "/compatibilidade-pelicula", "/servicos", "/dispositivos", "/catalogo", "/origem-dispositivos", "/remessas"],
     pessoas: ["/clientes", "/fornecedores", "/equipe"],
-    administrativo: ["/contas", "/vendas", "/financeiro", "/multi-empresas"],
+    administrativo: ["/contas", "/vendas", "/notas-fiscais", "/financeiro", "/multi-empresas"],
     "conta-suporte": ["/plano", "/indique-e-ganhe", "/suporte", "/tutoriais", "/baixar-app"],
   });
   // Os demais itens (título, url, módulo, submenus) não mudaram.
@@ -162,7 +177,7 @@ Deno.test("Seções: ordem (marketing logo após pessoas, antes de administrativ
     ["Origem de Dispositivos", "/origem-dispositivos", "origem_dispositivos", ""], ["Fornecedores", "/fornecedores", "fornecedores", ""],
     ["Clientes", "/clientes", "clientes", "/clientes,/fidelidade"], ["Orçamentos", "/orcamentos", "orcamentos", ""],
     ["Pedidos/Encomendas", "/pedidos", "pedidos", ""], ["Contas", "/contas", "contas", ""], ["Vendas", "/vendas", "vendas", ""],
-    ["Financeiro", "/financeiro", "financeiro", "/financeiro,/extrato,/relatorios"], ["Equipe", "/equipe", "equipe", ""],
+    ["Notas fiscais", "/notas-fiscais", "configuracoes", ""], ["Financeiro", "/financeiro", "financeiro", "/financeiro,/extrato,/relatorios"], ["Equipe", "/equipe", "equipe", ""],
     ["Configurações", "/configuracoes", "configuracoes", ""], ["Suporte", "/suporte", "suporte", ""],
     ["Plano", "/plano", "plano", ""], ["Tutoriais", "/tutoriais", "tutoriais", ""], ["Baixar App", "/baixar-app", "suporte", ""],
     ["Multi Empresas", "/multi-empresas", "configuracoes", ""], ["Precificador", "/precificador", "precificador", ""],
