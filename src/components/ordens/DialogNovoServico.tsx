@@ -280,6 +280,8 @@ export const DialogNovoServico = ({ open, onOpenChange, onCriar, pecaEstoque }: 
                 <div className="space-y-2">
                   <Label htmlFor="preco-peca-servico">{t("pecaVinculada.precoPeca")}</Label>
                   <InputDecimal
+                    // Campo novo a cada peça: já nasce com o preço dela, sem intervalo vazio para digitar por cima.
+                    key={item?.id ?? "sem-peca"}
                     id="preco-peca-servico"
                     min="0"
                     value={naOS ? naOS.preco_unitario : precoPeca}

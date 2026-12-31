@@ -89,6 +89,26 @@ const partes = {
     const d = await pg.getByRole("dialog").last().innerText();
     ok(d.includes("300,00") && !d.includes(t.lucro) && !/100,00/.test(d), "Funcionário: total sem custo nem lucro", d); await foto("funcionario");
   }),
+  // Digitar no mesmo instante em que a peça é escolhida não pode emendar no preço do cadastro (180 + 200 = 180200).
+  digitarRapido: () => com("Preço digitado na hora", "dono", {}, catalogo(), async ({ pg }) => {
+    await abrirNovoServico(pg);
+    const lidos = [];
+    for (let i = 0; i < 24; i++) {
+      await pg.getByTestId("peca-escolhida").getByRole("button").click();
+      await pg.getByTestId("lista-pecas-estoque").getByRole("button", { name: /Tela/ }).waitFor();
+      lidos.push(await pg.evaluate(async (jeito) => {
+        [...document.querySelectorAll('[data-testid="lista-pecas-estoque"] button')].find((b) => /Tela/.test(b.textContent)).click();
+        const campo = () => document.querySelector("#preco-peca-servico");
+        while (!campo() || campo().disabled) await Promise.resolve(); // assim que o campo é liberado
+        campo().focus(); campo().select();
+        for (let n = 0; n < jeito; n++) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+        document.execCommand("insertText", false, "200");
+        await new Promise((r) => setTimeout(r, 60));
+        return campo().value;
+      }, i % 4));
+    }
+    ok(lidos.every((v) => v === "200"), "Novo serviço: preço digitado logo após escolher a peça", lidos);
+  }),
   // Serviço da matriz com peça que não é da filial: só a mão de obra, com aviso.
   filial: () => com("Filial", "dono na filial, com fiscal", {}, catalogo(), async ({ pg, tabelas }, foto) => {
     tabelas.pecas = tabelas.pecas.map((p) => ({ ...p, empresa_id: MATRIZ }));

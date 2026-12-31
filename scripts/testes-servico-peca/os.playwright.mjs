@@ -69,7 +69,7 @@ async function fluxo(tipo, largura, idioma) {
     await escolherPeca(pg, "tela 11");
     await pg.fill("#preco-peca-servico", "200"); await pg.fill("#mao-de-obra-servico", "120");
     const total = await pg.getByTestId("total-servico-peca").innerText();
-    ok(/320,00/.test(total) && /220,00/.test(total), `${nome}: total 320 e lucro 220`, total);
+    ok(/\s320,00/.test(total) && /\s220,00/.test(total), `${nome}: total 320 e lucro 220`, total);
     ok(await semSobra(pg), `${nome}: diálogo sem sobra lateral`); await foto("novo-servico");
     await criar(pg);
     const linha = pg.getByTestId("peca-do-servico");
