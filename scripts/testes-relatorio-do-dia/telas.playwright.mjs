@@ -75,13 +75,29 @@ const limpo = (t) => !/custo|lucro|margem|costo|ganancia|\bDRE\b|987/i.test(t);
 const texto = async (s) => norm(await s.pg.getByTestId("relatorio-do-dia").innerText());
 const total = async (s, id = "total") => norm(await s.pg.getByTestId(`total-${id}`).locator("dd").first().innerText());
 
+/** O Dashboard não tem o atalho, nem um vão no lugar dele (os blocos vizinhos ficam a 24px, o mb-6 da página). */
+async function semAtalhoNoDashboard(s, m) {
+  ok(await s.pg.getByTestId("atalho-relatorio-do-dia").count() === 0 && await s.pg.locator('main a[href*="/relatorio-do-dia"]').count() === 0, `${m}: sem atalho no Dashboard`);
+  const { blocos, vaos } = await s.pg.locator("main").last().evaluate((main) => {
+    // Desce até o elemento que tem os blocos da página.
+    const visiveis = (e) => [...e.children].filter((x) => x.getBoundingClientRect().height > 0 && !["absolute", "fixed"].includes(getComputedStyle(x).position));
+    let caixa = main; while (visiveis(caixa).length === 1) caixa = visiveis(caixa)[0];
+    const r = visiveis(caixa).map((e) => e.getBoundingClientRect());
+    return { blocos: r.length, vaos: r.slice(1).map((x, i) => Math.round(x.top - r[i].bottom)) };
+  });
+  ok(blocos > 2 && Math.max(...vaos) <= 32, `${m}: Dashboard sem espaço vazio entre os blocos`, `${blocos} blocos, vãos ${vaos.join()}`);
+}
+
 async function visual(largura, idioma, tema) {
   const m = `${largura}px ${idioma}`, s = await entrar(idioma === "es" ? "admin" : "dono", { largura, altura: largura < 600 ? 812 : 900, idioma, tema });
   await s.ir("/dashboard");
+  await semAtalhoNoDashboard(s, m);
+  if (FOTOS) await s.pg.screenshot({ path: `${FOTOS}/dashboard-${largura}-${idioma}.png` });
+  await s.ir("/relatorios");
   const atalho = s.pg.getByTestId("atalho-relatorio-do-dia");
   await atalho.waitFor().catch(() => {});
-  ok(await atalho.count() === 1 && await atalho.isVisible(), `${m}: atalho no Dashboard`);
-  if (FOTOS) await s.pg.screenshot({ path: `${FOTOS}/dashboard-${largura}-${idioma}.png` });
+  ok(await atalho.count() === 1 && await atalho.isVisible(), `${m}: atalho no topo de Relatórios`);
+  if (FOTOS) await s.pg.screenshot({ path: `${FOTOS}/relatorios-${largura}-${idioma}.png` });
   await atalho.click(); await s.pg.getByTestId("relatorio-do-dia").waitFor(); await assentar(s.pg);
   ok(new URL(s.pg.url()).pathname === "/relatorio-do-dia", `${m}: um clique abre o relatório`);
   const t = await texto(s);
@@ -118,15 +134,13 @@ async function visual(largura, idioma, tema) {
   }
   await s.ir("/pdv"); ok(await s.pg.getByTestId("pdv-relatorio-do-dia").isVisible(), `${m}: atalho no PDV`);
   if (FOTOS) await s.pg.screenshot({ path: `${FOTOS}/pdv-${largura}-${idioma}.png` });
-  await s.ir("/relatorios"); ok(await s.pg.getByTestId("atalho-relatorio-do-dia").count() === 1, `${m}: atalho no topo de Relatórios`);
-  if (FOTOS) await s.pg.screenshot({ path: `${FOTOS}/relatorios-${largura}-${idioma}.png` });
   ok(s.erros.length === 0, `${m}: sem erro de página`, s.erros.join());
   await s.ctx.close();
 }
 
 async function papel(nome, { abre, relatorios, pdv }) {
   const s = await entrar(nome);
-  ok(await s.ir("/dashboard") === "/dashboard" && await s.pg.getByTestId("atalho-relatorio-do-dia").count() === (abre ? 1 : 0), `${nome}: atalho no Dashboard ${abre ? "aparece" : "não aparece"}`);
+  ok(await s.ir("/dashboard") === "/dashboard" && await s.pg.getByTestId("atalho-relatorio-do-dia").count() === 0, `${nome}: sem atalho no Dashboard`);
   if (pdv) { await s.ir("/pdv"); ok(await s.pg.getByTestId("pdv-relatorio-do-dia").count() === (abre ? 1 : 0), `${nome}: atalho no PDV ${abre ? "aparece" : "não aparece"}`); }
   s.pedidos.length = 0;
   await s.ir("/relatorio-do-dia");

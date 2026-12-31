@@ -492,12 +492,15 @@ async function regressao() {
         const h = [...main.querySelectorAll("h2")].find((e) => e.textContent === "Vendas por dia da semana");
         h?.closest("section").parentElement.remove();
         main.querySelector("[data-vendas-periodo]")?.remove();
+        // O atalho do Relatório do dia saiu do Dashboard: fica fora da comparação dos dois lados.
+        main.querySelector('[data-testid="atalho-relatorio-do-dia"]')?.remove();
         // "Top 5 Mais Vendidos" saiu num commit à parte: fica fora da comparação dos dois lados.
         [...main.querySelectorAll("*")].filter((e) => e.children.length === 0 && e.textContent === "Top 5 Produtos Mais Vendidos").forEach((e) => e.parentElement.parentElement.remove());
         return main.textContent.replace(/\s+/g, " ");
       });
       let antes, agora = await semNova(); // espera os números pararem de mudar
       for (let i = 0; i < 20 && antes !== agora; i++) { antes = agora; await pg.waitForTimeout(700); agora = await semNova(); }
+      if (porta === 8260) ok((await pg.getByTestId("atalho-relatorio-do-dia").count()) === 0, "Dashboard sem o atalho do Relatório do dia");
       await ctx.close();
       return agora;
     };

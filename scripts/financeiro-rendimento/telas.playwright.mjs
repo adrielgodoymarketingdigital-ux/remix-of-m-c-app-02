@@ -142,6 +142,8 @@ const novoBanco = async (migrado, lancamentos = false) => {
     ('${D}','entrada',12,'2026-12-29','rendimento',true,'2026-12-29','2026-12-29',NULL),('${D}','saida',900,'2026-12-29','retirada',true,NULL,NULL,'casa'),('${D}','entrada',400,'2026-12-29','resgate',true,NULL,NULL,NULL)`);
   return b;
 };
+// O atalho do Relatório do dia saiu do Dashboard: fica fora da comparação dos dois lados.
+const ATALHO = '[data-testid="atalho-relatorio-do-dia"]';
 const BLOCO = "[data-movimentos-financeiros]", PAINEL = "[data-painel-aplicacoes]";
 
 // ---------------------------------------------------------------- numeros
@@ -150,7 +152,7 @@ async function numeros() {
   const medir = async ([url, banco]) => {
     const r = {};
     await Promise.all([
-      (async () => { const x = await abrir(url, "/dashboard", { banco }); await assentar(x.pg); r.dashboard = await texto(x.pg); r.leuExtratoNoDashboard = x.reg.tabelas.size; r.erros = x.reg.erros; await x.fechar(); })(),
+      (async () => { const x = await abrir(url, "/dashboard", { banco }); await assentar(x.pg); r.atalhoNoDashboard = await x.pg.locator(ATALHO).count(); await semBloco(x.pg, ATALHO); r.dashboard = await texto(x.pg); r.leuExtratoNoDashboard = x.reg.tabelas.size; r.erros = x.reg.erros; await x.fechar(); })(),
       (async () => { const x = await abrir(url, "/financeiro", { banco }); await assentar(x.pg); // A secao de lucros carrega uma vez ao montar; reaplica o filtro como a pessoa faria.
         await x.pg.getByRole("button", { name: "Este mês", exact: true }).last().click();
         await x.pg.waitForFunction(() => { const v = /Total Faturado\s*R\$\s*([\d.,]+)/.exec(document.querySelector("main").innerText)?.[1]; return v && v !== "0,00"; }, null, { timeout: 30000 }); await assentar(x.pg);
@@ -172,6 +174,7 @@ async function numeros() {
   for (const n of Object.keys(cenarios).slice(1)) {
     const r = res[n], com = n.includes("com");
     confere(`${n}: Dashboard identico a main`, r.dashboard, M.dashboard);
+    confere(`${n}: Dashboard sem o atalho do Relatorio do dia`, r.atalhoNoDashboard, 0);
     confere(`${n}: Financeiro (faturado, lucro, margem, contas) identico a main`, r.financeiro, M.financeiro);
     confere(`${n}: fechamento do caixa e gaveta identicos a main`, [r.fechamento, r.gaveta], [M.fechamento, M.gaveta]);
     // Rodape e numero de pagina saem da conta: o bloco pode empurrar o resto para outra pagina.
