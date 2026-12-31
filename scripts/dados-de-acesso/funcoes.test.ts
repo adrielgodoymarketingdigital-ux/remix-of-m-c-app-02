@@ -15,9 +15,11 @@ let escritas: string[] = [];
 let consultasAuth = 0;
 let foraDoAr = "";
 
+const dias = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
 const conta = (id: string, meta: Json = {}) => {
   contas[id] = { id, aud: "authenticated", email: `${id}@ex.test`, user_metadata: meta };
-  base.assinaturas.push({ user_id: id, plano_tipo: "free", payment_provider: null });
+  // a linha padrão que todo usuário recebe
+  base.assinaturas.push({ user_id: id, plano_tipo: "free", payment_provider: "stripe", status: "active", data_fim: null, updated_at: dias(-400) });
 };
 const daLoja = (id: string, loja = DONO) => conta(id, { tipo: "funcionario", loja_user_id: loja });
 
@@ -118,13 +120,23 @@ const BORDAS: [string, () => void][] = [
   ["ativa em outra loja", () => base.loja_funcionarios.push({ id: "x", funcionario_user_id: "func", loja_user_id: OUTRO_DONO, ativo: true })],
   ["gerente de outra loja", () => base.empresa_usuarios.push({ empresa_id: "y", gerente_id: "func", proprietario_id: OUTRO_DONO })],
   ["virou dono: plano próprio", () => plano("func", { plano_tipo: "basico_mensal", payment_provider: "pagarme" })],
-  ["virou dono: já pagou e voltou ao grátis", () => plano("func", { payment_provider: "pagarme" })],
   ["virou dono: tem funcionários", () => base.loja_funcionarios.push({ id: "z", funcionario_user_id: null, loja_user_id: "func", ativo: true })],
   ["virou dono: tem filial", () => base.empresas.push({ id: "e", proprietario_id: "func" })],
   ["virou dono: loja configurada", () => base.configuracoes_loja.push({ user_id: "func", nome_loja: "Assistência", cnpj: null })],
   ["admin", () => base.user_roles.push({ user_id: "func", role: "admin" })],
   ...["conta", "assinaturas", "configuracoes_loja", "user_roles", "empresas"].map((t): [string, () => void] => ["falha ao ler " + t, () => { foraDoAr = t; }]),
 ];
+for (const p of ["basico", "intermediario", "profissional", "profissional_ultra"]) for (const c of ["mensal", "anual"]) {
+  BORDAS.push([`plano pago ${p}_${c}`, () => plano("func", { plano_tipo: `${p}_${c}` })]);
+}
+BORDAS.push(
+  ["plano pago no prazo", () => plano("func", { plano_tipo: "profissional_mensal", data_fim: dias(10) })],
+  ["plano pago vencido há 2 dias (carência)", () => plano("func", { plano_tipo: "profissional_mensal", data_fim: dias(-2) })],
+  ["past_due em carência", () => plano("func", { plano_tipo: "basico_mensal", status: "past_due", data_fim: dias(-1), updated_at: dias(-1) })],
+  ["unpaid em carência", () => plano("func", { plano_tipo: "basico_anual", status: "unpaid", data_fim: dias(-1), updated_at: dias(-1) })],
+  ["plano admin", () => plano("func", { plano_tipo: "admin" })],
+  ["plano que ainda não existe", () => plano("func", { plano_tipo: "plano_novo" })],
+);
 for (const [nome, mudar] of BORDAS) {
   teste(`funcionário, ${nome}: recusa, registra sem e-mail e não grava`, async () => {
     mudar();
@@ -136,6 +148,22 @@ for (const [nome, mudar] of BORDAS) {
     assert.equal(avisos.length, 1);
     assert.match(avisos[0], /^\[acesso-recusado\] .*"motivo":"/);
     assert.ok(!avisos[0].includes("@"));
+  });
+}
+for (const [nome, p] of [
+  ["free/stripe/active (linha padrão)", {}],
+  ["free, sem provedor", { payment_provider: null }],
+  ["free, já pagou e voltou ao grátis", { payment_provider: "pagarme" }],
+  ["trial", { plano_tipo: "trial", status: "trialing", data_fim: dias(3) }],
+  ["demonstracao", { plano_tipo: "demonstracao" }],
+  ["plano pago cancelado", { plano_tipo: "basico_mensal", status: "canceled", data_fim: dias(-30) }],
+  ["plano pago vencido, fora da carência", { plano_tipo: "basico_mensal", data_fim: dias(-4) }],
+  ["past_due fora da carência", { plano_tipo: "basico_mensal", status: "past_due", data_fim: dias(20), updated_at: dias(-6) }],
+  ["unpaid sem data", { plano_tipo: "basico_mensal", status: "unpaid" }],
+] as [string, Json][]) {
+  teste(`funcionário com assinatura ${nome}: permite`, async () => {
+    plano("func", p);
+    assert.equal((await trocar("v-func")).status, 200);
   });
 }
 teste("funcionário aproveitado de outra loja, sem vínculo lá: permite", async () => {
@@ -170,6 +198,7 @@ for (const [nome, mudar] of [
   ["criado por outra loja", () => marca(GERENTE, { tipo_usuario: "gerente_filial", loja_user_id: OUTRO_DONO })],
   ["ligado a dois donos", () => base.empresa_usuarios.push({ empresa_id: "y", gerente_id: GERENTE, proprietario_id: OUTRO_DONO })],
   ["com plano próprio", () => plano(GERENTE, { payment_provider: "pagarme" })],
+  ["herda o plano e também tem um próprio", () => base.assinaturas.push({ user_id: GERENTE, plano_tipo: "basico_anual", payment_provider: "pagarme", status: "active", data_fim: null, updated_at: dias(0) })],
   ["falha de leitura", () => { foraDoAr = "assinaturas"; }],
 ] as [string, () => void][]) {
   teste(`gerente, ${nome}: recusa e não grava`, async () => {

@@ -6,11 +6,19 @@
 
 export type Papel = "funcionario" | "gerente";
 
+export interface AssinaturaDaConta {
+  plano_tipo: string | null;
+  payment_provider: string | null;
+  status: string | null;
+  data_fim: string | null;
+  updated_at: string | null;
+}
+
 export interface DadosDaConta {
   metadados: Record<string, unknown> | null | undefined;
   /** Lojas ligadas a esta conta, como funcionário (ativo ou não) ou gerente. */
   vinculos: { loja: string; ativo: boolean }[];
-  assinaturas: { plano_tipo: string | null; payment_provider: string | null }[];
+  assinaturas: AssinaturaDaConta[];
   temFilial: boolean;
   temFuncionarios: boolean;
   temLojaConfigurada: boolean;
@@ -21,9 +29,27 @@ export const ERRO_CONTA_DE_FORA =
   "Não foi possível confirmar que este login foi criado pela sua loja, então ele não pode ser alterado por aqui. Fale com o suporte.";
 
 const PLANOS_SEM_CONTRATO = ["free", "trial", "demonstracao"];
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Plano contratado que está valendo: ativo ou em carência. O payment_provider
+ * não entra: a linha padrão de todo usuário é free/active com "stripe".
+ * Mesmos prazos de src/lib/carenciaAssinatura.ts (3 dias; cobrança que falhou
+ * conta, no máximo, de 2 dias depois da falha).
+ */
+export function planoContratadoValendo(a: AssinaturaDaConta, agora: Date): boolean {
+  if (PLANOS_SEM_CONTRATO.includes(a.plano_tipo ?? "free")) return false;
+  const ms = (d: string | null) => (d ? new Date(d).getTime() : NaN);
+  let fim = ms(a.data_fim);
+  if (a.status === "active") return Number.isNaN(fim) || agora.getTime() < fim + 3 * DIA_MS;
+  if (a.status !== "past_due" && a.status !== "unpaid") return false;
+  const falha = ms(a.updated_at);
+  if (!Number.isNaN(falha)) fim = Math.min(fim, falha + 2 * DIA_MS);
+  return agora.getTime() < fim + 3 * DIA_MS; // sem data_fim = NaN = não vale
+}
 
 /** Motivo da recusa (vai para o log, sem dado pessoal) ou null = pode alterar. */
-export function motivoRecusa(c: DadosDaConta, lojaUserId: string, papel: Papel): string | null {
+export function motivoRecusa(c: DadosDaConta, lojaUserId: string, papel: Papel, agora = new Date()): string | null {
   const m = c.metadados ?? {};
   const marcaDaLoja = m.loja_user_id;
   if (papel === "funcionario") {
@@ -41,7 +67,7 @@ export function motivoRecusa(c: DadosDaConta, lojaUserId: string, papel: Papel):
   if (c.ehAdmin) return "admin";
   const planoProprio = c.assinaturas.some((a) =>
     !(papel === "gerente" && a.payment_provider === "multi_empresa") &&
-    (!!a.payment_provider || !PLANOS_SEM_CONTRATO.includes(a.plano_tipo ?? "free")));
+    planoContratadoValendo(a, agora));
   if (planoProprio) return "plano_proprio";
   if (c.temFilial) return "tem_filial";
   if (c.temFuncionarios) return "tem_funcionarios";
@@ -79,7 +105,7 @@ export async function podeAlterarAcesso(
       db.auth.admin.getUserById(contaId),
       ler<{ loja_user_id: string; ativo: boolean | null }>("loja_funcionarios", "loja_user_id, ativo", { funcionario_user_id: contaId }),
       ler<{ proprietario_id: string }>("empresa_usuarios", "proprietario_id", { gerente_id: contaId }),
-      ler<DadosDaConta["assinaturas"][number]>("assinaturas", "plano_tipo, payment_provider", { user_id: contaId }),
+      ler<AssinaturaDaConta>("assinaturas", "plano_tipo, payment_provider, status, data_fim, updated_at", { user_id: contaId }),
       ler<{ id: string }>("empresas", "id", { proprietario_id: contaId }),
       ler<{ id: string }>("loja_funcionarios", "id", { loja_user_id: contaId }),
       ler<{ nome_loja: string | null; cnpj: string | null }>("configuracoes_loja", "nome_loja, cnpj", { user_id: contaId }),
