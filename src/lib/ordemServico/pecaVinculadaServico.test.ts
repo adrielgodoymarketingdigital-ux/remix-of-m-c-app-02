@@ -6,6 +6,8 @@ import {
   acompanharQuantidadeServico, camposVinculoParaGravar, colunasPecaDoCadastro, desvincularServico, itensDoServico, mudarQuantidadeItem,
   pecaDoCadastro, servicoQueRepassaPeca, servicosDoItem, vincularPeca, vinculosDoItem,
 } from "./pecaVinculadaServico.ts";
+import { prepararContasNovaOS } from "./contaFornecedorOS.core.ts";
+import { linhaTemPecaEmbutida } from "./separarPecaOS.ts";
 import { totaisPecasOS } from "./totaisPecasOS.ts";
 
 const TELA = { id: "p1", nome: "Tela iPhone 11", tipo: "peca" as const, preco: 200, custo: 90.5, quantidade: 4 };
@@ -91,4 +93,11 @@ test("cadastro do serviço: no máximo uma coluna; peca_id antigo não é víncu
   assert.deepEqual(colunasPecaDoCadastro(null), { peca_estoque_id: null, produto_estoque_id: null });
   assert.deepEqual(pecaDoCadastro({ produto_estoque_id: "x" }), { id: "x", tipo: "produto" });
   assert.equal(pecaDoCadastro({ peca_id: "antigo" }), null);
+});
+
+test("conta do fornecedor: só a linha com custo digitado \"A Pagar\"; nenhuma das duas trava a NFS-e", () => {
+  const digitado = { nome: "Reparo de placa", preco: 300, custo: 150, linha_id: "L1", peca_status_pagamento: "a_pagar", peca_fornecedor_id: "f1" };
+  const comPeca = { nome: "Troca de tela", preco: 120, custo: 0, custo_confirmado: true, linha_id: "L2" };
+  assert.deepEqual(prepararContasNovaOS([digitado, comPeca], () => "c1"), ["c1", undefined]);
+  assert.deepEqual([digitado, comPeca].map((l) => linhaTemPecaEmbutida(l)), [false, false]);
 });

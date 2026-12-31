@@ -56,6 +56,7 @@ const semSobra = (pg) => pg.evaluate(() => {
   const d = [...document.querySelectorAll('[role="dialog"]')].at(-1);
   return document.documentElement.scrollWidth <= innerWidth + 1 && (!d || d.scrollWidth <= d.clientWidth + 1);
 });
+const aPagar = (t) => t.contas.filter((c) => c.tipo === "pagar");
 const vivas = (t) => t.vendas.filter((v) => !v.deleted_at);
 
 async function fluxo(tipo, largura, idioma) {
@@ -83,6 +84,7 @@ async function fluxo(tipo, largura, idioma) {
     ok(p?.preco_total === 200 && p.custo_unitario === 100 && p.vinculos_servico?.[0]?.linha_id === s?.linha_id, `${nome}: peça gravada uma vez, com custo e vínculo`, os?.avarias?.produtos_utilizados);
     ok(Number(os?.total) === 320, `${nome}: total da OS 320`, os?.total);
     ok(tabelas.pecas[0].quantidade === 4 && vivas(tabelas).filter((v) => v.peca_id === uuid(1)).length === 1, `${nome}: estoque 5 → 4, uma saída`, [tabelas.pecas[0].quantidade, tabelas.vendas]);
+    ok(aPagar(tabelas).length === 0, `${nome}: peça do estoque não gera conta a pagar`, tabelas.contas);
     ok(app.erros.length === 0, `${nome}: sem erro de página`, app.erros);
   } catch (e) { await foto("falhou"); ok(false, `${nome}: ${e.message.split("\n").slice(0, 4).join(" ")}`); }
   await app.ctx.close();
@@ -106,7 +108,7 @@ async function casos() {
     await pg.getByRole("option", { name: /Troca com peça/ }).click();
     await pg.getByText(ptBR.pecaVinculada.mais_unidades).click();
     await pg.getByRole("button", { name: ptBR.pecaVinculada.adicionar }).click(); await pg.waitForTimeout(300);
-    // Custo digitado: preço igual, peça marcada como embutida.
+    // Custo digitado: só o custo; não vira peça embutida (não trava a NFS-e).
     await novoServico(pg, "Custo digitado");
     const campos = pg.getByRole("dialog").last().locator("input[inputmode=decimal]");
     await campos.nth(0).fill("40"); await campos.nth(1).fill("90"); await criar(pg);
@@ -116,7 +118,7 @@ async function casos() {
     await pg.keyboard.press("Enter"); await pg.waitForTimeout(200);
     const os = await salvar(app, "Simplificada"), ss = os?.avarias?.servicos_realizados ?? [], pp = os?.avarias?.produtos_utilizados ?? [];
     ok(pp.length === 1 && pp[0].quantidade === 2, "repetida: uma linha só, 2 unidades", pp);
-    ok(ss.length === 3 && ss[2].preco === 90 && ss[2].custo === 40 && ss[2].peca_valor === 40, "custo digitado: preço 90, custo 40, peça embutida marcada", ss);
+    ok(ss.length === 3 && ss[2].preco === 90 && ss[2].custo === 40 && !("peca_valor" in ss[2]), "custo digitado: preço 90, custo 40, sem marca de peça", ss);
     ok(!ss[0]?.peca_valor && !ss[0]?.custo, "lápis: não criou custo no serviço", ss[0]);
     ok(Number(os?.total) === 70 + 90 + 90 + 360, "repetida: total soma cada coisa uma vez", os?.total);
     ok(tabelas.pecas[0].quantidade === 3, "repetida: estoque 5 → 3", tabelas.pecas[0].quantidade);
@@ -167,6 +169,28 @@ async function reabrir() {
   }
 }
 
+/** Na mesma OS: custo digitado "A Pagar" gera a conta do fornecedor; a peça do estoque, nenhuma. */
+async function contaFornecedor(tipo) {
+  const nome = `conta do fornecedor, ${tipo}`, fornecedor = { id: uuid(80), nome: "Parceira", ativo: true, user_id: "00000000-0000-4000-8000-0000000000aa", empresa_id: null, deleted_at: null };
+  const app = await abrirLoja("dono", {}, { ...dados(), fornecedores: [fornecedor] }), { pg, tabelas } = app;
+  try {
+    await novaOS(app, tipo);
+    await novoServico(pg, "Reparo de placa");
+    const d = pg.getByRole("dialog").last(), campos = d.locator("input[inputmode=decimal]");
+    await campos.nth(0).fill("150"); await campos.nth(1).fill("300");
+    await d.getByRole("combobox").click(); await pg.getByRole("option", { name: "Parceira" }).click();
+    await pg.locator("#a_pagar").click(); await pg.fill("#data-pagamento", "2027-02-15"); await criar(pg);
+    await novoServico(pg, "Troca de tela"); await escolherPeca(pg, "tela 11"); await pg.fill("#mao-de-obra-servico", "120"); await criar(pg);
+    ok(aPagar(tabelas).length === 0, `${nome}: nada é gravado antes de salvar a OS`, tabelas.contas);
+    const os = await salvar(app, tipo), [placa, tela] = os?.avarias?.servicos_realizados ?? [], contas = aPagar(tabelas);
+    ok(contas.length === 1 && Number(contas[0].valor) === 150 && contas[0].data === "2027-02-15" && contas[0].fornecedor_id === fornecedor.id && contas[0].os_numero === os?.numero_os, `${nome}: uma conta só, a do custo digitado`, contas);
+    ok(placa?.custo === 150 && placa.peca_conta_id === contas[0]?.id && !("peca_valor" in placa), `${nome}: custo digitado sem marca de peça e ligado à conta`, placa);
+    ok(tela?.preco === 120 && tela.linha_id && !tela.peca_conta_id && !tela.peca_status_pagamento, `${nome}: serviço da peça do estoque sem conta`, tela);
+    ok(os?.avarias?.produtos_utilizados?.length === 1 && tabelas.pecas[0].quantidade === 4 && Number(os.total) === 600, `${nome}: peça é item normal, estoque 5 → 4, total 600`, [os?.total, tabelas.pecas[0].quantidade]);
+  } catch (e) { await pg.screenshot({ path: join(SAIDA, `conta-${tipo}-falhou.png`) }); ok(false, `${nome}: ${e.message.split("\n").slice(0, 4).join(" ")}`); }
+  await app.ctx.close();
+}
+
 /** Cadastrar peça nova de dentro do serviço: igual a uma que já existe. */
 async function duplicada() {
   const app = await abrirLoja("dono", { largura: 375 }, dados()), { pg, tabelas } = app;
@@ -185,7 +209,7 @@ async function duplicada() {
   await app.ctx.close();
 }
 
-const partes = { simplificada: () => fluxo("Simplificada", 1280, "pt-BR"), completa: () => fluxo("Completa", 1280, "pt-BR"), celular: () => fluxo("Simplificada", 375, "es"), completa375: () => fluxo("Completa", 375, "es"), casos, reabrir, duplicada };
+const partes = { simplificada: () => fluxo("Simplificada", 1280, "pt-BR"), completa: () => fluxo("Completa", 1280, "pt-BR"), celular: () => fluxo("Simplificada", 375, "es"), completa375: () => fluxo("Completa", 375, "es"), casos, reabrir, duplicada, contaSimplificada: () => contaFornecedor("Simplificada"), contaCompleta: () => contaFornecedor("Completa") };
 const pedidas = process.env.PARTES?.split(",") ?? Object.keys(partes);
 for (let i = 0; i < pedidas.length; i += 3) await Promise.all(pedidas.slice(i, i + 3).map((p) => partes[p]()));
 await navegador.close(); fim();
