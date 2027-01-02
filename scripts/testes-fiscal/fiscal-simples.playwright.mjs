@@ -108,8 +108,8 @@ async function cenario(largura) {
     await ir(a, "/dashboard"); ok(await a.id("cartao-ative-notas").count() === 0, "sem o plano: Dashboard sem cartão");
     await ir(a, "/configuracoes/fiscal");
     const av = a.id("fiscal-aviso-plano"); await av.waitFor();
-    ok(/dos planos Profissional e Ultra/.test(await av.innerText()) && JSON.stringify(await abasNaTela(a.pg, 1)) === '["Notas fiscais"]', "aviso do plano na aba Fiscal", await abasNaTela(a.pg, 1));
-    ok(await a.id("fiscal-ver-planos").getAttribute("href") === "/plano?highlight=profissional_anual", "botão leva ao Profissional do mesmo período");
+    ok(/disponível no plano Ultra\. Se você tem filiais/.test(await av.innerText()) && JSON.stringify(await abasNaTela(a.pg, 1)) === '["Notas fiscais"]', "aviso do plano na aba Fiscal", await abasNaTela(a.pg, 1));
+    ok(await a.id("fiscal-ver-planos").getAttribute("href") === "/plano?highlight=profissional_ultra_anual", "botão leva ao Ultra do mesmo período");
     await fim(a, "aviso do plano", "2-aviso-plano");
     await a.ctx.close();
   };
@@ -203,7 +203,7 @@ async function cenario(largura) {
       });
       await ir(a, "/pdv");
       const txt = deve ? await a.id(`aviso-uso-notas-${deve}`).innerText().catch(() => "não apareceu") : "";
-      ok(deve ? /dia 1º/.test(txt) && /Ultra/.test(txt) : await a.pg.getByTestId(/^aviso-uso-notas/).count() === 0, `PDV com ${usadas}/100: ${deve ?? "sem aviso"}`, txt);
+      ok(deve ? /dia 1º/.test(txt) && !/Ultra/.test(txt) : await a.pg.getByTestId(/^aviso-uso-notas/).count() === 0, `PDV com ${usadas}/100: ${deve ?? "sem aviso"}`, txt);
       if (deve === "limite") await fim(a, "PDV no limite", "8-pdv-limite");
       await a.ctx.close();
     }
@@ -214,7 +214,7 @@ async function cenario(largura) {
     const a = await tela("admin", largura, { rpcs: {
       ...grava,
       fiscal_admin_pedidos: [pedido(), pedido({ id: "ped-2", user_id: "u2", nome_loja: "Loja Dois", cnpj_mudou: true, plano: "ultra" }), pedido({ id: "ped-3", user_id: "u3", nome_loja: "Loja Três", status: "recusado", decidido_em: "2027-01-05T12:00:00Z", motivo: "CNPJ errado" })],
-      fiscal_admin_planos: [{ acesso_por_plano: false, limite_profissional: 100, limite_ultra: null, lojas_profissional: 40, lojas_ultra: 12, bloqueadas: ["u1"] }],
+      fiscal_admin_planos: [{ acesso_por_plano: false, limite_profissional: 100, limite_ultra: null, lojas_profissional: 12, lojas_ultra: 40, bloqueadas: ["u1"] }],
       fiscal_admin_capacidade: [{ teto_homologacao: 30, externas_homologacao: 1, usadas_homologacao: 6, franquia: 1000, notas_mes: 12 }],
       fiscal_admin_estado_v2: [{ ligada: false, limite_padrao: 50, sem_limite_padrao: false, alterado_em: "2027-01-01T12:00:00Z", alterado_por_email: null }],
       fiscal_admin_lojas_v2: ["u1", "u4"].map((user_id, i) => ({ user_id, nome_loja: ["Loja Um", "Loja Quatro"][i], liberada: true, limite_efetivo: 50, limite_notas_mes: null, observacao: null, sem_limite: false, sem_limite_efetivo: false, usadas_mes: 0, alterado_em: "2027-01-01T12:00:00Z" })),
@@ -226,7 +226,7 @@ async function cenario(largura) {
     ok(await fila.count() === 2 && await a.id("fila-quantidade").innerText() === "2", "fila: 2 pendentes");
     ok(/Sem nota de teste autorizada: NFC-e/.test(await fila.nth(0).innerText()) && /11\.222\.333/.test(await fila.nth(0).innerText()), "pedido: CNPJ e aviso do que não testou");
     ok(/CNPJ da loja mudou/.test(await fila.nth(1).innerText()) && await fila.nth(1).getByRole("button", { name: "Aprovar" }).isDisabled(), "CNPJ mudou: não aprova");
-    ok(await a.id("aviso-vagas-plano").isVisible(), "52 lojas para 24 vagas: avisa");
+    ok(await a.id("aviso-vagas-plano").isVisible(), "40 lojas Ultra para 24 vagas: avisa");
     await fim(a, "painel do admin", "9-admin");
     await fila.nth(0).getByRole("button", { name: "Aprovar" }).click();
     await a.id("aprovar-servico").click();
@@ -241,8 +241,9 @@ async function cenario(largura) {
     ok(await ligar.isDisabled() && a.ultima("fiscal_admin_definir_acesso_por_plano") === undefined, "ligar o plano exige LIGAR");
     await a.id("confirmar-ligar-plano").fill("LIGAR"); await ligar.click(); await assentar(a.pg);
     ok(a.ultima("fiscal_admin_definir_acesso_por_plano")?.p_ligada === true, "liga");
-    await a.pg.locator("#limite-profissional").fill("150"); await a.id("salvar-limite-profissional").click(); await assentar(a.pg);
-    ok(JSON.stringify(a.ultima("fiscal_admin_definir_limite_plano")) === '{"p_plano":"profissional","p_limite":150}', "limite do Profissional editável", a.ultima("fiscal_admin_definir_limite_plano"));
+    ok(await a.pg.locator("#limite-profissional").count() === 0, "sem campo de limite do Profissional");
+    await a.pg.locator("#limite-ultra").fill("150"); await a.id("salvar-limite-ultra").click(); await assentar(a.pg);
+    ok(JSON.stringify(a.ultima("fiscal_admin_definir_limite_plano")) === '{"p_plano":"ultra","p_limite":150}', "limite do Ultra editável", a.ultima("fiscal_admin_definir_limite_plano"));
     await a.pg.locator("#capacidade-teto").fill("60"); await a.id("salvar-capacidade").click(); await assentar(a.pg);
     ok(JSON.stringify(a.ultima("fiscal_admin_definir_capacidade")) === '{"p_teto_homologacao":60,"p_externas_homologacao":1,"p_franquia":1000}', "capacidade editável", a.ultima("fiscal_admin_definir_capacidade"));
     const b = a.id("bloquear-fiscal"); ok(await b.nth(0).innerText() === "Desbloquear fiscal" && await b.nth(1).innerText() === "Bloquear fiscal", "botão certo por loja", await b.allInnerTexts());

@@ -1387,7 +1387,7 @@ const configuracoes = {
     curtoVenceu: "Venceu em {{data}}.",
     providencie: "Providencie a renovação.",
   },
-  usoNotas: { semLimite: "Notas deste mês: {{usadas}}", verUltra: "Conhecer o plano Ultra" },
+  usoNotas: { semLimite: "Notas deste mês: {{usadas}}" },
   cidadeAtendida: {
     titulo: "Sua cidade na NFS-e",
     verificando: "Verificando se sua cidade é atendida...",
@@ -1470,7 +1470,7 @@ const configuracoes = {
     },
     plano: {
       titulo: "Emita nota fiscal pelo MecApp",
-      descricao: "A emissão de notas fiscais é dos planos Profissional e Ultra.",
+      descricao: "A nota fiscal está disponível no plano Ultra. Se você tem filiais, por enquanto a nota sai só pela matriz.",
       itemServico: "Nota dos serviços (NFS-e) direto da ordem de serviço",
       itemProdutos: "Nota dos produtos (NFC-e e NF-e) na venda e na ordem de serviço",
       itemArquivos: "Arquivos XML e PDF guardados para o seu contador",
@@ -1479,7 +1479,7 @@ const configuracoes = {
     consulta: {
       titulo: "Emissão de notas parada",
       descricao: "Sua loja não tem mais acesso à emissão de notas. As notas reais que você já emitiu continuam disponíveis: abra a ordem de serviço ou a venda para consultar, baixar ou cancelar.",
-      voltar: "Para voltar a emitir, assine o plano Profissional ou Ultra.",
+      voltar: "Para voltar a emitir, assine o plano Ultra.",
       suporte: "Para voltar a emitir, fale com o suporte.",
       certificado: "O certificado também pode ser trocado, para o cancelamento continuar funcionando.",
       trocar: "Trocar certificado",
@@ -1495,7 +1495,7 @@ const configuracoes = {
     erroCarregar: "Não foi possível carregar a situação da sua loja.",
     tentarDeNovo: "Tentar de novo",
     filialTitulo: "Você está operando uma filial",
-    filialDescricao: "Por enquanto o fiscal é só da matriz. Volte para a matriz para ativar.",
+    filialDescricao: "Por enquanto, a nota fiscal sai só pela matriz.",
     naoDeuCerto: "Não deu certo",
     cartao: {
       descricao: "Um passo a passo para deixar sua loja pronta para emitir notas em ambiente de teste.",

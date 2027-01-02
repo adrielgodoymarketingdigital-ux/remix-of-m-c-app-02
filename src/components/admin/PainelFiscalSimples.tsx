@@ -202,13 +202,13 @@ function Marcar({ marcado, onMudar, testId, children }: { marcado: boolean; onMu
 
 // ── Acesso pelo plano ──
 
-/** A chave que abre o fiscal (teste) para todo Profissional e Ultra em dia, e o limite de cada plano. */
+/** A chave que abre o fiscal (teste) para todo Ultra em dia, e o limite do plano. */
 export function CardAcessoPorPlano({ painel }: { painel: Painel }) {
   const { planos, capacidade, definirAcessoPorPlano } = painel;
   const e = planos.data;
   const [dialogo, setDialogo] = useState<"ligar" | "desligar" | null>(null);
   const [palavra, setPalavra] = useState("");
-  const lojas = (e?.lojas_profissional ?? 0) + (e?.lojas_ultra ?? 0);
+  const lojas = e?.lojas_ultra ?? 0;
   const c = capacidade.data;
   const livres = c ? Math.max(0, c.teto_homologacao - c.usadas_homologacao) : null;
 
@@ -224,7 +224,7 @@ export function CardAcessoPorPlano({ painel }: { painel: Painel }) {
     <Card className="rounded-2xl" data-testid="acesso-por-plano">
       <CardHeader>
         <CardTitle className="text-lg">Acesso pelo plano</CardTitle>
-        <CardDescription>Ligado: todo dono Profissional ou Ultra em dia usa o fiscal em teste. Os outros planos veem um aviso para assinar.</CardDescription>
+        <CardDescription>Ligado: todo dono Ultra em dia usa o fiscal em teste. Os outros planos veem um aviso para assinar.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {planos.isLoading ? (
@@ -238,7 +238,10 @@ export function CardAcessoPorPlano({ painel }: { painel: Painel }) {
                 aria-label="Acesso pelo plano" data-testid="chave-plano" />
               <Badge variant={e.acesso_por_plano ? "default" : "secondary"}>{e.acesso_por_plano ? "LIGADO" : "Desligado"}</Badge>
               <span className="text-sm text-muted-foreground" data-testid="lojas-por-plano">
-                Em dia hoje: {e.lojas_profissional} Profissional e {e.lojas_ultra} Ultra
+                Com acesso pelo plano: {e.lojas_ultra} Ultra
+              </span>
+              <span className="text-sm text-muted-foreground" data-testid="profissional-sem-fiscal">
+                Sem fiscal: {e.lojas_profissional} Profissional em dia
               </span>
             </div>
             {livres !== null && lojas > livres && (
@@ -246,14 +249,13 @@ export function CardAcessoPorPlano({ painel }: { painel: Painel }) {
                 <AlertTriangle className="h-4 w-4" />
                 <AlertTitle>Vagas de teste não bastam para todos</AlertTitle>
                 <AlertDescription>
-                  São {lojas} lojas nesses planos e {livres} vagas de teste livres na Spedy. Quem passar do teto vê um aviso para falar com o suporte.
+                  São {lojas} lojas no Ultra e {livres} vagas de teste livres na Spedy. Quem passar do teto vê um aviso para falar com o suporte.
                   Peça mais vagas à Spedy.
                 </AlertDescription>
               </Alert>
             )}
-            <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-              <LimitePlano painel={painel} plano="profissional" limite={e.limite_profissional} />
-              <LimitePlano painel={painel} plano="ultra" limite={e.limite_ultra} />
+            <div className="border-t pt-4">
+              <LimiteUltra painel={painel} limite={e.limite_ultra} />
             </div>
             <p className="text-xs text-muted-foreground">Só nota real conta no limite. O limite próprio de uma loja, na lista abaixo, vale mais que o do plano.</p>
           </>
@@ -263,7 +265,7 @@ export function CardAcessoPorPlano({ painel }: { painel: Painel }) {
       <AlertDialog open={dialogo === "ligar"} onOpenChange={(o) => { if (!o) fechar(); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Abrir o fiscal para todos os planos Profissional e Ultra?</AlertDialogTitle>
+            <AlertDialogTitle>Abrir o fiscal para todos os planos Ultra?</AlertDialogTitle>
             <AlertDialogDescription>
               {lojas} lojas passam a ver o fiscal e a emitir notas de TESTE. Nota real continua dependendo da sua aprovação. Para confirmar, digite {PALAVRA_LIGAR}.
             </AlertDialogDescription>
@@ -293,21 +295,21 @@ export function CardAcessoPorPlano({ painel }: { painel: Painel }) {
   );
 }
 
-function LimitePlano({ painel, plano, limite }: { painel: Painel; plano: "profissional" | "ultra"; limite: number | null }) {
+function LimiteUltra({ painel, limite }: { painel: Painel; limite: number | null }) {
   const { definirLimitePlano } = painel;
   const [texto, setTexto] = useState("");
   useEffect(() => setTexto(limite === null ? "" : String(limite)), [limite]);
   const salvar = () => {
     const v = validarLimite(texto, true);
     if ("erro" in v) return toast.error(v.erro);
-    definirLimitePlano.mutate({ plano, limite: v.valor }, { onSuccess: () => toast.success(`Limite do ${NOME_PLANO[plano]} salvo.`), onError: erroToast });
+    definirLimitePlano.mutate({ plano: "ultra", limite: v.valor }, { onSuccess: () => toast.success("Limite do Ultra salvo."), onError: erroToast });
   };
   return (
     <div className="space-y-1">
-      <Label htmlFor={`limite-${plano}`}>{NOME_PLANO[plano]}: notas por mês (vazio = sem limite)</Label>
+      <Label htmlFor="limite-ultra">Ultra: notas por mês (vazio = sem limite)</Label>
       <div className="flex gap-2">
-        <Input id={`limite-${plano}`} inputMode="numeric" className="w-32" placeholder="Sem limite" value={texto} onChange={(ev) => setTexto(ev.target.value)} />
-        <Button type="button" variant="outline" className="h-10" disabled={definirLimitePlano.isPending} onClick={salvar} data-testid={`salvar-limite-${plano}`}>Salvar</Button>
+        <Input id="limite-ultra" inputMode="numeric" className="w-32" placeholder="Sem limite" value={texto} onChange={(ev) => setTexto(ev.target.value)} />
+        <Button type="button" variant="outline" className="h-10" disabled={definirLimitePlano.isPending} onClick={salvar} data-testid="salvar-limite-ultra">Salvar</Button>
       </div>
       <p className="text-sm text-muted-foreground">Hoje: {limite === null ? "sem limite" : `${limite} notas por mês`}</p>
     </div>

@@ -8,21 +8,21 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useAssinatura } from "@/hooks/useAssinatura";
 import { useAtivacaoFiscal } from "@/hooks/useAtivacaoFiscal";
 import { useModoFiscal } from "@/hooks/useMeuPainelFiscal";
-import { destinoUpgradeProfissional } from "@/lib/marketing/upgradeProfissional";
+import { destinoUpgradeUltra } from "@/lib/marketing/upgradeProfissional";
 
 function BotaoPlanos() {
   const { t } = useTranslation("configuracoes");
   const { assinatura } = useAssinatura();
   return (
     <Button asChild className="h-12 w-full text-base">
-      <Link to={destinoUpgradeProfissional(assinatura?.plano_tipo)} data-testid="fiscal-ver-planos">{t("fiscalSimples.plano.botao")}</Link>
+      <Link to={destinoUpgradeUltra(assinatura?.plano_tipo)} data-testid="fiscal-ver-planos">{t("fiscalSimples.plano.botao")}</Link>
     </Button>
   );
 }
 
 /**
  * Configurações › Fiscal para o dono SEM acesso ao fiscal (Fiscal simples): o aviso de que é
- * dos planos Profissional e Ultra ou, para quem já emitiu nota real, a troca do certificado.
+ * do plano Ultra ou, para quem já emitiu nota real, a troca do certificado.
  */
 export function AcessoFiscal() {
   const { modo, painel } = useModoFiscal();

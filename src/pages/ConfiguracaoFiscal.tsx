@@ -294,11 +294,8 @@ export default function ConfiguracaoFiscal({ secao }: { secao?: SecaoTelaFiscal 
           {bloqueadoFilial && (
             <Alert variant="destructive" data-testid="aviso-filial-fiscal">
               <ShieldAlert className="h-4 w-4" />
-              <AlertTitle>Você está operando uma filial</AlertTitle>
-              <AlertDescription>
-                Por enquanto a configuração fiscal é só da matriz. Volte para a matriz para editar; nada é gravado a
-                partir da filial.
-              </AlertDescription>
+              <AlertTitle>{t("ativacaoFiscal.filialTitulo")}</AlertTitle>
+              <AlertDescription>{t("ativacaoFiscal.filialDescricao")}</AlertDescription>
             </Alert>
           )}
 

@@ -1373,7 +1373,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     curtoVenceu: "Venció el {{data}}.",
     providencie: "Tramita la renovación.",
   },
-  usoNotas: { semLimite: "Notas de este mes: {{usadas}}", verUltra: "Conocer el plan Ultra" },
+  usoNotas: { semLimite: "Notas de este mes: {{usadas}}" },
   cidadeAtendida: {
     titulo: "Tu ciudad en la NFS-e",
     verificando: "Verificando si tu ciudad es atendida...",
@@ -1455,7 +1455,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     },
     plano: {
       titulo: "Emite notas fiscales con MecApp",
-      descricao: "La emisión de notas fiscales es de los planes Profesional y Ultra.",
+      descricao: "La nota fiscal está disponible en el plan Ultra. Si tienes sucursales, por ahora la nota se emite solo desde la matriz.",
       itemServico: "Nota de los servicios (NFS-e) directo desde la orden de servicio",
       itemProdutos: "Nota de los productos (NFC-e y NF-e) en la venta y en la orden de servicio",
       itemArquivos: "Archivos XML y PDF guardados para tu contador",
@@ -1464,7 +1464,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     consulta: {
       titulo: "Emisión de notas detenida",
       descricao: "Tu tienda ya no tiene acceso a la emisión de notas. Las notas reales que ya emitiste siguen disponibles: abre la orden de servicio o la venta para consultarlas, descargarlas o cancelarlas.",
-      voltar: "Para volver a emitir, contrata el plan Profesional o Ultra.",
+      voltar: "Para volver a emitir, contrata el plan Ultra.",
       suporte: "Para volver a emitir, habla con soporte.",
       certificado: "El certificado también se puede cambiar, para que la cancelación siga funcionando.",
       trocar: "Cambiar certificado",
@@ -1480,7 +1480,7 @@ const configuracoes: Traducao<typeof configuracoesPtBR> = {
     erroCarregar: "No fue posible cargar la situación de tu tienda.",
     tentarDeNovo: "Intentar de nuevo",
     filialTitulo: "Estás operando una sucursal",
-    filialDescricao: "Por ahora el fiscal es solo de la matriz. Vuelve a la matriz para activarlo.",
+    filialDescricao: "Por ahora, la nota fiscal se emite solo desde la matriz.",
     naoDeuCerto: "No funcionó",
     cartao: {
       descricao: "Un paso a paso para dejar tu tienda lista para emitir notas en ambiente de prueba.",

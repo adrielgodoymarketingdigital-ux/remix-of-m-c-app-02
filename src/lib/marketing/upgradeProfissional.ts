@@ -16,6 +16,11 @@ export function destinoUpgradeProfissional(planoAtual: string | null | undefined
   return `/plano?highlight=${chaveUpgradeProfissional(planoAtual)}`;
 }
 
+/** Botão "Ver planos" do fiscal, que é só do plano Ultra: o cartão Ultra no mesmo período. */
+export function destinoUpgradeUltra(planoAtual: string | null | undefined): string {
+  return `/plano?highlight=${chaveUpgradeProfissional(planoAtual).replace("profissional_", "profissional_ultra_")}`;
+}
+
 /** Período em que a tela /plano abre com ?highlight= (o cartão destacado tem de estar na tela). */
 export function periodoDoHighlight(highlight: string | null | undefined): "mensal" | "anual" {
   return typeof highlight === "string" && highlight.endsWith("_anual") ? "anual" : "mensal";

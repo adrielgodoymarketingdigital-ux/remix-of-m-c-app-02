@@ -36,7 +36,7 @@ export interface PainelDono {
 
 /**
  * completo: vê o fiscal. consulta: perdeu o acesso, mas tem nota real (consulta, baixa, cancela e
- * troca o certificado). aviso_plano: o fiscal é dos planos Profissional e Ultra. nenhum: como sempre.
+ * troca o certificado). aviso_plano: o fiscal é do plano Ultra. nenhum: como sempre.
  */
 export type ModoFiscal = "completo" | "consulta" | "aviso_plano" | "nenhum";
 
